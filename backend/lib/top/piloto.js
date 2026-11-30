@@ -16,9 +16,12 @@ const PADRAO = Object.freeze({
   // Pedido do Pedro (21/11, depois da hipótese "qualidade, não quantidade" do mesmo dia): 40 peças por dia em 3 modelos.
   // "mix" diz quantas de cada; meta_dia é a soma. frase = post de 1 imagem para repostar nos stories; noticia = carrossel/
   // estático/ensaio topo de funil; marca = "Por trás da marca". A fila de aprovação segue ordenada pela prioridade estratégica.
-  ativo: true, meta_dia: 40, reserva: 1, candidatos_max_dia: 90, paralelo: 3,
+  ativo: true, meta_dia: 4, reserva: 1, candidatos_max_dia: 90, paralelo: 3,
   // 22/11: o Pedro tirou o ensaio e o post único (manchete + foto) da fila: notícia = 0. As vagas vão para marca e Quem é ele?.
-  mix: { frase: 10, noticia: 0, marca: 15, revelacao: 15 },
+  // 30/11 (plano dos 3 motores, aprovado pelo Pedro): de 40 para 2 a 4 peças por dia. "Por trás da marca" e "Quem é ele?" saem
+  // (fotos de terceiros e quase nenhum envio); frase fica em 1 (para os stories); entram os motores (backend/lib/motores):
+  // conta = Conta do dono (carrossel, dia útil), acervo = Reel do tema campeão, nostalgia = Reel de nostalgia (a partir da semana 2).
+  mix: { frase: 1, noticia: 0, marca: 0, revelacao: 0, conta: 1, acervo: 1, nostalgia: 1 },
   inicio_producao: '03:00', fim_producao: '23:30', // começa de madrugada (às 8h já há peças prontas) e vai até 23:30 (21/11)
   horarios: ['09:00', '11:00', '12:30', '15:00', '17:00', '18:30', '20:00', '21:30'],
   janelas_aprovacao: ['08:00', '14:00'],
@@ -31,11 +34,12 @@ const PADRAO = Object.freeze({
 const FORMATOS_PILOTO = ['estatico', 'ensaio', 'alterna', 'auto'];
 const FORMATOS_AUTO = ['estatico', 'ensaio'];
 const RODIZIO = ['ensaio', 'estatico'];
-const TIPOS = ['frase', 'noticia', 'marca', 'revelacao'];
+const TIPOS = ['frase', 'noticia', 'marca', 'revelacao', 'conta', 'acervo', 'nostalgia'];
+const MOTORES_LINHA = new Set(['conta', 'acervo', 'nostalgia']);
 // Tempo de cada rodada: 240 s (a função tem 300 s no plano Pro); PILOTO_ORCAMENTO_MS muda.
 const ORCAMENTO_MS = () => Number(process.env.PILOTO_ORCAMENTO_MS) || 240000;
 // Tipo de cada peça criada pelo piloto (as linhas próprias do Pedro contam como notícia: ocupam a vaga do feed).
-const tipoDe = (x) => (x.linha === 'frase' ? 'frase' : x.linha === 'revelacao' ? 'revelacao' : x.linha === 'marca' || x.formato === 'marca' ? 'marca' : 'noticia');
+const tipoDe = (x) => (MOTORES_LINHA.has(x.linha) ? x.linha : x.linha === 'frase' ? 'frase' : x.linha === 'revelacao' ? 'revelacao' : x.linha === 'marca' || x.formato === 'marca' ? 'marca' : 'noticia');
 const mixDe = (cfg) => ({ ...PADRAO.mix, ...(cfg.mix || {}) });
 const proximoDoRodizio = (ultimo) => RODIZIO[(RODIZIO.indexOf(ultimo) + 1) % RODIZIO.length]; // desconhecido (-1) → ensaio
 const HORA = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -59,6 +63,7 @@ function validar(patch = {}) {
     if (!Object.values(mix).some((n) => n > 0)) throw erro('O mix precisa de pelo menos um tipo com quantidade.');
     out.mix = mix; if (!('meta_dia' in patch)) out.meta_dia = Math.max(1, Math.min(60, Object.values(mix).reduce((x, y) => x + y, 0)));
   }
+  if ('nostalgia_inicio' in patch) { if (patch.nostalgia_inicio !== null && !/^\d{4}-\d{2}-\d{2}$/.test(String(patch.nostalgia_inicio))) throw erro('nostalgia_inicio deve ser uma data AAAA-MM-DD.'); out.nostalgia_inicio = patch.nostalgia_inicio; }
   for (const k of ['inicio_producao', 'fim_producao']) if (k in patch) { if (!HORA.test(patch[k])) throw erro(`${k} deve estar no formato HH:MM.`); out[k] = patch[k]; }
   if ('formato_padrao' in patch) { if (!FORMATOS_PILOTO.includes(patch.formato_padrao)) throw erro(`formato_padrao deve ser ${FORMATOS_PILOTO.slice(0, -1).join(', ')} ou auto.`); out.formato_padrao = patch.formato_padrao; }
   for (const k of ['horarios', 'janelas_aprovacao']) if (k in patch) {
@@ -69,9 +74,21 @@ function validar(patch = {}) {
   return out;
 }
 
+// Plano dos 3 motores (30/11): aplicado UMA vez sobre a configuração guardada (o Pedro pode mudar depois em Ajustes).
+// Notícia, marca e "Quem é ele?" vão a zero, frase a no máximo 1, e entram os motores; a nostalgia começa daqui a 7 dias.
+const VERSAO_MOTORES = 1;
+function comPlanoDosMotores(g, agora = Date.now()) {
+  if (g.motores_versao >= VERSAO_MOTORES) return null;
+  const mixAntes = g.mix || {};
+  const mix = { ...mixAntes, noticia: 0, marca: 0, revelacao: 0, frase: Math.min(1, Number(mixAntes.frase ?? 1) || 0), conta: 1, acervo: 1, nostalgia: 1 };
+  const meta = Object.values(mix).reduce((x, y) => x + (Number(y) || 0), 0);
+  return { ...g, mix, meta_dia: Math.max(1, meta), motores_versao: VERSAO_MOTORES, nostalgia_inicio: g.nostalgia_inicio || diaSP(agora + 7 * 86400000), motores_aplicado_em: new Date(agora).toISOString() };
+}
 async function config() {
-  const a = armazem(); const g = a?.duravel ? ((await a.config.obter(conta())).piloto || {}) : {};
-  return { ...PADRAO, ...g };
+  const a = armazem(); let g = a?.duravel ? ((await a.config.obter(conta())).piloto || {}) : {};
+  const migrado = a?.duravel ? comPlanoDosMotores(g) : null;
+  if (migrado) { g = migrado; await a.config.salvar(conta(), { piloto: g }).catch(() => {}); }
+  return { ...PADRAO, ...g, mix: { ...PADRAO.mix, ...(g.mix || {}) } };
 }
 async function salvarConfig(patch) {
   const a = armazem(); if (!a?.duravel) throw erro('O piloto precisa do banco de dados no servidor.', 503);
@@ -429,8 +446,8 @@ async function rodada({ agora = Date.now(), orcamentoMs = ORCAMENTO_MS(), deps =
 
   // 2) Avança o que está em produção. Com orçamento longo (Pro: 300 s por função), dá várias voltas na fila.
   for (let volta = 0; volta < 6 && (volta === 0 || restante() > 90000); volta++) {
-  const antes = est.criados.filter((y) => y.estado === 'em_andamento').length; if (!antes) break;
-  for (const x of est.criados.filter((y) => y.estado === 'em_andamento')) {
+  const antes = est.criados.filter((y) => y.estado === 'em_andamento' && y.via !== 'studio').length; if (!antes) break;
+  for (const x of est.criados.filter((y) => y.estado === 'em_andamento' && y.via !== 'studio')) {
     if (restante() < 16000) break;
     try {
       const antes = x.estado;
@@ -454,6 +471,9 @@ async function rodada({ agora = Date.now(), orcamentoMs = ORCAMENTO_MS(), deps =
   if (est.ia_pausa_ate && Date.parse(est.ia_pausa_ate) > agora) break;
   }
 
+  // 2b) Reels dos motores em produção no Studio: acompanha, re-enfileira o que parou e aplica o filtro antes de publicar.
+  try { await (deps.acompanharMotores || ((e, rr, o) => require('../motores').acompanhar(e, rr, o)))(est, r, { agora, deps: deps.motores || {} }); } catch (e) { r.avisos.push(`Motores: ${String(e.message).slice(0, 100)}`); }
+
   // 3) Janela de aprovação: um aviso por janela, se houver algo pronto.
   const prontos = est.criados.filter((x) => x.estado === 'concluida' && !x.decidido).length;
   for (const j of cfg.janelas_aprovacao) {
@@ -475,6 +495,8 @@ async function rodada({ agora = Date.now(), orcamentoMs = ORCAMENTO_MS(), deps =
   const iaPausada = est.ia_pausa_ate && Date.parse(est.ia_pausa_ate) > agora;
   if (iaPausada) r.avisos.push(`IA gratuita sem cota até ${horaSP(Date.parse(est.ia_pausa_ate))}: nenhuma pauta nova até lá.`);
   if (naJanela && !iaPausada) await passoFrases(cfg, est, r, { agora, dia, deps, restante });
+  // Os 3 motores (Conta do dono, Acervo e Nostalgia): cada um com a sua cota do dia (backend/lib/motores).
+  if (naJanela && !iaPausada && !deps.semMotores) { try { await (deps.passoMotores || ((c1, e1, r1, o1) => require('../motores').passo(c1, e1, r1, o1)))(cfg, est, r, { agora, dia, deps: deps.motores || {}, restante }); } catch (e) { r.avisos.push(`Motores: ${String(e.message).slice(0, 120)}`); } }
   const querMarca = ocupadas('marca') < mix.marca; const querRevelacao = ocupadas('revelacao') < (mix.revelacao || 0); const querNoticia = (mix.noticia || 0) > 0 && ocupadas('noticia') < mix.noticia + cfg.reserva + folga;
   if (naJanela && !iaPausada && emAndamento < paralelo && (querMarca || querNoticia || querRevelacao) && prontosHoje < cfg.meta_dia + cfg.reserva + folga && (est.criados_hoje || 0) < cfg.candidatos_max_dia + folga && restante() > 12000) {
     try {
@@ -604,4 +626,4 @@ async function resumoDoDia({ agora = Date.now() } = {}) {
   };
 }
 
-module.exports = { assuntoRepetido, carregarRecentes, nomeJaUsado, ORCAMENTO_MS, tipoDe, proximaMarca, proximaEspecial, passoFrases, avancarRoteiros, proximaAcao, paraEmpreendedor, marcarEstado, deServico, rodada, registrar, agendar, desagendar, publicarAgora, config, salvarConfig, validar, resumoDoDia, registrarDecisao, proximoHorario, melhorLink, diaSP, horaSP, instante, proximoDoRodizio, PADRAO, FORMATOS_PILOTO, FORMATOS_AUTO, RODIZIO };
+module.exports = { comPlanoDosMotores, VERSAO_MOTORES, assuntoRepetido, carregarRecentes, nomeJaUsado, ORCAMENTO_MS, tipoDe, proximaMarca, proximaEspecial, passoFrases, avancarRoteiros, proximaAcao, paraEmpreendedor, marcarEstado, deServico, rodada, registrar, agendar, desagendar, publicarAgora, config, salvarConfig, validar, resumoDoDia, registrarDecisao, proximoHorario, melhorLink, diaSP, horaSP, instante, proximoDoRodizio, PADRAO, FORMATOS_PILOTO, FORMATOS_AUTO, RODIZIO };

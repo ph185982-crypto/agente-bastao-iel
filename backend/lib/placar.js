@@ -39,6 +39,8 @@ function fichaDe(c) {
     estilo_video: c.video?.estilo || null,
     nota_juri: Number.isFinite(top?.escolha?.nota) ? top.escolha.nota : null,
     nota_painel: Number.isFinite(top?.painel?.nota) ? top.painel.nota : null,
+    // Plano dos 3 motores: de qual motor e de qual tema veio a peça (o ciclo de medição julga por aqui)
+    motor: c.motor?.id || null, motor_pauta: c.motor?.pauta || null, abertura: c.ficha?.abertura || null,
   };
 }
 
@@ -90,7 +92,7 @@ function calcular(posts = [], fichas = new Map()) {
     }).sort((a, b) => (b.envios_mil ?? -1) - (a.envios_mil ?? -1) || b.n - a.n);
   };
   const resultado = (p) => { const e = porMil(p.compartilhamentos, p.alcance); const s = porMil(p.salvamentos, p.alcance); return e == null && s == null ? null : (e || 0) + (s || 0); };
-  const dims = { linha: grupo('linha'), formato: grupo('formato'), redator: grupo('redator'), capa_de: grupo('capa_de'), gancho: grupo('gancho'), origem: grupo('origem'), estilo_video: grupo('estilo_video') };
+  const dims = { motor: grupo('motor'), linha: grupo('linha'), formato: grupo('formato'), redator: grupo('redator'), capa_de: grupo('capa_de'), gancho: grupo('gancho'), origem: grupo('origem'), estilo_video: grupo('estilo_video') };
   return {
     seus: base, ferramenta: resumo(dela), sem_ficha: dela.filter((p) => !p.ficha).length,
     por: dims,
@@ -183,7 +185,12 @@ async function coletar({ agora = Date.now(), orcamentoMs = 45000, deps = {} } = 
   const snapshot = await (deps.atualizar || MI.atualizar)({ daFerramenta, duracoes, agora, orcamentoMs });
   let placar = null; let pontos = 0;
   if (a?.duravel) {
-    placar = { ...calcular(snapshot.posts, await fichasDosPosts(snapshot.posts, a)), gerado_em: snapshot.gerado_em, parcial: !!snapshot.parcial };
+    const fichas = await fichasDosPosts(snapshot.posts, a);
+    placar = { ...calcular(snapshot.posts, fichas), gerado_em: snapshot.gerado_em, parcial: !!snapshot.parcial };
+    // Ciclo dos 3 motores: julga as peças com 48 h+, fila de variações, pesos e o relatório de segunda (falha não derruba a coleta).
+    if (!snapshot.parcial && !deps.semMotores) {
+      try { await (deps.aposColeta || ((ps, o) => require('./motores').aposColeta(ps, o)))(snapshot.posts.map((p) => ({ ...p, ficha: p.content_id ? fichas.get(p.content_id) || null : null })), { agora }); } catch { /* o ciclo dos motores é um extra da coleta */ }
+    }
     // Leitura parcial (tempo esgotado) não substitui um placar completo de hoje.
     await a.config.salvar(conta(), { meu_instagram: snapshot, ...(snapshot.parcial ? {} : { meu_placar: placar }) });
     pontos = await guardarSerie(snapshot.posts, a, agora);

@@ -51,7 +51,7 @@ function prepararRevisao(c) {
 async function recentes() {
   return (await armazem().conteudos.listar(conta())).slice(0,10).map(x=>x.resumo.titulo).filter(Boolean);
 }
-async function criar({url,texto,formato='carrossel',estilo='auto',indice=0,request_id,voz='',objetivo='seguidores',roteiro_primeiro=false,monitor=null,titulo=''}) {
+async function criar({url,texto,formato='carrossel',estilo='auto',indice=0,request_id,voz='',objetivo='seguidores',roteiro_primeiro=false,monitor=null,titulo='',motor=null,ficha=null,teste_reel=false}) {
   // Padrão único: carrossel novo só pelo "Pedro Destrava — Minimalista" (pauta no Radar). Reels e post único seguem aqui.
   if(!['reels','estatico'].includes(formato)&&require('./padraoCarrossel').atual())throw require('./padraoCarrossel').erroLegado('studio.criar');
   const a=armazem(); if(!a?.duravel)throw falha('A produção precisa do armazenamento no servidor.',503);
@@ -65,7 +65,9 @@ async function criar({url,texto,formato='carrossel',estilo='auto',indice=0,reque
   if(lista.filter(x=>x.resumo.status==='produzindo').length>=5)throw falha('Já há cinco conteúdos em preparação. Espere um deles terminar.',429);
   const escolhido=prefs.ESTILOS[estilo]?estilo:await prefs.escolherEstilo({indice});
   const c=M.novoConteudo({titulo:url?String(url).slice(0,140):String(texto).split('\n')[0].slice(0,140),formato:['reels','estatico'].includes(formato)?formato:'carrossel',origem:url?{tipo:'link',url:String(url).slice(0,2000)}:{tipo:'texto',texto_bruto:String(texto).slice(0,60000)}});
-  c.id=id;c.status='produzindo';if(titulo)c.titulo=String(titulo).slice(0,140);if(monitor)c.monitor={...monitor,criado_em:now()};c.crescimento=require('../../static/growthModel').plano(c.formato,objetivo);c.experimento={estilo:escolhido,letra:prefs.ESTILOS[escolhido].letra,criado_em:now()};
+  c.id=id;c.status='produzindo';if(titulo)c.titulo=String(titulo).slice(0,140);if(monitor)c.monitor={...monitor,criado_em:now()};
+  // Peça de um dos 3 motores (backend/lib/motores): a ficha alimenta o filtro antes de publicar e o placar por motor.
+  if(motor)c.motor={...motor,criado_em:now()};if(ficha)c.ficha=ficha;if(teste_reel&&formato==='reels')c.teste_reel=true;c.crescimento=require('../../static/growthModel').plano(c.formato,objetivo);c.experimento={estilo:escolhido,letra:prefs.ESTILOS[escolhido].letra,criado_em:now()};
   c.studio={job:crypto.randomUUID(),estado:'gerando',etapa:'leitura',indice:0,tentativas:0,passos:0,iniciado_em:now(),voz:String(voz).slice(0,1500),...(roteiro_primeiro?{roteiro_primeiro:true}:{})};
   try{await gravar(c,0);}catch(e){if(e.code==='CONFLITO')return(await ler(id)).doc;throw e;}
   return c;
@@ -236,6 +238,8 @@ async function decidir(id,{acao,motivos,detalhe,hash}) {
   if(acao!=='aprovar')throw falha('Decisão inválida.');
   const g=prepararRevisao(c);if(g.bloqueios.length)throw falha('A preparação ainda precisa de ajuste: '+g.bloqueios[0].titulo,409);
   if(c.formato==='reels' && (c.motion?.estado!=='pronto'||c.motion.hash!==v.hash))throw falha('Espere o vídeo desta versão terminar.',409);
+  // Peça dos 3 motores: só aprova se passar no filtro antes de publicar (original, abertura, envio, uma ideia, fato, sem repetição).
+  if(c.motor){c.filtro=await require('./motores').exigirFiltro(c);}
   c.claims.forEach(k=>{k.revisao={...(k.revisao||{}),confirmada_por_pedro:true};});
   M.aprovar(c,g);M.registrar(c,'pedro','revisao_unica','Aprovou o conteúdo completo e autorizou publicar esta versão.');await gravar(c,reg.rev);
   await prefs.registrar(c,{acao:'aprovar',versao:hash});return c;

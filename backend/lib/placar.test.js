@@ -12,7 +12,7 @@ const ficha = (id, extra = {}) => ({ content_id: id, linha: 'noticia', formato: 
 
 test('ficha: lê do documento como o conteúdo foi feito (linha, formato, redator, capa, notas)', () => {
   const c = { id: 'c1', titulo: 'T', top: { origem: 'piloto', formato: 'ensaio', entrada: { modo: 'opiniao' }, mentes: { roteiro: 'ogilvy' }, escolha: { versao: 0, capas: [1], nota: 8.6 }, painel: { nota: 5.2 }, versoes: [{ capas: [{ mecanismo: 'numero' }, { mecanismo: 'mente:kennedy' }] }] } };
-  assert.deepStrictEqual(P.fichaDe(c), { content_id: 'c1', titulo: 'T', linha: 'opiniao', origem: 'piloto', formato: 'ensaio', redator: 'ogilvy', capa_de: 'kennedy', gancho: null, estilo_video: null, nota_juri: 8.6, nota_painel: 5.2 });
+  assert.deepStrictEqual(P.fichaDe(c), { content_id: 'c1', titulo: 'T', linha: 'opiniao', origem: 'piloto', formato: 'ensaio', redator: 'ogilvy', capa_de: 'kennedy', gancho: null, estilo_video: null, nota_juri: 8.6, nota_painel: 5.2, motor: null, motor_pauta: null, abertura: null });
   assert.strictEqual(P.fichaDe({ id: 'vd_1', video: { estilo: 'beast' }, origem: { tipo: 'video' } }).linha, 'video');
   assert.strictEqual(P.fichaDe(null), null);
 });

@@ -60,7 +60,8 @@ test('motor de roteiros: vencedor próprio entra na frente das teses virais e a 
 
 test('Reel de teste: o publicador manda trial_params só quando o vídeo está marcado como teste', () => {
   const src = require('fs').readFileSync(require.resolve('./publicador.js'), 'utf8');
-  assert.match(src, /c\.video\?\.teste===true\?\{trial_params:JSON\.stringify\(\{graduation_strategy:'SS_PERFORMANCE'\}\)\}:\{share_to_feed:true\}/);
+  // 30/11: vale também para os Reels de teste do Motor 2 (c.teste_reel)
+  assert.match(src, /\(c\.video\?\.teste===true\|\|c\.teste_reel===true\)\?\{trial_params:JSON\.stringify\(\{graduation_strategy:'SS_PERFORMANCE'\}\)\}:\{share_to_feed:true\}/);
 });
 
 test('rotas: provas, escolher, pausar linha, plano (só com confirmação) e leitura guardada do Raio-X', async () => {

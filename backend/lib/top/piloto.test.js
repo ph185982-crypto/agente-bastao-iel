@@ -7,7 +7,10 @@ const Pi = require('./piloto');
 const M = require('../../../static/contentModel');
 const { ACCOUNT } = require('../account');
 
-const novo = () => arm._definir(Object.assign(arm.memoria(), { duravel: true }));
+// Os testes de mecânica do piloto rodam com a configuração de antes dos 3 motores (motores desligados, plano já marcado
+// como aplicado). Os motores têm os próprios testes (backend/lib/motores/motores.test.js e o teste do plano no fim deste arquivo).
+const LEGADO = { motores_versao: 1, meta_dia: 40, mix: { frase: 10, noticia: 0, marca: 15, revelacao: 15, conta: 0, acervo: 0, nostalgia: 0 } };
+const novo = (legado = true) => { const m = Object.assign(arm.memoria(), { duravel: true }); arm._definir(m); if (legado) m.config.salvar(ACCOUNT.ig_id, { piloto: LEGADO }); return m; };
 // Desde 22/11 o mix padrão não tem notícia; os testes de mecânica de notícia ligam o mix antigo.
 const COM_NOTICIAS = { mix: { frase: 10, noticia: 10, marca: 10, revelacao: 10 } };
 const SP = (dia, hhmm) => Date.parse(`${dia}T${hhmm}:00-03:00`);
@@ -32,7 +35,7 @@ test('configuração valida horários e limites', async () => {
   await assert.rejects(Pi.salvarConfig({ mix: { frase: 41 } }), /mix\.frase/);
   await assert.rejects(Pi.salvarConfig({ mix: { frase: 0, noticia: 0, marca: 0 } }), /pelo menos um/);
   const m = await Pi.salvarConfig({ mix: { frase: 10, noticia: 5, marca: 3 } });
-  assert.deepStrictEqual([m.mix, m.meta_dia], [{ frase: 10, noticia: 5, marca: 3, revelacao: 0 }, 18], 'meta do dia vira a soma do mix');
+  assert.deepStrictEqual([m.mix, m.meta_dia], [{ frase: 10, noticia: 5, marca: 3, revelacao: 0, conta: 0, acervo: 0, nostalgia: 0 }, 18], 'meta do dia vira a soma do mix');
   const c = await Pi.salvarConfig({ meta_dia: 6, horarios: ['18:00', '09:00'] });
   assert.deepStrictEqual([c.meta_dia, c.horarios], [6, ['09:00', '18:00']]);
 });
@@ -356,9 +359,10 @@ test('repetição contra TODO conteúdo recente (também o criado à mão): nome
   await Pi.carregarRecentes(agora, { recentes: async () => [] });
 });
 
-test('mix padrão sem notícia: nada de ensaio nem post estático; marca e Quem é ele? ficam com as vagas', async () => {
+test('mix sem notícia: nada de ensaio nem post estático; marca e Quem é ele? ficam com as vagas', async () => {
   novo(); const criados = [];
-  assert.deepStrictEqual([Pi.PADRAO.mix.noticia, Pi.PADRAO.mix.marca, Pi.PADRAO.mix.revelacao], [0, 15, 15]);
+  // 30/11: o padrão novo zera marca e Quem é ele? (plano dos 3 motores); este teste segue com o mix antigo (LEGADO)
+  assert.deepStrictEqual([Pi.PADRAO.mix.noticia, Pi.PADRAO.mix.marca, Pi.PADRAO.mix.revelacao, Pi.PADRAO.mix.conta, Pi.PADRAO.mix.acervo], [0, 0, 0, 1, 1]);
   const deps = {
     descobrir: async (o) => ({ pautas: /^marcas|^pessoas/.test(o?.pilares?.[0]?.id || '') ? [] : [{ id: 'n1', titulo: 'Juros sobem', prioridade: 90, fontes: [{ url: 'https://agenciabrasil.ebc.com.br/n1' }] }] }),
     iaMarcas: async () => ({ dados: { itens: [] } }),
@@ -379,4 +383,19 @@ test('sem pauta nas manchetes, o piloto parte de um nome conhecido (Quem é ele?
   };
   for (const h of ['06:00', '06:05']) await Pi.rodada({ agora: SP('2026-11-22', h), deps });
   assert.deepStrictEqual(criados.map((c) => [c.formato, c.marca, c.estilo || null]).sort(), [['marca', 'Anitta', 'revelacao'], ['marca', 'Assaí', null]]);
+});
+
+test('plano dos 3 motores (30/11): aplicado uma vez sobre a configuração guardada, nostalgia começa em 7 dias', async () => {
+  novo(false);
+  await arm.armazem().config.salvar(ACCOUNT.ig_id, { piloto: { meta_dia: 40, mix: { frase: 10, noticia: 0, marca: 15, revelacao: 15 }, horarios: ['09:00', '18:00'] } });
+  const c = await Pi.config();
+  assert.deepStrictEqual(c.mix, { frase: 1, noticia: 0, marca: 0, revelacao: 0, conta: 1, acervo: 1, nostalgia: 1 });
+  assert.strictEqual(c.meta_dia, 4);
+  assert.deepStrictEqual(c.horarios, ['09:00', '18:00'], 'o resto da configuração fica');
+  assert.match(c.nostalgia_inicio, /^\d{4}-\d{2}-\d{2}$/);
+  // depois de aplicado, o que o Pedro mudar não é desfeito
+  await Pi.salvarConfig({ mix: { frase: 0, conta: 1, acervo: 2, nostalgia: 0 } });
+  const d = await Pi.config();
+  assert.deepStrictEqual([d.mix.acervo, d.mix.marca, d.meta_dia], [2, 0, 3]);
+  assert.strictEqual(Pi.comPlanoDosMotores({ motores_versao: 1 }), null);
 });
