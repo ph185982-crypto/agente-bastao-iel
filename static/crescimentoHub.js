@@ -202,6 +202,27 @@
       ${p.motivos.length ? `<ul class="ig-obs">${p.motivos.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : '<div class="es-text ig-mudo">O volume já está dentro do plano.</div>'}
       ${p.com_dado ? '' : '<div class="es-text ig-mudo">Sem Raio-X, o plano só limita cada linha a 1 por dia. Com o Raio-X, ele desliga o que rende abaixo do perfil.</div>'}
       <div class="cr-acoes"><button class="es-btn ghost" data-action="pv-plano" ${dis()}>Aplicar este plano</button></div><div class="es-text ig-mudo">Você pode voltar ao volume antigo em Ajustes → Piloto.</div>`);
+    return h + motores(d.motores, m);
+  }
+
+  // ── Os 3 motores (plano de 27/11): o que sai hoje, bancos, variações, piso e o relatório de segunda ──
+  const NOMES_M = { acervo: 'Motor 1 · Acervo (Reel narrado)', nostalgia: 'Motor 2 · Nostalgia de negócio (Reel)', conta: 'Motor 3 · Conta do dono (carrossel)' };
+  const pctM = (x) => (x == null ? '—' : `${num(x * 100, 1)}%`);
+  function motores(mo, mix) {
+    if (!mo) return '';
+    const sit = { acima: 'acima do piso', abaixo: 'abaixo do piso', pouco_dado: 'pouco dado (menos de 8 posts)' };
+    const linhas = ['acervo', 'nostalgia', 'conta'].map((k) => {
+      const p = mo.pisos?.[k]; const hoje = mo.hoje?.[k] ?? 0;
+      const extra = k === 'nostalgia' && mo.nostalgia_inicio ? ` · começa em ${esc(mo.nostalgia_inicio.split('-').reverse().join('/'))} · testes ${num(mo.nostalgia_testes?.feitos)}/${num(mo.nostalgia_testes?.total)}` : k === 'conta' ? ' · só em dia útil' : '';
+      return `<li><b>${esc(NOMES_M[k])}</b>: ${num(mix?.[k])} por dia (hoje ${num(hoje)})${extra} · temas livres ${num(mo.bancos?.[k])}${p ? ` · ${esc(sit[p.situacao] || '')}` : ''}${mo.pesos?.[k] < 1 ? ' · perdeu espaço (dias alternados)' : ''}</li>`;
+    }).join('');
+    let h = card('Os 3 motores', `<ul class="ig-obs">${linhas}</ul>
+      <div class="es-text ig-mudo">Cada peça passa pelo filtro antes de publicar (original, abertura, envio, uma ideia, fato conferido, sem repetição) e pela sua aprovação. 48 h depois: envios abaixo de ${pctM(mo.regras?.faixa?.descarte)} do alcance → tema descartado; acima de ${pctM(mo.regras?.faixa?.campeao)} → 3 variações em 10 dias. Com menos de ${num(mo.regras?.min_alcance)} de alcance, não decide (é ruído).</div>
+      ${mo.bancos?.acervo_do_raio_x ? '' : '<div class="es-warn">O Acervo ainda usa só as sementes: leia os posts na aba Raio-X para ele usar os seus campeões reais.</div>'}`);
+    if (mo.variacoes?.length) h += card('Variações na fila', `<ul class="ig-obs">${mo.variacoes.map((x) => `<li>${esc(NOMES_M[x.motor] || x.motor)}: ${esc(x.pauta)} · ${num(x.restantes)} restantes até ${esc(String(x.ate).slice(0, 10).split('-').reverse().join('/'))} (${pctM(x.taxa)} de envios)</li>`).join('')}</ul>`);
+    if (mo.relatorio) h += card(`Relatório da semana (${esc(String(mo.relatorio.gerado_em).slice(0, 10).split('-').reverse().join('/'))})`, `<ul class="ig-obs">${mo.relatorio.motores.map((r) => `<li><b>${esc(r.nome)}</b>: ${num(r.semana.n)} post(s) · alcance mediano ${num(r.semana.alcance)} · envios ${pctM(r.semana.envios)} · curtidas ${pctM(r.semana.curtidas)}${r.semana.seguidores != null ? ` · ${num(r.semana.seguidores)} seguidores` : ''} · ${esc(sit[r.piso.situacao] || '')} (${esc(r.piso.piso)})</li>`).join('')}</ul><div class="es-text">${esc(mo.relatorio.volume)}</div>`);
+    else h += '<div class="es-text ig-mudo">O primeiro relatório dos motores sai na segunda-feira, depois da leitura diária dos resultados.</div>';
+    if (mo.ultimas_decisoes?.length) h += card('Últimas decisões (48 h)', `<ul class="ig-obs">${mo.ultimas_decisoes.slice(0, 8).map((x) => `<li>${esc(NOMES_M[x.motor] || x.motor)} · ${esc(x.pauta)}: ${x.classe === 'campeao' ? 'campeão → 3 variações' : x.classe === 'descarte' ? 'descartado' : x.classe === 'banco' ? 'fica no banco' : 'sem amostra'}${x.taxa != null ? ` (${pctM(x.taxa)})` : ''}</li>`).join('')}</ul>`);
     return h;
   }
 

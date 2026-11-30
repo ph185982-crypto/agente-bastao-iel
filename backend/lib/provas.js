@@ -89,6 +89,8 @@ function planoRecomendado(analise, mixAtual = {}) {
     const atual = Number(mixAtual[k]) || 0;
     if (fracas.has(k)) { mix[k] = 0; if (atual > 0) motivos.push(`${k}: de ${atual} para 0 (rende abaixo do perfil no Raio-X)`); } else { mix[k] = Math.min(atual, 1); if (atual > 1) motivos.push(`${k}: de ${atual} para 1 por dia`); }
   }
+  // Os 3 motores (30/11) ficam como estão: o ciclo deles já reparte as vagas pelo piso de cada um.
+  for (const k of ['conta', 'acervo', 'nostalgia']) if (mixAtual[k] !== undefined) mix[k] = Number(mixAtual[k]) || 0;
   if (!Object.values(mix).some((v) => v > 0)) { mix.marca = 1; motivos.push('marca: 1 por dia (o piloto precisa de pelo menos uma linha ligada)'); }
   return { mix, roteiros_dia: 3, motivos, com_dado: !!analise && (analise.maduros || 0) >= 12 };
 }

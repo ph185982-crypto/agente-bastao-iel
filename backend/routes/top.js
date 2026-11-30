@@ -24,6 +24,8 @@ router.get('/carrosseis/:id', async (req, res) => {
 const Piloto = require('../lib/top/piloto');
 router.get('/piloto', async (req, res) => { try { res.json(await Piloto.resumoDoDia()); } catch (e) { erro(res, e); } });
 router.put('/piloto', async (req, res) => { try { await Piloto.salvarConfig(req.body || {}); res.json(await Piloto.resumoDoDia()); } catch (e) { erro(res, e); } });
+// Os 3 motores (plano de 27/11): situação de hoje, bancos de tema, variações, piso e o relatório de segunda. Só leitura.
+router.get('/motores', async (req, res) => { try { res.json(await require('../lib/motores').painel()); } catch (e) { erro(res, e); } });
 const Relogio = require('../lib/top/relogio');
 // Toda rodada vinda de fora (GitHub, app aberto) também religa o relógio da fila, se a corrente tiver parado.
 const rodar = async (req, res) => { try { const r = await Piloto.rodada({ extra: req.method === 'POST' ? Number(req.body?.extra) || 0 : 0 }); await Relogio.agendarProxima(r); res.json(r); } catch (e) { erro(res, e); } };

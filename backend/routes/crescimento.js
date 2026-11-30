@@ -202,7 +202,8 @@ async function provasDoDia() {
 router.get('/provas', rota(async (req, res) => {
   const { Provas, analise, ideias, piloto } = await provasDoDia();
   res.json({ ideias: ideias.map(({ pauta, tese, ...x }) => x), fontes: Provas.FONTES, tem_raio_x: !!analise, raio_x_em: analise?.gerado_em || null,
-    plano: Provas.planoRecomendado(analise, piloto.mix || {}), piloto: { mix: piloto.mix || {}, roteiros_dia: piloto.roteiros_dia ?? null, meta_dia: piloto.meta_dia ?? null } });
+    plano: Provas.planoRecomendado(analise, piloto.mix || {}), piloto: { mix: piloto.mix || {}, roteiros_dia: piloto.roteiros_dia ?? null, meta_dia: piloto.meta_dia ?? null },
+    motores: await require('../lib/motores').painel().catch(() => null) });
 }));
 router.post('/provas/escolher', limita({ max: 12, janelaMs: 60000, nome: 'cr-provas' }), rota(async (req, res) => {
   const { ideias } = await provasDoDia(); const x = ideias.find((i) => i.chave === String(req.body?.chave || ''));
@@ -220,8 +221,8 @@ router.post('/provas/plano', limita({ max: 4, janelaMs: 60000, nome: 'cr-plano' 
 }));
 // Pausar UMA linha do piloto (botão do Raio-X em cada linha que rende abaixo do perfil).
 router.post('/provas/pausar-linha', limita({ max: 8, janelaMs: 60000, nome: 'cr-pausar' }), rota(async (req, res) => {
-  const k = String(req.body?.mix || ''); if (!['frase', 'noticia', 'marca', 'revelacao'].includes(k)) return res.status(400).json({ error: 'Linha desconhecida.' });
-  const P = require('../lib/top/piloto'); const cfg = await P.config(); const mix = { frase: 0, noticia: 0, marca: 0, revelacao: 0, ...(cfg.mix || {}), [k]: 0 };
+  const k = String(req.body?.mix || ''); if (!['frase', 'noticia', 'marca', 'revelacao', 'conta', 'acervo', 'nostalgia'].includes(k)) return res.status(400).json({ error: 'Linha desconhecida.' });
+  const P = require('../lib/top/piloto'); const cfg = await P.config(); const mix = { frase: 0, noticia: 0, marca: 0, revelacao: 0, conta: 0, acervo: 0, nostalgia: 0, ...(cfg.mix || {}), [k]: 0 };
   if (!Object.values(mix).some((v) => v > 0)) return res.status(409).json({ error: 'Esta é a última linha ligada no piloto. Para parar tudo, desligue o piloto em Ajustes.' });
   await P.salvarConfig({ mix }); const novo = await P.config(); res.json({ ok: true, piloto: { mix: novo.mix, meta_dia: novo.meta_dia } });
 }));
