@@ -263,9 +263,13 @@ test('rota: lista ordenada por VL, tendências, contas e reciclar reel pela API'
     assert.strictEqual(rec.status, 201); const j = await rec.json(); assert.ok(j.id && /Se você tem um negócio pequeno/.test(j.roteiro)); assert.strictEqual(j.rotulo, 'reel');
     assert.strictEqual((await fetch(`${base}/${ITEM.id}/reciclar`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ formato: 'x' }) })).status, 400);
     const rp = await fetch(`${base}/rc_fedcba9876543210/repost`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ fundo: 'branco' }) });
-    assert.strictEqual(rp.status, 201); const jr = await rp.json(); assert.strictEqual(jr.headline, 'O truque por trás da lavanderia'); assert.deepStrictEqual(reposts, [['video', 'branco']]);
+    assert.strictEqual(rp.status, 201); const jr = await rp.json(); assert.strictEqual(jr.headline, 'O truque por trás da lavanderia'); assert.deepStrictEqual(reposts[0], ['video', 'branco']);
     assert.strictEqual((await fetch(`${base}/${ITEM.id}/repost`, { method: 'POST' })).status, 422, 'Reel sem vídeo e sem capa: explica em vez de quebrar');
     assert.ok((await a.radar.obter(ACCOUNT.ig_id, C.TIPO, 'rc_fedcba9876543210')).doc.reciclado.some((x) => x.formato === 'repost'), 'item marcado como reciclado');
+    const semFundo = await (await fetch(`${base}/rc_fedcba9876543210/repost`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })).json();
+    assert.strictEqual(semFundo.fundo, 'branco', 'sem escolha: automático, branco por padrão');
+    await fetch(`${base}/rc_fedcba9876543210/repost`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ fundo: 'preto' }) });
+    assert.deepStrictEqual(reposts.map((x) => x[1]), ['branco', 'branco', 'preto']);
     assert.strictEqual((await fetch(`${base}/rc_0000000000000000/repost`, { method: 'POST' })).status, 404);
     assert.strictEqual((await fetch(`${base}/rc_0000000000000000`)).status, 404);
     assert.strictEqual((await fetch(`${base}/nao-e-id`)).status, 400);

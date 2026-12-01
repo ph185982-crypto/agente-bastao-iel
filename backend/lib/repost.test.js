@@ -75,7 +75,7 @@ test('repost de Reel: baixa o vídeo, desenha o topo, sobe os dois e manda para 
 const Rp = require('./repost');
 const AGORA = Date.parse('2026-12-02T12:00:00-03:00');
 const diasAtras = (d) => new Date(AGORA - d * 86400000).toISOString();
-const it = (o = {}) => ({ id: o.id || `i${Math.random().toString(36).slice(2, 8)}`, rede: 'instagram', tipo: 'reel', vl: 4, publicado_em: diasAtras(5), video_url: 'https://cdn.test/v.mp4', thumbnail: 'https://cdn.test/t.jpg', legenda: 'Você sabia que esse homem trabalha 12 horas e ainda estuda à noite para mudar de vida', conta: { handle: 'motivapage', idioma: 'pt' }, permalink: `https://instagram.com/p/${o.id || Math.random()}`, reciclado: [], ...o });
+const it = (o = {}) => ({ id: o.id || `i${Math.random().toString(36).slice(2, 8)}`, rede: 'instagram', tipo: 'reel', vl: 4, publicado_em: diasAtras(5), video_url: 'https://cdn.test/v.mp4', thumbnail: `https://cdn.test/t_${o.id || 'x'}.jpg`, legenda: 'Você sabia que esse homem trabalha 12 horas e ainda estuda à noite para mudar de vida', conta: { handle: 'motivapage', idioma: 'pt' }, permalink: `https://instagram.com/p/${o.id || Math.random()}`, reciclado: [], ...o });
 
 test('varredura: viral 3×, 3 a 10 dias, com mídia, tema fora e nicho', () => {
   const P = new Set(['motivapage']);
@@ -112,23 +112,36 @@ test('montar: Reel com vídeo vai como vídeo; sem vídeo cai para a capa; estra
   const h = (extra = {}) => ({ gerar: async () => ({ headline: 'Ele trabalha 12 horas e ainda estuda', opcoes: [], legenda: 'L', ...extra }) });
   const chamadas = [];
   const deps = { headline: h(), criarRepostVideo: async (o) => { assert.match(o.legenda, /Créditos: @motivapage$/); chamadas.push(['video', o.fundo, o.origem.handle]); return { id: 'v1' }; }, criarRepost: async (o) => { chamadas.push(['imagem', o.imagens.length]); return { id: 'i1' }; }, baixarImagem: async () => Buffer.alloc(2000) };
-  assert.deepStrictEqual(await Rp.montar(it(), { fundo: 'branco', deps }), { id: 'v1', formato: 'reel', headline: 'Ele trabalha 12 horas e ainda estuda' });
+  assert.deepStrictEqual(await Rp.montar(it(), { fundo: 'branco', deps }), { id: 'v1', formato: 'reel', headline: 'Ele trabalha 12 horas e ainda estuda', fundo: 'branco' });
   const semVideo = await Rp.montar(it(), { deps: { ...deps, criarRepostVideo: async () => { throw new Error('403 do CDN'); } } });
   assert.strictEqual(semVideo.formato, 'capa_do_reel');
   await assert.rejects(Rp.montar(it({ legenda: 'This man works twelve hours a day', conta: { handle: 'x', idioma: 'en' } }), { deps: { ...deps, headline: h({ depende_da_fala: true }) } }), /depende da fala/);
   const carrossel = await Rp.montar(it({ tipo: 'carrossel', midias: ['https://a/1.jpg', 'https://a/2.jpg'] }), { deps });
   assert.strictEqual(carrossel.formato, 'imagem');
   assert.deepStrictEqual(chamadas, [['video', 'branco', 'motivapage'], ['imagem', 1], ['imagem', 2]]);
+  assert.strictEqual((await Rp.montar(it(), { fundo: 'preto', deps })).fundo, 'preto', 'o botão Preto é respeitado');
 });
 
-test('passo: cria até o máximo, alterna o fundo, registra o histórico e marca o item como reciclado', async () => {
+const png = (cor) => sharp({ create: { width: 120, height: 150, channels: 3, background: cor } }).png().toBuffer();
+test('fundo: branco fixo; preto só quando o original é quase todo branco', async () => {
+  assert.strictEqual(Rp.FUNDO_PADRAO, 'branco');
+  assert.strictEqual(await Rp.fundoAuto(await png('#FFFFFF')), 'preto');
+  assert.strictEqual(await Rp.fundoAuto(await png('#F4F4F2')), 'preto');
+  assert.strictEqual(await Rp.fundoAuto(await png('#7A8C99')), 'branco');
+  assert.strictEqual(await Rp.fundoAuto(await png('#000000')), 'branco');
+  assert.strictEqual(await Rp.fundoAuto(Buffer.from('não é imagem')), 'branco');
+});
+
+test('passo: cria até o máximo, fundo branco (preto no original claro), registra o histórico e marca o item como reciclado', async () => {
   const m = Object.assign(arm.memoria(), { duravel: true }); arm._definir(m);
   const itens = [1, 2, 3].map((i) => it({ id: `p${i}`, vl: 5 + i, conta: { handle: `pg${i}`, idioma: 'pt' }, legenda: ['Pedreiro constrói casas sozinho trabalhando', 'Padeiro acorda cedinho assando pãezinhos no trabalho', 'Pescador enfrenta tempestade enorme buscando dinheiro'][i - 1] }));
   const fundos = []; const marcados = [];
-  const deps = { armazem: m, coletar: { listar: async () => ({ itens }), marcarReciclado: async (id) => marcados.push(id) }, headline: { gerar: async (x) => ({ headline: `Headline de ${x.id} aqui`, legenda: 'L' }) }, criarRepostVideo: async (o) => { fundos.push(o.fundo); return { id: `c_${o.origem.item_id}` }; } };
+  const deps = { armazem: m, coletar: { listar: async () => ({ itens }), marcarReciclado: async (id) => marcados.push(id) }, headline: { gerar: async (x) => ({ headline: `Headline de ${x.id} aqui`, legenda: 'L' }) }, criarRepostVideo: async (o) => { fundos.push(o.fundo); return { id: `c_${o.origem.item_id}` }; },
+    baixarImagem: async (u) => png(/p3/.test(u) ? '#FFFFFF' : '#3A5A40') };
   const r = await Rp.passo({ n: 2, max: 4, agora: AGORA, deps });
   assert.deepStrictEqual(r.criados.map((c) => c.item_id), ['p3', 'p2']);
-  assert.deepStrictEqual(fundos, ['preto', 'branco']);
+  assert.deepStrictEqual(fundos, ['preto', 'branco'], 'p3 tem capa branca: topo preto; p2 é normal: branco');
+  assert.deepStrictEqual(r.criados.map((c) => c.fundo), ['preto', 'branco']);
   assert.deepStrictEqual(marcados, ['p3', 'p2']);
   const hist = (await m.config.obter(require('./account').ACCOUNT.ig_id)).repost_historico;
   assert.strictEqual(hist.length, 2);

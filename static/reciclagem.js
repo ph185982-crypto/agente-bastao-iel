@@ -156,7 +156,7 @@
         <div class="rc2-acoes">
           ${i.rede === 'instagram' && ['carrossel', 'imagem'].includes(i.tipo) ? `<button class="rc2-btn laranja" data-action="rc2-clonar-menu" data-id="${esc(i.id)}" aria-expanded="${ST.menuClone === i.id}" ${oc ? 'disabled' : ''}>${oc === 'clone' ? 'Reciclando…' : 'Reciclar'}</button>` : ''}
           ${i.tese ? `<button class="rc2-btn" data-action="rc2-menu" data-id="${esc(i.id)}" aria-expanded="${menu}" ${oc ? 'disabled' : ''}>${oc ? (oc === 'reel' ? 'Escrevendo o roteiro…' : 'Enviando para produção…') : 'Reciclar como…'}</button>` : ''}
-          ${i.rede === 'instagram' ? (oc === 'repost' ? '<span class="rc2-meta">Montando o repost…</span>' : `<div class="rc2-repost" role="group" aria-label="Repost com headline"><span>Repost com headline</span><button class="rc2-btn peq preto" data-action="rc2-repost" data-id="${esc(i.id)}" data-fundo="preto" ${oc ? 'disabled' : ''}>Preto</button><button class="rc2-btn peq" data-action="rc2-repost" data-id="${esc(i.id)}" data-fundo="branco" ${oc ? 'disabled' : ''}>Branco</button></div>`) : ''}
+          ${i.rede === 'instagram' ? (oc === 'repost' ? '<span class="rc2-meta">Montando o repost…</span>' : `<div class="rc2-repost" role="group" aria-label="Repost com headline"><span>Repost com headline</span><button class="rc2-btn peq" data-action="rc2-repost" data-id="${esc(i.id)}" data-fundo="branco" ${oc ? 'disabled' : ''}>Branco</button><button class="rc2-btn peq preto" data-action="rc2-repost" data-id="${esc(i.id)}" data-fundo="preto" ${oc ? 'disabled' : ''}>Preto</button></div>`) : ''}
           <a class="rc2-btn fantasma" href="${esc(link(i.permalink))}" target="_blank" rel="noopener noreferrer">Ver post original ↗</a>
           <button class="rc2-btn fantasma" data-action="rc2-descartar" data-id="${esc(i.id)}" aria-label="Descartar este post da lista" ${oc ? 'disabled' : ''}>✕ Descartar</button>
           ${ST.menuClone === i.id && !oc ? `<div class="rc2-clone-opcoes" role="group" aria-label="Como reciclar">
@@ -303,7 +303,7 @@
         <div class="rc2-ea-midia">${thumb}<p class="rc2-ea-texto">${texto ? esc(texto) + (String(i.titulo || '').length > 220 ? '…' : '') : '<span class="rc2-mudo">(sem legenda)</span>'}</p></div>
         <div class="rc2-acoes">
           ${reciclavel ? `<button class="rc2-btn laranja" data-action="rc2-ea-menu" data-id="${esc(i.id)}" aria-expanded="${ST.ea.menu === i.id}" ${oc ? 'disabled' : ''}>${oc ? 'Reciclando…' : i.levado ? 'Reciclar de novo' : 'Reciclar'}</button>` : ''}
-          ${['instagram', 'instagram_hashtag'].includes(i.fonte) ? (oc === 'repost' ? '<span class="rc2-meta">Montando o repost…</span>' : `<div class="rc2-repost" role="group" aria-label="Repost com headline"><span>Repost com headline</span><button class="rc2-btn peq preto" data-action="rc2-ea-repost" data-id="${esc(i.id)}" data-fundo="preto" ${oc ? 'disabled' : ''}>Preto</button><button class="rc2-btn peq" data-action="rc2-ea-repost" data-id="${esc(i.id)}" data-fundo="branco" ${oc ? 'disabled' : ''}>Branco</button></div>`) : ''}
+          ${['instagram', 'instagram_hashtag'].includes(i.fonte) ? (oc === 'repost' ? '<span class="rc2-meta">Montando o repost…</span>' : `<div class="rc2-repost" role="group" aria-label="Repost com headline"><span>Repost com headline</span><button class="rc2-btn peq" data-action="rc2-ea-repost" data-id="${esc(i.id)}" data-fundo="branco" ${oc ? 'disabled' : ''}>Branco</button><button class="rc2-btn peq preto" data-action="rc2-ea-repost" data-id="${esc(i.id)}" data-fundo="preto" ${oc ? 'disabled' : ''}>Preto</button></div>`) : ''}
           <a class="rc2-btn fantasma" href="${esc(link(i.permalink))}" target="_blank" rel="noopener noreferrer">Abrir no Instagram ↗</a>
           ${ST.ea.menu === i.id && !oc ? `<div class="rc2-clone-opcoes" role="group" aria-label="Como reciclar">
             <button class="rc2-opcao" data-action="rc2-ea-clonar" data-id="${esc(i.id)}" data-modo="original"><b>Formato original</b><small>Mesmo visual do post, só traduzido/ajustado. Tira a assinatura do autor e põe o seu @.</small></button>
@@ -421,8 +421,8 @@
         case 'rc2-clonar-menu': ST.menuClone = ST.menuClone === id ? null : id; ctx.render(); break;
         case 'rc2-clonar': ST.menuClone = null; await clonar(ctx, id, { modo: el.dataset.modo || 'original', fundo: el.dataset.fundo || 'branco' }); break;
         case 'rc2-reciclar': await reciclar(ctx, id, el.dataset.f, el.dataset.e === '1'); break;
-        case 'rc2-repost': await repost(ctx, id, el.dataset.fundo === 'branco' ? 'branco' : 'preto'); break;
-        case 'rc2-ea-repost': await repost(ctx, id, el.dataset.fundo === 'branco' ? 'branco' : 'preto', true); break;
+        case 'rc2-repost': await repost(ctx, id, el.dataset.fundo === 'preto' ? 'preto' : 'branco'); break;
+        case 'rc2-ea-repost': await repost(ctx, id, el.dataset.fundo === 'preto' ? 'preto' : 'branco', true); break;
         case 'rc2-fechar': ST.roteiro = null; ctx.render(); break;
         case 'rc2-copiar': { const r = ST.roteiro; if (r) { try { await navigator.clipboard.writeText(r.roteiro); ctx.toast('Roteiro copiado.'); } catch { ctx.toast('Não consegui copiar. Selecione o texto.'); } } break; }
         case 'rc2-gravar': {

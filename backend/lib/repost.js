@@ -75,8 +75,21 @@ async function baixarImagem(url, deps = {}) {
   return r.corpo;
 }
 
-// Monta UM repost a partir do item (headline + mídia). Devolve { id, formato } ou lança erro com o motivo.
-async function montar(item, { fundo = 'preto', deps = {} } = {}) {
+// Fundo do topo (decisão do Pedro, 01/12): BRANCO fixo, para o feed ter um visual só (o seguidor reconhece o post em meio
+// segundo). Exceção: original quase todo branco (brilho médio ≥ LIMIAR_CLARO) usa preto, senão topo e post viram um bloco.
+const FUNDO_PADRAO = 'branco';
+const LIMIAR_CLARO = 235;
+async function fundoAuto(buf) {
+  try {
+    const st = await require('sharp')(buf).rotate().resize(64, 64, { fit: 'fill' }).removeAlpha().stats();
+    const [r, g, b] = st.channels.map((c) => c.mean);
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b >= LIMIAR_CLARO ? 'preto' : FUNDO_PADRAO;
+  } catch { return FUNDO_PADRAO; }
+}
+
+// Monta UM repost a partir do item (headline + mídia). fundo: 'auto' (padrão) | 'branco' | 'preto'.
+// Devolve { id, formato, headline, fundo } ou lança erro com o motivo.
+async function montar(item, { fundo: fundoPedido = 'auto', deps = {} } = {}) {
   const Hd = deps.headline || require('./headlineRepost');
   const h = await Hd.gerar(item, { deps: deps.headlineDeps || {} });
   if (!h?.headline) throw Object.assign(new Error('sem headline utilizável'), { code: 'HEADLINE', status: 422 });
@@ -85,18 +98,25 @@ async function montar(item, { fundo = 'preto', deps = {} } = {}) {
   // Crédito ao autor original na legenda (a arte continua só com a headline, como o Pedro decidiu).
   const handle = String(item.conta?.handle || '').replace(/^[@#]/, '');
   if (handle && /^[\w.]{2,30}$/.test(handle)) h.legenda = `${h.legenda}\n\nCréditos: @${handle}`;
+  // Decide o fundo pela 1ª imagem (ou pela capa do Reel); o buffer baixado é reaproveitado no repost de imagem.
+  const urls = item.tipo === 'reel' ? [item.thumbnail].filter(Boolean) : (item.midias || []).slice(0, 10);
+  const baixadas = new Map();
+  let fundo = fundoPedido === 'preto' || fundoPedido === 'branco' ? fundoPedido : null;
+  if (!fundo) {
+    if (urls[0]) { try { const b = await baixarImagem(urls[0], deps); baixadas.set(urls[0], b); fundo = await fundoAuto(b); } catch { /* sem imagem: padrão */ } }
+    fundo ||= FUNDO_PADRAO;
+  }
   if (item.tipo === 'reel' && item.video_url) {
     try {
       const c = await (deps.criarRepostVideo || require('./videos').criarRepostVideo)({ video_url: item.video_url, headline: h.headline, legenda: h.legenda, fundo, origem });
-      return { id: c.id, formato: 'reel', headline: h.headline };
+      return { id: c.id, formato: 'reel', headline: h.headline, fundo };
     } catch (e) { if (!item.thumbnail) throw e; /* sem vídeo: cai para o repost da capa */ }
   }
-  const urls = item.tipo === 'reel' ? [item.thumbnail].filter(Boolean) : (item.midias || []).slice(0, 10);
   const imagens = [];
-  for (const u of urls) { try { imagens.push(await baixarImagem(u, deps)); } catch { /* link vencido: segue com as outras */ } }
+  for (const u of urls) { try { imagens.push(baixadas.get(u) || await baixarImagem(u, deps)); } catch { /* link vencido: segue com as outras */ } }
   if (!imagens.length) throw Object.assign(new Error('não consegui baixar a mídia (link vencido)'), { code: 'DOWNLOAD', status: 422 });
   const r = await (deps.criarRepost || require('./formatosCarrossel').criarRepost)({ imagens, headline: h.headline, legenda: h.legenda, fundo, origem });
-  return { id: r.id, formato: item.tipo === 'reel' ? 'capa_do_reel' : 'imagem', headline: h.headline };
+  return { id: r.id, formato: item.tipo === 'reel' ? 'capa_do_reel' : 'imagem', headline: h.headline, fundo };
 }
 
 async function lerHistorico(a) { return a?.duravel ? ((await a.config.obter(conta())).repost_historico || []) : []; }
@@ -119,15 +139,13 @@ async function passo({ n, max = 4, agora = Date.now(), restanteMs = () => 60000,
   let paginasRepost = new Set(); try { paginasRepost = new Set(require('./reciclagem/paginasRepost').PAGINAS.map((p) => p.handle.toLowerCase())); } catch { /* sem lista */ }
   const fila0 = fila(lista, { agora, historico, porPaginaHoje, paginasRepost, precisa: Math.min(n, max * 3) });
   const criados = []; const barrados = []; const novos = [];
-  let fundo = historico.length % 2 ? 'branco' : 'preto';
   for (const x of fila0) {
     if (criados.length >= Math.min(n, max) || restanteMs() < 25000) break;
     try {
-      const r = await montar(x.item, { fundo, deps });
+      const r = await montar(x.item, { fundo: 'auto', deps });
       criados.push({ ...r, item_id: x.item.id, pagina: x.item.conta?.handle || null, folga: x.folga });
       novos.push({ em: new Date(agora).toISOString(), dia: hoje, permalink: x.item.permalink, pagina: String(x.item.conta?.handle || '').toLowerCase(), assunto: x.assunto, conteudo_id: r.id });
       try { await (Coletar.marcarReciclado || (async () => {}))(x.item.id, { conteudo_id: r.id, formato: 'repost' }); } catch { /* só controle */ }
-      fundo = fundo === 'preto' ? 'branco' : 'preto';
     } catch (e) {
       barrados.push({ item_id: x.item.id, motivo: String(e.message).slice(0, 120) });
       novos.push({ em: new Date(agora).toISOString(), dia: hoje, permalink: x.item.permalink, pagina: null, assunto: null, falhou: true });
@@ -137,4 +155,4 @@ async function passo({ n, max = 4, agora = Date.now(), restanteMs = () => 60000,
   return { criados, barrados, candidatos: fila0.length };
 }
 
-module.exports = { avaliar, fila, montar, passo, ehPortugues, chaveAssunto, VL_MIN, VL_FOLGA, IDADE_MIN_H, IDADE_MAX_D, MAX_POR_PAGINA_DIA, DIAS_SEM_REPETIR, FORA };
+module.exports = { fundoAuto, FUNDO_PADRAO, LIMIAR_CLARO, avaliar, fila, montar, passo, ehPortugues, chaveAssunto, VL_MIN, VL_FOLGA, IDADE_MIN_H, IDADE_MAX_D, MAX_POR_PAGINA_DIA, DIAS_SEM_REPETIR, FORA };
