@@ -293,14 +293,14 @@ async function criarFrase(entrada, { deps = {}, origem = 'frase' } = {}) {
 // O post de outra página vai inteiro; a única coisa nova é o topo (foto, nome e @ do Pedro + headline) e a legenda.
 // Tela 1 = layout 'repost' com a 1ª imagem; num carrossel, as demais telas trazem as imagens originais inteiras.
 // A legenda original entra como fonte principal: número da headline só passa nos portões se estiver nela.
-async function criarRepost({ imagens = [], headline, legenda, fundo = 'preto', origem = {} } = {}, { deps = {}, origemRotulo = 'repost' } = {}) {
+async function criarRepost({ imagens = [], headline, legenda, fundo = 'branco', origem = {} } = {}, { deps = {}, origemRotulo = 'repost' } = {}) {
   const h = String(headline || '').replace(/\s+/g, ' ').trim();
   if (h.length < 8) throw falha('Falta a headline do repost.');
   const bufs = (imagens || []).filter((b) => Buffer.isBuffer(b) && b.length > 1000).slice(0, 10);
   if (!bufs.length) throw falha('O post original não tem imagem para o repost.');
   const a = exigirBanco(deps);
   const sharp = deps.sharp || require('sharp');
-  const fd = fundo === 'branco' ? 'branco' : 'preto';
+  const fd = fundo === 'preto' ? 'preto' : 'branco';
   const c = M.novoConteudo({ titulo: h.slice(0, 140), formato: 'carrossel', origem: { tipo: 'repost', url: origem.permalink || null } });
   c.formato_visual = 'repost';
   c.repost = { headline: h, fundo: fd, permalink: origem.permalink || null, conta: origem.handle || null, item_id: origem.item_id || null, opcoes: origem.opcoes || [] };

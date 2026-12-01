@@ -96,7 +96,7 @@ router.post('/:id/repost', limita({ max: 10, janelaMs: 60000, nome: 'reciclagem-
   const d = await Coletar.obter(exigeId(req.params.id)); if (!d) return res.status(404).json({ error: 'Item não encontrado.', code: 'NAO_ENCONTRADO' });
   if (d.rede !== 'instagram') return res.status(409).json({ error: 'O repost funciona com posts do Instagram.', code: 'REDE' });
   const deps = depsDeTeste();
-  const r = await require('../lib/repost').montar(d, { fundo: req.body?.fundo === 'branco' ? 'branco' : 'preto', deps: deps.repost || {} });
+  const r = await require('../lib/repost').montar(d, { fundo: ['preto', 'branco'].includes(req.body?.fundo) ? req.body.fundo : 'auto', deps: deps.repost || {} });
   await Coletar.marcarReciclado(d.id, { conteudo_id: r.id, formato: 'repost' }).catch(() => {});
   res.status(201).json({ ...r, aviso: r.formato === 'capa_do_reel' ? 'A Meta não entregou o vídeo: saiu como repost da capa (imagem).' : null });
 }));

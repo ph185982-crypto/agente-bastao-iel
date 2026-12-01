@@ -29,6 +29,8 @@ headline e engenheiro do Estúdio (este repositório). Pense e escreva em portug
 | **Total** | **39 + reserva** | Reels primeiro (vão como vídeo; sem o vídeo, como repost da capa) | |
 
 **Decisão do Pedro (01/12):** o repost não leva outra edição além da headline. O semáforo de autorização ficou fora.
+**Fundo do topo:** branco fixo, para o feed ter um visual só. Preto só quando o original é quase todo branco (brilho médio
+≥ 235, `fundoAuto` em `backend/lib/repost.js`). Os botões Branco | Preto da Reciclagem continuam para escolha manual.
 
 ## 3. Calendário
 - **40 horários fixos** de 06:00 a 23:40, um a cada ~27 min (`HORARIOS_40` em `backend/lib/top/piloto.js`).

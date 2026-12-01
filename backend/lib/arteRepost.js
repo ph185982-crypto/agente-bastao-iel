@@ -1,5 +1,5 @@
-// Tema "repost" (decisão do Pedro, 01/12/2026): o post de outra página vai inteiro, sem outra edição. Em cima, fundo preto
-// ou branco com a foto redonda do Pedro, o nome e o @; logo abaixo, a headline magnética em letra grande; embaixo, a imagem
+// Tema "repost" (decisão do Pedro, 01/12/2026): o post de outra página vai inteiro, sem outra edição. Em cima, fundo branco
+// (padrão fixo; preto só quando o original é muito claro, ver repost.js fundoAuto) com a foto redonda do Pedro, o nome e o @; logo abaixo, a headline magnética em letra grande; embaixo, a imagem
 // original INTEIRA (sem corte). Nas telas seguintes de um carrossel, só a imagem original sobre o mesmo fundo.
 // Slide: { layout: 'repost', tema_visual: 'repost', texto: 'headline', dados: { fundo: 'preto'|'branco', continuacao?: true } }
 require('../fontSetup');
@@ -38,7 +38,7 @@ function medirTopo(headline, { larg = W - 2 * MARGEM, altMax = 330 } = {}) {
 
 async function renderizar(slide, ctx, imagem) {
   const d = slide.dados || {};
-  const tema = d.fundo === 'branco' ? 'branco' : 'preto'; const c = COR[tema];
+  const tema = d.fundo === 'preto' ? 'preto' : 'branco'; const c = COR[tema];
   let svg = `<rect width="${W}" height="${H}" fill="${c.fundo}"/>`;
   const camadas = []; const blocos = []; const elementos = ['tema_repost', `fundo_${tema}`];
   let yImg = MARGEM;
@@ -73,8 +73,8 @@ async function renderizar(slide, ctx, imagem) {
 }
 
 // Só o topo (perfil + headline), 1080 de largura, para o editor de vídeo encaixar em cima do Reel original.
-async function renderizarTopo(headline, fundo = 'preto') {
-  const tema = fundo === 'branco' ? 'branco' : 'preto'; const c = COR[tema];
+async function renderizarTopo(headline, fundo = 'branco') {
+  const tema = fundo === 'preto' ? 'preto' : 'branco'; const c = COR[tema];
   const { b, yTexto, fim } = medirTopo(headline);
   let svg = `<rect width="${W}" height="${fim}" fill="${c.fundo}"/>`;
   svg += `<text x="${MARGEM + 2 * R + 22}" y="${Y_PERFIL + R - 6}" font-family="${ARQ.mDisplay.familia}" font-weight="800" font-size="36" fill="${c.nome}">${esc(NOME)}</text>`;
