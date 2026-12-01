@@ -1000,21 +1000,27 @@ def poster(final, destino):
 # ----------------------------------------------------------------------------------------------------------------------
 # Repost com headline (decisão do Pedro, 01/12/2026)
 # ----------------------------------------------------------------------------------------------------------------------
+TOPO_SEGURO = 250  # px numa tela de 1920: fora do corte 3:4 da grade e do título do player
+
+
 def compor_cabecalho(entrada, pasta, png, cor='#000000', largura=1080, altura=1920):
     """Reel de outra página + o topo do Pedro (PNG feito no app: foto, nome, @ e headline). NENHUMA outra edição: sem corte,
-    sem legenda, áudio original. O bloco (topo + vídeo) fica centralizado na tela 1080x1920; o que sobra é a cor do fundo."""
+    sem legenda, áudio original. O bloco (topo + vídeo) fica centralizado na tela 1080x1920; o que sobra é a cor do fundo.
+    O topo começa a pelo menos TOPO_SEGURO px do alto: a grade do perfil mostra o Reel recortado em 3:4 (some ~240 px em cima
+    e embaixo) e o player põe o título "Reels" e os ícones no alto; assim a foto, o nome e a headline aparecem nos dois."""
     os.makedirs(pasta, exist_ok=True)
     s = sondar(entrada)
     out = subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', png],
                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, check=True).stdout.strip().split(',')
     th = int(out[1])
     th = min(th, altura // 2)
-    disp_h = altura - th
+    topo = round(altura * TOPO_SEGURO / 1920)
+    disp_h = altura - th - topo
     vw, vh = s['largura'], s['altura']
     esc = min(largura / vw, disp_h / vh)
     w = max(2, int(vw * esc) // 2 * 2)
     h = max(2, int(vh * esc) // 2 * 2)
-    y0 = max(0, (altura - (th + h)) // 2)
+    y0 = max(topo, (altura - (th + h)) // 2)
     x = (largura - w) // 2
     cor = cor if re.match(r'^#[0-9A-Fa-f]{6}$', str(cor or '')) else '#000000'
     final = os.path.join(pasta, 'final.mp4')
