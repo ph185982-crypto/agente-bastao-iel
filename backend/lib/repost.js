@@ -71,7 +71,7 @@ function fila(itens, { agora = Date.now(), historico = [], porPaginaHoje = {}, p
 async function baixarImagem(url, deps = {}) {
   if (deps.baixarImagem) return deps.baixarImagem(url);
   const r = await require('./safeFetch').safeFetch(url, { binario: true, maxBytes: 15 * 1024 * 1024, timeoutMs: 30000, tipos: [/^image\//, /octet-stream/], accept: 'image/*' });
-  if (r.status !== 200 || !Buffer.isBuffer(r.corpo) || r.corpo.length < 1000) throw Object.assign(new Error(`imagem indisponível (HTTP ${r.status})`), { code: 'DOWNLOAD' });
+  if (r.status !== 200 || !Buffer.isBuffer(r.corpo) || r.corpo.length < 1000) throw Object.assign(new Error(`imagem indisponível (HTTP ${r.status})`), { code: 'DOWNLOAD', status: 422 });
   return r.corpo;
 }
 
@@ -79,8 +79,8 @@ async function baixarImagem(url, deps = {}) {
 async function montar(item, { fundo = 'preto', deps = {} } = {}) {
   const Hd = deps.headline || require('./headlineRepost');
   const h = await Hd.gerar(item, { deps: deps.headlineDeps || {} });
-  if (!h?.headline) throw Object.assign(new Error('sem headline utilizável'), { code: 'HEADLINE' });
-  if (h.depende_da_fala === true && !ehPortugues(item.legenda || '') && item.tipo === 'reel') throw Object.assign(new Error('vídeo estrangeiro que depende da fala'), { code: 'IDIOMA' });
+  if (!h?.headline) throw Object.assign(new Error('sem headline utilizável'), { code: 'HEADLINE', status: 422 });
+  if (h.depende_da_fala === true && !ehPortugues(item.legenda || '') && item.tipo === 'reel') throw Object.assign(new Error('vídeo estrangeiro que depende da fala'), { code: 'IDIOMA', status: 422 });
   const origem = { permalink: item.permalink || null, handle: item.conta?.handle || null, legenda: item.legenda || '', item_id: item.id, opcoes: h.opcoes };
   // Crédito ao autor original na legenda (a arte continua só com a headline, como o Pedro decidiu).
   const handle = String(item.conta?.handle || '').replace(/^[@#]/, '');
@@ -94,7 +94,7 @@ async function montar(item, { fundo = 'preto', deps = {} } = {}) {
   const urls = item.tipo === 'reel' ? [item.thumbnail].filter(Boolean) : (item.midias || []).slice(0, 10);
   const imagens = [];
   for (const u of urls) { try { imagens.push(await baixarImagem(u, deps)); } catch { /* link vencido: segue com as outras */ } }
-  if (!imagens.length) throw Object.assign(new Error('não consegui baixar a mídia (link vencido)'), { code: 'DOWNLOAD' });
+  if (!imagens.length) throw Object.assign(new Error('não consegui baixar a mídia (link vencido)'), { code: 'DOWNLOAD', status: 422 });
   const r = await (deps.criarRepost || require('./formatosCarrossel').criarRepost)({ imagens, headline: h.headline, legenda: h.legenda, fundo, origem });
   return { id: r.id, formato: item.tipo === 'reel' ? 'capa_do_reel' : 'imagem', headline: h.headline };
 }

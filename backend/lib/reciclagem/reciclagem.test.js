@@ -238,12 +238,13 @@ test('item sem tese não recicla; contas: curadas + adicionadas − removidas, h
 // ── Rota ─────────────────────────────────────────────────────────────────────────
 test('rota: lista ordenada por VL, tendências, contas e reciclar reel pela API', async () => {
   novo(); process.env.TESTE_RECICLAGEM = '1'; delete process.env.VERCEL;
-  global.__RECICLAGEM_DEPS__ = { pedirJson: async () => ({ dados: BOM }), sortear: () => 0 };
+  const reposts = [];
+  global.__RECICLAGEM_DEPS__ = { pedirJson: async () => ({ dados: BOM }), sortear: () => 0, repost: { headline: { gerar: async () => ({ headline: 'O truque por trás da lavanderia', legenda: 'L' }) }, criarRepostVideo: async (o) => { reposts.push(['video', o.fundo]); return { id: 'v_rp' }; }, criarRepost: async (o) => { reposts.push(['imagem', o.fundo, o.imagens.length]); return { id: 'i_rp' }; }, baixarImagem: async () => Buffer.alloc(2000) } };
   const a = arm.armazem();
   // A rota filtra pelo relógio de verdade: os posts do teste são sempre de 2 dias atrás (data fixa vencia o filtro de 7 dias).
   const recente = new Date(Date.now() - 48 * 3600000).toISOString();
   await a.radar.salvar(ACCOUNT.ig_id, C.TIPO, ITEM.id, { ...ITEM, publicado_em: recente });
-  await a.radar.salvar(ACCOUNT.ig_id, C.TIPO, 'rc_fedcba9876543210', { ...ITEM, publicado_em: recente, id: 'rc_fedcba9876543210', permalink: 'https://www.instagram.com/p/OUTRO/', vl: 7.5, mecanismo: 'polemica', conta: { ...ITEM.conta, idioma: 'pt' }, legenda: 'texto de terceiro' });
+  await a.radar.salvar(ACCOUNT.ig_id, C.TIPO, 'rc_fedcba9876543210', { ...ITEM, publicado_em: recente, id: 'rc_fedcba9876543210', permalink: 'https://www.instagram.com/p/OUTRO/', video_url: 'https://cdn.test/v.mp4', vl: 7.5, mecanismo: 'polemica', conta: { ...ITEM.conta, idioma: 'pt' }, legenda: 'texto de terceiro' });
   await a.radar.salvar(ACCOUNT.ig_id, C.TIPO_ESTADO, 'estado', { tendencias: { em: h(1), itens: [{ titulo: 'lavanderia', trafego: '20.000+', noticias: [], link: null }] } });
   const app = express(); app.use(express.json()); app.use('/api/reciclagem', require('../../routes/reciclagem'));
   const srv = await new Promise((ok) => { const s = app.listen(0, '127.0.0.1', () => ok(s)); });
@@ -259,6 +260,11 @@ test('rota: lista ordenada por VL, tendências, contas e reciclar reel pela API'
     const rec = await fetch(`${base}/${ITEM.id}/reciclar`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ formato: 'reel' }) });
     assert.strictEqual(rec.status, 201); const j = await rec.json(); assert.ok(j.id && /Se você tem um negócio pequeno/.test(j.roteiro)); assert.strictEqual(j.rotulo, 'reel');
     assert.strictEqual((await fetch(`${base}/${ITEM.id}/reciclar`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ formato: 'x' }) })).status, 400);
+    const rp = await fetch(`${base}/rc_fedcba9876543210/repost`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ fundo: 'branco' }) });
+    assert.strictEqual(rp.status, 201); const jr = await rp.json(); assert.strictEqual(jr.headline, 'O truque por trás da lavanderia'); assert.deepStrictEqual(reposts, [['video', 'branco']]);
+    assert.strictEqual((await fetch(`${base}/${ITEM.id}/repost`, { method: 'POST' })).status, 422, 'Reel sem vídeo e sem capa: explica em vez de quebrar');
+    assert.ok((await a.radar.obter(ACCOUNT.ig_id, C.TIPO, 'rc_fedcba9876543210')).doc.reciclado.some((x) => x.formato === 'repost'), 'item marcado como reciclado');
+    assert.strictEqual((await fetch(`${base}/rc_0000000000000000/repost`, { method: 'POST' })).status, 404);
     assert.strictEqual((await fetch(`${base}/rc_0000000000000000`)).status, 404);
     assert.strictEqual((await fetch(`${base}/nao-e-id`)).status, 400);
   } finally { srv.close(); delete global.__RECICLAGEM_DEPS__; delete process.env.TESTE_RECICLAGEM; }
