@@ -8,20 +8,26 @@ const arm = require('./armazem');
 
 const ITEM = { tipo: 'reel', legenda: 'Ele vendia picolé na praia e hoje tem 40 lojas. A história do seu Zé é inacreditável', tema: 'vendedor de picolé vira dono de rede' };
 
-test('headline: elimina longa, clichê, política, palavra difícil e número que não está no post; a 1ª boa vence', async () => {
-  const { boas, motivos } = Hd.eliminar(['Você não vai acreditar no que ele fez', 'Ele vendia picolé e o presidente Lula ajudou', 'O mindset que transformou a vida do vendedor', 'Ele vendia picolé e hoje fatura 900 mil', 'Ele vendia picolé na praia e hoje tem 40 lojas e muito mais coisa boa', 'Ele vendia picolé. Hoje tem 40 lojas.', 'O que ele fez com o primeiro lucro?'], { legenda: ITEM.legenda });
-  assert.deepStrictEqual(boas, ['Ele vendia picolé. Hoje tem 40 lojas.', 'O que ele fez com o primeiro lucro?']);
+test('headline: elimina longa, clichê, política, palavra difícil e o que os portões de aprovação barrariam; a 1ª boa vence', async () => {
+  const { boas, motivos } = Hd.eliminar(['Você não vai acreditar no que ele fez', 'Ele vendia picolé e o presidente Lula ajudou', 'O mindset que transformou a vida do vendedor', 'Ele vendia picolé e hoje fatura 900 mil', 'Ele vendia picolé na praia e hoje tem 40 lojas e muito mais coisa boa', 'Ele vendia picolé. Hoje tem 40 lojas.', 'Ele errou 3 vezes antes de abrir a loja', 'O que ele fez com o primeiro lucro?'], { legenda: ITEM.legenda });
+  assert.deepStrictEqual(boas, ['Ele errou 3 vezes antes de abrir a loja', 'O que ele fez com o primeiro lucro?'], 'número grande (40, 900 mil) trava o Aprovar sem fonte: sai; número pequeno fica');
   assert.ok(motivos.some((m) => /clichê/.test(m))); assert.ok(motivos.some((m) => /política/.test(m))); assert.ok(motivos.some((m) => /difícil/.test(m)));
-  assert.ok(motivos.some((m) => /número/.test(m))); assert.ok(motivos.some((m) => /mais de 10/.test(m)));
+  assert.ok(motivos.some((m) => /aprovação \(Número/.test(m))); assert.ok(motivos.some((m) => /mais de 10/.test(m)));
   let pedido;
-  const r = await Hd.gerar(ITEM, { deps: { dna: null, pedirJson: async (o) => { pedido = o; return { dados: { headlines: ['Incrível o que ele fez', 'Ele vendia picolé. Hoje tem 40 lojas.'], legenda: 'Começou com um isopor. Você teria coragem?', cta: 'pra ver a próxima virada' }, llm: { provider: 'groq' } }; } } });
-  assert.strictEqual(pedido.pago, 'nunca'); assert.match(pedido.sistema, /MrBeast/); assert.match(pedido.sistema, /no máximo 10 palavras/);
-  assert.strictEqual(r.headline, 'Ele vendia picolé. Hoje tem 40 lojas.'); assert.match(r.legenda, /Segue o @pedro_destrava pra ver a próxima virada\./);
+  const r = await Hd.gerar(ITEM, { deps: { dna: null, pedirJson: async (o) => { pedido = o; return { dados: { headlines: ['Incrível o que ele fez', 'Ele vendia picolé. Hoje tem 40 lojas.', 'Do isopor na praia ao próprio negócio'], legenda: 'Começou com um isopor. Você teria coragem?', cta: 'pra ver a próxima virada' }, llm: { provider: 'groq' } }; } } });
+  assert.strictEqual(pedido.pago, 'nunca'); assert.match(pedido.sistema, /MrBeast/); assert.match(pedido.sistema, /no máximo 10 palavras/); assert.match(pedido.sistema, /só até 12/);
+  assert.strictEqual(r.headline, 'Do isopor na praia ao próprio negócio'); assert.match(r.legenda, /Segue o @pedro_destrava pra ver a próxima virada\./);
+  // legenda da IA com dinheiro, citação e "segundo Fulano" que não estão no post: sai, fica headline + chamada
+  const r2 = await Hd.gerar(ITEM, { deps: { dna: null, pedirJson: async () => ({ dados: { headlines: ['Do isopor na praia ao próprio negócio'], legenda: 'Ele faturou R$ 5 mil no primeiro mês. Segundo Joaquim Barbosa foi "o melhor negócio do mundo inteiro".', cta: 'ganhar R$ 100 por dia' } }) } });
+  assert.strictEqual(r2.legenda, 'Do isopor na praia ao próprio negócio\n\nSegue o @pedro_destrava pra ver o próximo.');
+  assert.ok(Hd.textoAprovavel({ headline: r2.headline, legenda: r2.legenda }).ok);
 });
 
-test('headline: sem IA, sai da legenda original (curta, sem inventar); sem legenda nem IA, não há headline', async () => {
-  const r = await Hd.gerar(ITEM, { deps: { dna: null, pedirJson: async () => { throw new Error('cota'); } } });
-  assert.strictEqual(r.headline, 'Ele vendia picolé na praia e hoje tem 40 lojas'); assert.strictEqual(r.sem_ia, true);
+test('headline: sem IA, sai da legenda original só se passar nos portões; sem legenda nem IA, não há headline', async () => {
+  const semIa = { dna: null, pedirJson: async () => { throw new Error('cota'); } };
+  const r = await Hd.gerar({ tipo: 'reel', legenda: 'Ele vendia picolé na praia e virou dono de rede. Veja a história' }, { deps: semIa });
+  assert.strictEqual(r.headline, 'Ele vendia picolé na praia e virou dono de rede'); assert.strictEqual(r.sem_ia, true);
+  assert.strictEqual(await Hd.gerar(ITEM, { deps: semIa }), null, '"hoje tem 40 lojas" travaria o Aprovar: sem headline, o item é barrado');
   assert.strictEqual(await Hd.gerar({ legenda: '' }, { deps: { dna: null, pedirJson: async () => ({ dados: {} }) } }), null);
 });
 
@@ -50,7 +56,38 @@ test('criarRepost: guarda as imagens, monta as telas, legenda e fonte do post or
   const v = require('../../static/contentModel').versaoAtiva(c);
   assert.strictEqual(v.slides[0].texto, 'Ele vendia picolé. Hoje tem 40 lojas.'); assert.strictEqual(v.slides[1].dados.continuacao, true);
   assert.match(c.fonte_principal.texto, /40 lojas/);
+  // A headline "40 lojas" travaria o Aprovar (número sem fonte): é exatamente o que o motor agora elimina antes.
+  const G = require('../../static/qualityGates'); const Mo = require('../../static/contentModel');
+  assert.ok(G.avaliar(c, { conta: Mo.ACCOUNT_PIN }).bloqueios.some((b) => b.id === 'numero_sem_afirmacao'));
   await assert.rejects(F.criarRepost({ imagens: [], headline: 'Uma headline qualquer aqui' }), /não tem imagem/);
+});
+
+test('ponta a ponta: o que o motor gera cai em "Para aprovar" SEM bloqueio (imagem e Reel), então o Aprovar fica liberado', async () => {
+  const a = Object.assign(arm.memoria(), { duravel: true }); arm._definir(a);
+  const G = require('../../static/qualityGates'); const Mo = require('../../static/contentModel'); const conta = require('./account').ACCOUNT.ig_id;
+  const ia = { dna: null, pedirJson: async () => ({ dados: { headlines: ['Ele vendia picolé. Hoje tem 40 lojas.', 'Do isopor na praia ao próprio negócio'], legenda: 'Começou com um isopor. Você teria coragem?', cta: 'ver a próxima virada' } }) };
+  const h = await Hd.gerar(ITEM, { deps: ia });
+  const legenda = `${h.legenda}\n\nCréditos: @pagina`;
+  // imagem
+  const img = await sharp({ create: { width: 900, height: 900, channels: 3, background: '#e74c3c' } }).jpeg().toBuffer();
+  const r = await require('./formatosCarrossel').criarRepost({ imagens: [img], headline: h.headline, legenda, origem: { permalink: 'https://www.instagram.com/p/X2/', handle: 'pagina', legenda: ITEM.legenda, item_id: 'rc_2' } });
+  const c = (await a.conteudos.obter(conta, r.id)).doc;
+  assert.strictEqual(c.status, 'em_revisao');
+  assert.deepStrictEqual(G.avaliar(c, { conta: Mo.ACCOUNT_PIN }).bloqueios.map((b) => b.id), []);
+  // Reel: criado, editado pelo worker (resultado falso) e pronto para aprovar
+  process.env.BLOB_READ_WRITE_TOKEN = process.env.BLOB_READ_WRITE_TOKEN || 'vercel_blob_rw_teste_x';
+  const V = require('./videos');
+  const rv = await V.criarRepostVideo({ video_url: 'https://cdn.exemplo/v.mp4', headline: h.headline, legenda, fundo: 'branco', origem: { permalink: 'https://www.instagram.com/reel/X2/', handle: 'pagina', item_id: 'rc_3' } }, { deps: {
+    baixar: async () => Buffer.alloc(50000, 1), put: async (p) => ({ url: `https://blob.teste/${p}`, pathname: p }),
+    topo: async () => ({ png: Buffer.from('png'), altura: 373, fundo: '#FFFFFF' }), registrarEnvio: async (id) => ({ id }),
+  } });
+  const r0 = await a.conteudos.obter(conta, rv.id); r0.doc.video.estado = 'editando'; await a.conteudos.salvar(conta, rv.id, r0.doc, r0.rev);
+  const pre = `videos/${rv.id}/`;
+  await V.registrarResultado(rv.id, { resultado: { url: `https://blob.teste/${pre}final.mp4`, pathname: `${pre}final.mp4`, poster_url: `https://blob.teste/${pre}poster.jpg`, duracao_s: 20 } });
+  const cv = (await a.conteudos.obter(conta, rv.id)).doc;
+  assert.strictEqual(cv.status, 'em_revisao'); assert.strictEqual(cv.motion.estado, 'pronto'); assert.ok(Mo.versaoAtiva(cv));
+  assert.match(Mo.versaoAtiva(cv).legenda, /Créditos: @pagina/);
+  assert.deepStrictEqual(G.avaliar(cv, { conta: Mo.ACCOUNT_PIN }).bloqueios.map((b) => b.id), []);
 });
 
 test('repost de Reel: baixa o vídeo, desenha o topo, sobe os dois e manda para o editor no estilo cabecalho', async () => {

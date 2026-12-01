@@ -98,6 +98,9 @@ async function montar(item, { fundo: fundoPedido = 'auto', deps = {} } = {}) {
   // Crédito ao autor original na legenda (a arte continua só com a headline, como o Pedro decidiu).
   const handle = String(item.conta?.handle || '').replace(/^[@#]/, '');
   if (handle && /^[\w.]{2,30}$/.test(handle)) h.legenda = `${h.legenda}\n\nCréditos: @${handle}`;
+  // Rede de segurança: o que os portões de aprovação barrariam não entra na fila (o piloto passa para o próximo item).
+  const ap = require('./headlineRepost').textoAprovavel({ headline: h.headline, legenda: h.legenda, original: item.legenda || '' });
+  if (!ap.ok) throw Object.assign(new Error(`não passaria na aprovação: ${ap.motivo}`), { code: 'PORTOES', status: 422 });
   // Decide o fundo pela 1ª imagem (ou pela capa do Reel); o buffer baixado é reaproveitado no repost de imagem.
   const urls = item.tipo === 'reel' ? [item.thumbnail].filter(Boolean) : (item.midias || []).slice(0, 10);
   const baixadas = new Map();
