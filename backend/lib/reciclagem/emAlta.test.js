@@ -181,7 +181,7 @@ test('levar para a Reciclagem: carrossel do Instagram vira item rc_… pronto pa
   const doc = await Coletar.obter(lev.id);
   assert.deepStrictEqual([doc.rede, doc.tipo, doc.conta.handle, doc.origem, doc.midias.length], ['instagram', 'carrossel', 'choquei', 'em_alta', 2]);
   assert.ok((await EA.obter(car.id)).levado.id === lev.id);
-  await assert.rejects(EA.levarParaReciclagem(l.find((i) => i.tipo === 'reel').id), /carrossel/);
+  const reel = await EA.levarParaReciclagem(l.find((i) => i.tipo === 'reel').id, { agora: AGORA }); assert.strictEqual(reel.item.tipo, 'reel', 'Reel também vai (repost com headline)');
   await assert.rejects(EA.levarParaReciclagem(l.find((i) => i.fonte === 'google_trends').id), /Instagram/);
 });
 

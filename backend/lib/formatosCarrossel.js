@@ -289,4 +289,33 @@ async function criarFrase(entrada, { deps = {}, origem = 'frase' } = {}) {
   return { id: c.id, titulo: c.titulo, formato: 'frase', slides: versao.slides.length, fundo: e.fundo, avisos };
 }
 
-module.exports = { criarFrase, validarFrase, criarDialogo, criarPapelDeParede, validarDialogo, validarPapel, montarSlidesDialogo, montarSlidesPapel, chamadaDaPalavra, carregarImagem, LIMITE, PEXELS_PADRAO };
+// ── Repost com headline (decisão do Pedro, 01/12/2026) ──────────────────────────────────────────────────────────────
+// O post de outra página vai inteiro; a única coisa nova é o topo (foto, nome e @ do Pedro + headline) e a legenda.
+// Tela 1 = layout 'repost' com a 1ª imagem; num carrossel, as demais telas trazem as imagens originais inteiras.
+// A legenda original entra como fonte principal: número da headline só passa nos portões se estiver nela.
+async function criarRepost({ imagens = [], headline, legenda, fundo = 'preto', origem = {} } = {}, { deps = {}, origemRotulo = 'repost' } = {}) {
+  const h = String(headline || '').replace(/\s+/g, ' ').trim();
+  if (h.length < 8) throw falha('Falta a headline do repost.');
+  const bufs = (imagens || []).filter((b) => Buffer.isBuffer(b) && b.length > 1000).slice(0, 10);
+  if (!bufs.length) throw falha('O post original não tem imagem para o repost.');
+  const a = exigirBanco(deps);
+  const sharp = deps.sharp || require('sharp');
+  const fd = fundo === 'branco' ? 'branco' : 'preto';
+  const c = M.novoConteudo({ titulo: h.slice(0, 140), formato: 'carrossel', origem: { tipo: 'repost', url: origem.permalink || null } });
+  c.formato_visual = 'repost';
+  c.repost = { headline: h, fundo: fd, permalink: origem.permalink || null, conta: origem.handle || null, item_id: origem.item_id || null, opcoes: origem.opcoes || [] };
+  const slides = [];
+  for (const [i, b] of bufs.entries()) {
+    const id = `rp_${c.id.slice(-10)}_${i}`;
+    const jpg = await sharp(b).rotate().resize({ width: 1440, height: 1800, fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 88 }).toBuffer();
+    await a.arquivos.salvar(conta(), `img:${id}`, jpg, 'image/jpeg');
+    c.imagens = [...(c.imagens || []), { id, tipo: 'repost', origem: origem.permalink || `@${origem.handle || 'desconhecido'}`, autor: origem.handle || null, relevancia: 'alta' }];
+    slides.push({ id: `s${i + 1}`, funcao: i === 0 ? 'capa' : 'explicacao', layout: 'repost', tema_visual: 'repost', titulo: null, texto: i === 0 ? h : '', imagem_id: id, dados: { fundo: fd, ...(i ? { continuacao: true } : {}) }, claim_ids: [] });
+  }
+  if (origem.legenda) c.fonte_principal = { tipo: 'texto', titulo: `Post original${origem.handle ? ` de @${String(origem.handle).replace(/^@/, '')}` : ''}`, url: origem.permalink || null, veiculo: 'Instagram', origem: origem.permalink || null, texto: String(origem.legenda).slice(0, 4000) };
+  M.registrar(c, 'sistema', 'repost', `Repost com headline (fundo ${fd})${origem.handle ? ` do post de @${String(origem.handle).replace(/^@/, '')}` : ''}.`);
+  const { versao, avisos } = await salvarCarrossel(a, c, { slides, legenda: String(legenda || h).slice(0, LIMITE.legenda), cta: '', hashtags: [], rotulo: 'repost com headline', origem: origemRotulo, deps });
+  return { id: c.id, titulo: c.titulo, formato: 'repost', slides: versao.slides.length, fundo: fd, avisos };
+}
+
+module.exports = { criarRepost, criarFrase, validarFrase, criarDialogo, criarPapelDeParede, validarDialogo, validarPapel, montarSlidesDialogo, montarSlidesPapel, chamadaDaPalavra, carregarImagem, LIMITE, PEXELS_PADRAO };

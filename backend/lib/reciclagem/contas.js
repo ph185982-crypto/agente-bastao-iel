@@ -136,7 +136,7 @@ const curto = (v, n) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 function normalizarInstagram(x) {
   const handle = curto(x?.handle, 40).replace(/^@/, '').toLowerCase();
   if (!HANDLE_OK.test(handle)) return null;
-  return { handle, nome: curto(x?.nome, 80) || handle, pais: curto(x?.pais, 2).toUpperCase() || '??', idioma: IDIOMAS.includes(x?.idioma) ? x.idioma : 'pt', por_que: curto(x?.por_que, 200), adicionada: true };
+  return { handle, nome: curto(x?.nome, 80) || handle, pais: curto(x?.pais, 2).toUpperCase() || '??', idioma: IDIOMAS.includes(x?.idioma) ? x.idioma : 'pt', por_que: curto(x?.por_que, 200), ...(x?.lista === 'repost' ? { lista: 'repost', nicho: ['motivacao', 'curiosidade'].includes(x?.nicho) ? x.nicho : 'motivacao' } : {}), adicionada: true };
 }
 function normalizarYoutube(x) {
   const canal = curto(x?.canal, 70);
@@ -149,7 +149,7 @@ function normalizarConfig(cfg) {
   const c = cfg && typeof cfg === 'object' ? cfg : {};
   const lista = (v) => (Array.isArray(v) ? v : []);
   return {
-    instagram: { adicionar: lista(c.instagram?.adicionar).map(normalizarInstagram).filter(Boolean).slice(0, 60), remover: lista(c.instagram?.remover).map((h) => curto(h, 40).replace(/^@/, '').toLowerCase()).filter((h) => HANDLE_OK.test(h)).slice(0, 100) },
+    instagram: { adicionar: lista(c.instagram?.adicionar).map(normalizarInstagram).filter(Boolean).slice(0, 120), remover: lista(c.instagram?.remover).map((h) => curto(h, 40).replace(/^@/, '').toLowerCase()).filter((h) => HANDLE_OK.test(h)).slice(0, 100) },
     youtube: { adicionar: lista(c.youtube?.adicionar).map(normalizarYoutube).filter(Boolean).slice(0, 30), remover: lista(c.youtube?.remover).map((x) => curto(x, 70)).filter((x) => CANAL_OK.test(x)).slice(0, 60) },
   };
 }
@@ -160,6 +160,9 @@ function contas(cfg) {
   const foraIg = new Set(c.instagram.remover); const foraYt = new Set(c.youtube.remover);
   const ig = INSTAGRAM.filter((x) => !foraIg.has(x.handle)).map((x) => ({ ...x, adicionada: false }));
   const vistos = new Set(ig.map((x) => x.handle));
+  // Lista "repost" (01/12/2026): páginas brasileiras de motivação e curiosidade para o repost com headline.
+  let paginas = []; try { paginas = require('./paginasRepost').PAGINAS; } catch { /* sem a lista */ }
+  for (const x of paginas) if (!vistos.has(x.handle) && !foraIg.has(x.handle)) { vistos.add(x.handle); ig.push({ handle: x.handle, nome: x.nome, pais: 'BR', idioma: 'pt', lista: 'repost', nicho: x.nicho, adicionada: false }); }
   for (const x of c.instagram.adicionar) if (!vistos.has(x.handle) && !foraIg.has(x.handle)) { vistos.add(x.handle); ig.push(x); }
   const yt = YOUTUBE.filter((x) => !foraYt.has(x.canal)).map((x) => ({ ...x, adicionada: false }));
   const vistosYt = new Set(yt.map((x) => x.canal));

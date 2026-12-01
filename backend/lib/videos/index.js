@@ -25,7 +25,8 @@ const pushLib = require('../push');
 
 const LEASE_MS = 30 * 60 * 1000;
 const MAX_TENTATIVAS = 2;
-const ESTILOS = ['hormozi', 'beast', 'caixa'];
+// 'cabecalho' (01/12): repost de Reel de outra página com o topo do Pedro e a headline; nenhuma outra edição (tools/reels/editar.py)
+const ESTILOS = ['hormozi', 'beast', 'caixa', 'cabecalho'];
 const OPCOES_PADRAO = { broll: true, musica: false, sons: true, punch_in: true, remover_pausas: true, remover_muletas: true };
 const TIPOS_PERMITIDOS = ['video/mp4', 'video/quicktime', 'video/webm', 'video/x-m4v', 'video/3gpp', 'video/x-matroska', 'image/jpeg'];
 const TAMANHO_MAXIMO = 600 * 1024 * 1024;
@@ -75,8 +76,9 @@ function normalizarOpcoes(entrada) {
   return o;
 }
 const normalizarEstilo = (e, atual = 'hormozi') => (ESTILOS.includes(e) ? e : atual);
+const normalizarCabecalho = (x = {}) => ({ headline: String(x.headline || '').replace(/\s+/g, ' ').trim().slice(0, 140), fundo: x.fundo === 'branco' ? 'branco' : 'preto', legenda: String(x.legenda || '').trim().slice(0, 2000) || null });
 
-async function criar({ titulo, estilo, opcoes, roteiro_id, roteiro_texto } = {}) {
+async function criar({ titulo, estilo, opcoes, roteiro_id, roteiro_texto, cabecalho } = {}) {
   exigirBlob();
   const a = arm();
   const c = M.novoConteudo({ titulo: String(titulo || '').trim().slice(0, 140) || `Vídeo de ${new Date().toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' })}`, formato: 'reels', origem: { tipo: 'video' } });
@@ -89,6 +91,7 @@ async function criar({ titulo, estilo, opcoes, roteiro_id, roteiro_texto } = {})
     roteiro_id: roteiro_id ? String(roteiro_id).slice(0, 80) : null,
     roteiro_texto: String(roteiro_texto || '').slice(0, 6000),
     resultado: null, transcricao: null, legenda_ig: null,
+    ...(cabecalho ? { cabecalho: normalizarCabecalho(cabecalho) } : {}),
     worker: { tentativas: 0, iniciado_em: null, concluido_em: null, run_url: null, erro: null },
     log: [],
   };
@@ -188,7 +191,7 @@ async function proximoJob() {
     c.studio = { estado: 'video', etapa: 'edicao' };
     log(c, `Editor pegou o vídeo (tentativa ${c.video.worker.tentativas}).`);
     try { await gravar(c, reg.rev); } catch (e) { if (e.code === 'CONFLITO') continue; throw e; }
-    return { id: c.id, titulo: c.titulo || '', origem: c.video.origem, estilo: c.video.estilo, opcoes: c.video.opcoes, roteiro_texto: c.video.roteiro_texto || '', tentativa: c.video.worker.tentativas, lease_ate: c.video.worker.lease_ate };
+    return { id: c.id, titulo: c.titulo || '', origem: c.video.origem, estilo: c.video.estilo, opcoes: c.video.opcoes, roteiro_texto: c.video.roteiro_texto || '', tentativa: c.video.worker.tentativas, lease_ate: c.video.worker.lease_ate, ...(c.video.cabecalho ? { cabecalho: { headline: c.video.cabecalho.headline, fundo: c.video.cabecalho.fundo, png_url: c.video.cabecalho.png_url || null, cor: c.video.cabecalho.cor || null } } : {}) };
   }
   return null;
 }
@@ -285,7 +288,8 @@ async function registrarResultado(id, { resultado, transcricao, log: logWorker, 
   c.video.transcricao = validarTranscricao(transcricao);
   (Array.isArray(logWorker) ? logWorker : []).slice(0, 20).forEach((m) => log(c, `editor: ${typeof m === 'string' ? m : m?.msg || ''}`));
 
-  const legenda = await gerarLegenda({ transcricao: c.video.transcricao, roteiro_texto: c.video.roteiro_texto, titulo: c.titulo }, { ia: d.ia });
+  // Repost com headline: a legenda já foi escrita junto com a headline (o vídeo não é o Pedro falando).
+  const legenda = c.video.cabecalho?.legenda ? { texto: c.video.cabecalho.legenda, hashtags: [], origem: 'repost', avisos: [] } : await gerarLegenda({ transcricao: c.video.transcricao, roteiro_texto: c.video.roteiro_texto, titulo: c.titulo }, { ia: d.ia });
   c.video.legenda_ig = { texto: legenda.texto, hashtags: legenda.hashtags, origem: legenda.origem, avisos: legenda.avisos };
   legenda.avisos.forEach((a) => log(c, a));
 
@@ -423,6 +427,36 @@ async function listar() {
   return (await docsDeVideo()).map((r) => r.doc).filter((c) => c.status !== 'arquivado').sort((p, q) => String(q.created_at).localeCompare(String(p.created_at))).map(resumo);
 }
 async function obter(id) { return publico((await ler(id)).doc); }
+
+// ── Repost de Reel com headline (decisão do Pedro, 01/12/2026) ──────────────────────────────────────────────────────
+// Baixa o Reel da outra página (link do CDN que a Meta devolveu na varredura), sobe para o Blob como o "bruto" e manda para
+// o editor no estilo 'cabecalho': topo com o Pedro + headline e o vídeo original logo abaixo, sem mais nenhuma edição.
+const MAX_REPOST = 100 * 1024 * 1024;
+async function criarRepostVideo({ video_url, headline, legenda, fundo, origem = {} } = {}, { deps = {} } = {}) {
+  if (!/^https:\/\//.test(String(video_url || ''))) throw falha('O Reel original não tem link de vídeo.', 400, 'SEM_VIDEO');
+  const h = String(headline || '').replace(/\s+/g, ' ').trim(); if (h.length < 8) throw falha('Falta a headline do repost.');
+  const c = await (deps.criar || criar)({ titulo: h, estilo: 'cabecalho', opcoes: {}, cabecalho: { headline: h, fundo, legenda } });
+  try {
+    const baixar = deps.baixar || (async (u) => { const r = await require('../safeFetch').safeFetch(u, { binario: true, maxBytes: MAX_REPOST, timeoutMs: 90000, tipos: [/^video\//, /octet-stream/], accept: 'video/*' }); if (r.status !== 200 || !Buffer.isBuffer(r.corpo) || r.corpo.length < 20000) throw falha(`Não consegui baixar o Reel original (HTTP ${r.status}). O link pode ter vencido.`, 502, 'DOWNLOAD'); return r.corpo; });
+    const mp4 = await baixar(video_url);
+    const put = deps.put || ((...a) => require('@vercel/blob').put(...a));
+    const pathname = `${prefixoDe(c.id)}original.mp4`;
+    const up = await put(pathname, mp4, { access: 'public', addRandomSuffix: false, allowOverwrite: true, contentType: 'video/mp4', token: blobToken() });
+    // Topo (perfil + headline) desenhado aqui, com as fontes do app; o editor só encaixa em cima do vídeo.
+    const topo = await (deps.topo || ((hh, f) => require('../arteRepost').renderizarTopo(hh, f)))(h, fundo);
+    const upTopo = await put(`${prefixoDe(c.id)}cabecalho.png`, topo.png, { access: 'public', addRandomSuffix: false, allowOverwrite: true, contentType: 'image/png', token: blobToken() });
+    const reg = await ler(c.id); const d = reg.doc;
+    d.video.cabecalho = { ...(d.video.cabecalho || {}), png_url: upTopo.url, altura: topo.altura, cor: topo.fundo };
+    d.repost = { headline: h, fundo: fundo === 'branco' ? 'branco' : 'preto', permalink: origem.permalink || null, conta: origem.handle || null, item_id: origem.item_id || null, opcoes: origem.opcoes || [] };
+    d.origem = { ...(d.origem || {}), tipo: 'repost', url: origem.permalink || null };
+    log(d, `Repost do Reel${origem.handle ? ` de @${String(origem.handle).replace(/^@/, '')}` : ''}: headline "${h}".`);
+    await gravar(d, reg.rev);
+    return await (deps.registrarEnvio || registrarEnvio)(c.id, { url: up.url, pathname: up.pathname || pathname, tamanho: mp4.length, contentType: 'video/mp4' });
+  } catch (e) {
+    try { await apagar(c.id); } catch { /* fica como erro no cartão */ }
+    throw e;
+  }
+}
 // Reel de teste: publicado só para quem NÃO segue (backend/lib/publicador.js manda trial_params). Só antes de publicar.
 async function marcarTeste(id, ligado) {
   const reg = await ler(id); const c = reg.doc;
@@ -432,7 +466,7 @@ async function marcarTeste(id, ligado) {
 }
 
 module.exports = {
-  marcarTeste, criar, registrarEnvio, urlDoSinal, marcarFila, proximoJob, registrarResultado, registrarErro, refazer, apagar, faxina, listar, obter, resumo, publico,
+  criarRepostVideo, marcarTeste, criar, registrarEnvio, urlDoSinal, marcarFila, proximoJob, registrarResultado, registrarErro, refazer, apagar, faxina, listar, obter, resumo, publico,
   gerarLegenda, problemasDaLegenda, limparLegenda, tokenDoWorker, registrarUploadConcluido, restricoesToken, dispararWorker, exigirBlob, pathnameValido,
   ESTILOS, OPCOES_PADRAO, TIPOS_PERMITIDOS, TAMANHO_MAXIMO, LEASE_MS, MAX_TENTATIVAS, MSG_SEM_BLOB, PREFIXO,
   _ler: ler, _gravar: gravar,   // plano visual (./plano.js) guarda o plano no documento do vídeo

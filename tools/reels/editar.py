@@ -998,6 +998,51 @@ def poster(final, destino):
 
 
 # ----------------------------------------------------------------------------------------------------------------------
+# Repost com headline (decisão do Pedro, 01/12/2026)
+# ----------------------------------------------------------------------------------------------------------------------
+TOPO_SEGURO = 250  # px numa tela de 1920: fora do corte 3:4 da grade e do título do player
+
+
+def compor_cabecalho(entrada, pasta, png, cor='#000000', largura=1080, altura=1920):
+    """Reel de outra página + o topo do Pedro (PNG feito no app: foto, nome, @ e headline). NENHUMA outra edição: sem corte,
+    sem legenda, áudio original. O bloco (topo + vídeo) fica centralizado na tela 1080x1920; o que sobra é a cor do fundo.
+    O topo começa a pelo menos TOPO_SEGURO px do alto: a grade do perfil mostra o Reel recortado em 3:4 (some ~240 px em cima
+    e embaixo) e o player põe o título "Reels" e os ícones no alto; assim a foto, o nome e a headline aparecem nos dois."""
+    os.makedirs(pasta, exist_ok=True)
+    s = sondar(entrada)
+    out = subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', png],
+                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, check=True).stdout.strip().split(',')
+    th = int(out[1])
+    th = min(th, altura // 2)
+    topo = round(altura * TOPO_SEGURO / 1920)
+    disp_h = altura - th - topo
+    vw, vh = s['largura'], s['altura']
+    esc = min(largura / vw, disp_h / vh)
+    w = max(2, int(vw * esc) // 2 * 2)
+    h = max(2, int(vh * esc) // 2 * 2)
+    y0 = max(topo, (altura - (th + h)) // 2)
+    x = (largura - w) // 2
+    cor = cor if re.match(r'^#[0-9A-Fa-f]{6}$', str(cor or '')) else '#000000'
+    final = os.path.join(pasta, 'final.mp4')
+    filtro = (f"color=c={cor}:s={largura}x{altura}:r=30[bg];"
+              f"[0:v]scale={w}:{h}:flags=lanczos,setsar=1,fps=30[v];"
+              f"[1:v]scale={largura}:{th}[t];"
+              f"[bg][t]overlay=0:{y0}[b1];[b1][v]overlay={x}:{y0 + th}:shortest=1,format=yuv420p[out]")
+    cmd = ['ffmpeg', '-y', '-loglevel', 'error', '-i', entrada, '-loop', '1', '-i', png, '-filter_complex', filtro, '-map', '[out]']
+    if s['tem_audio']:
+        cmd += ['-map', '0:a:0', '-c:a', 'aac', '-b:a', '160k']
+    cmd += ['-c:v', 'libx264', '-preset', 'medium', '-crf', '20', '-movflags', '+faststart', '-t', f"{s['duracao']:.3f}", final]
+    rodar(cmd)
+    poster(final, os.path.join(pasta, 'poster.jpg'))
+    dur = round(sondar(final)['duracao'], 2)
+    resultado = {'duracao_s': dur, 'largura': largura, 'altura': altura, 'cortes': 0, 'palavras': 0, 'avisos': [], 'estilo': 'cabecalho',
+                 'transcricao': {'texto': '', 'frases': []}, 'tempos_s': {}}
+    json.dump(resultado, open(os.path.join(pasta, 'resultado.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+    log(f"repost pronto: {final} ({dur}s; topo {th}px, vídeo {w}x{h})")
+    return resultado
+
+
+# ----------------------------------------------------------------------------------------------------------------------
 # Pipeline
 # ----------------------------------------------------------------------------------------------------------------------
 def editar(entrada, pasta, estilo='hormozi', roteiro='', opcoes=None, modelo=None, titulo=''):
@@ -1220,7 +1265,8 @@ def main():
     ap = argparse.ArgumentParser(description='Edita um vídeo falado em reel 9:16 com legendas.')
     ap.add_argument('entrada')
     ap.add_argument('saida')
-    ap.add_argument('--estilo', default='hormozi', choices=sorted(L.PRESETS))
+    ap.add_argument('--estilo', default='hormozi', choices=sorted(set(L.PRESETS) | {'cabecalho'}))
+    ap.add_argument('--cabecalho', default='', help='JSON {png, cor}: repost com o topo do Pedro e a headline (só encaixa, sem editar)')
     ap.add_argument('--roteiro', help='arquivo .txt com o texto lido (ajuda o Whisper)')
     ap.add_argument('--opcoes', default='{}', help='JSON: broll, punch_in, remover_pausas, remover_muletas, musica')
     ap.add_argument('--modelo', help='força o modelo do Whisper (tiny/base/small/medium)')
@@ -1231,6 +1277,13 @@ def main():
         opcoes = json.loads(a.opcoes or '{}')
     except json.JSONDecodeError as e:
         sys.exit(f"--opcoes não é JSON válido: {e}")
+    if a.estilo == 'cabecalho':
+        cab = json.loads(a.cabecalho or '{}')
+        if not cab.get('png') or not os.path.exists(cab['png']):
+            sys.exit('estilo cabecalho precisa de --cabecalho com o PNG do topo')
+        r = compor_cabecalho(a.entrada, a.saida, cab['png'], cab.get('cor') or '#000000')
+        print(json.dumps({'duracao_s': r['duracao_s'], 'cortes': 0, 'palavras': 0, 'avisos': [], 'tempos_s': {}}, ensure_ascii=False))
+        return
     r = editar(a.entrada, a.saida, a.estilo, roteiro, opcoes, a.modelo, a.titulo)
     print(json.dumps({'duracao_s': r['duracao_s'], 'cortes': r['cortes'], 'palavras': r['palavras'], 'avisos': r['avisos'], 'tempos_s': r['tempos_s']}, ensure_ascii=False))
 

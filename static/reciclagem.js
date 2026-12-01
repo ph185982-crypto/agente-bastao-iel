@@ -83,6 +83,19 @@
     } catch (e) { ctx.toast(e.message || 'Não foi possível reciclar.'); }
     delete ST.ocupado[id]; ctx.render();
   }
+  // Repost com headline: o post original inteiro + topo (foto, nome, @) + headline. Vai para "Para aprovar".
+  async function repost(ctx, id, fundo, deEmAlta = false) {
+    if (ST.ocupado[id]) return;
+    ST.ocupado[id] = 'repost'; ctx.render();
+    try {
+      let rcId = id;
+      if (deEmAlta) { rcId = (await ctx.api(`/api/reciclagem/em-alta/${encodeURIComponent(id)}/levar`, { method: 'POST', body: {} })).id; const it = ST.ea.itens.find((x) => x.id === id); if (it) it.levado = { id: rcId, em: new Date().toISOString() }; }
+      const r = await ctx.api(`/api/reciclagem/${encodeURIComponent(rcId)}/repost`, { method: 'POST', body: { fundo } });
+      const item = ST.itens.find((x) => x.id === rcId); if (item) item.reciclado = [...(item.reciclado || []), { formato: 'repost', conteudo_id: r.id, em: new Date().toISOString() }];
+      ctx.toast(r.aviso || (r.formato === 'reel' ? `Reel em edição (uns minutos): “${r.headline}”. Aparece em Para aprovar.` : `Repost em Para aprovar: “${r.headline}”.`));
+    } catch (e) { ctx.toast(e.message || 'Não foi possível montar o repost.'); }
+    delete ST.ocupado[id]; ctx.render();
+  }
   async function carregarContas(ctx) {
     try { ST.contas = await ctx.api('/api/reciclagem/contas'); ST.contasAlterado = false; } catch (e) { ctx.toast(e.message); }
     ctx.render();
@@ -143,6 +156,7 @@
         <div class="rc2-acoes">
           ${i.rede === 'instagram' && ['carrossel', 'imagem'].includes(i.tipo) ? `<button class="rc2-btn laranja" data-action="rc2-clonar-menu" data-id="${esc(i.id)}" aria-expanded="${ST.menuClone === i.id}" ${oc ? 'disabled' : ''}>${oc === 'clone' ? 'Reciclando…' : 'Reciclar'}</button>` : ''}
           ${i.tese ? `<button class="rc2-btn" data-action="rc2-menu" data-id="${esc(i.id)}" aria-expanded="${menu}" ${oc ? 'disabled' : ''}>${oc ? (oc === 'reel' ? 'Escrevendo o roteiro…' : 'Enviando para produção…') : 'Reciclar como…'}</button>` : ''}
+          ${i.rede === 'instagram' ? (oc === 'repost' ? '<span class="rc2-meta">Montando o repost…</span>' : `<div class="rc2-repost" role="group" aria-label="Repost com headline"><span>Repost com headline</span><button class="rc2-btn peq preto" data-action="rc2-repost" data-id="${esc(i.id)}" data-fundo="preto" ${oc ? 'disabled' : ''}>Preto</button><button class="rc2-btn peq" data-action="rc2-repost" data-id="${esc(i.id)}" data-fundo="branco" ${oc ? 'disabled' : ''}>Branco</button></div>`) : ''}
           <a class="rc2-btn fantasma" href="${esc(link(i.permalink))}" target="_blank" rel="noopener noreferrer">Ver post original ↗</a>
           <button class="rc2-btn fantasma" data-action="rc2-descartar" data-id="${esc(i.id)}" aria-label="Descartar este post da lista" ${oc ? 'disabled' : ''}>✕ Descartar</button>
           ${ST.menuClone === i.id && !oc ? `<div class="rc2-clone-opcoes" role="group" aria-label="Como reciclar">
@@ -153,7 +167,7 @@
         </div>
         ${menu ? `<div class="rc2-menu" role="group" aria-label="Formato"><button class="rc2-btn" data-action="rc2-reciclar" data-id="${esc(i.id)}" data-f="carrossel">Carrossel</button><button class="rc2-btn" data-action="rc2-reciclar" data-id="${esc(i.id)}" data-f="carrossel" data-e="1">Carrossel na mesma estrutura</button><button class="rc2-btn" data-action="rc2-reciclar" data-id="${esc(i.id)}" data-f="estatico">Post estático</button><button class="rc2-btn" data-action="rc2-reciclar" data-id="${esc(i.id)}" data-f="reel">Roteiro de reel</button><p class="rc2-meta">Só a tese e a estrutura (nº de slides e tipo de gancho) são reaproveitadas; texto, exemplos e fotos são seus. Para republicar um conteúdo de terceiros como está, é preciso a autorização do autor, fora da ferramenta. Carrossel e post passam pelos mesmos filtros de fatos e anti-IA e vão para “Aprovar”.</p></div>` : ''}
         ${ST.autoriza === i.id ? formAutorizacao(i) : ''}
-        ${ja.length ? `<p class="rc2-meta">Já reciclado: ${ja.map((r) => `${esc({ carrossel: 'carrossel', estatico: 'post', reel: 'reel', clone: 'clone traduzido' }[r.formato] || r.formato)} em ${dh(r.em)}`).join(' · ')}</p>` : ''}
+        ${ja.length ? `<p class="rc2-meta">Já reciclado: ${ja.map((r) => `${esc({ carrossel: 'carrossel', estatico: 'post', reel: 'reel', clone: 'clone traduzido', repost: 'repost com headline' }[r.formato] || r.formato)} em ${dh(r.em)}`).join(' · ')}</p>` : ''}
       </div></article>`;
   }
   // Clone traduzido: só com a autorização do autor registrada (quem, onde, quando e a prova). O crédito entra na legenda.
@@ -207,7 +221,7 @@
     const c = ST.contas; const f = ST.contasForm;
     if (!c) return '<div class="rc2-vazio">Abrindo as contas…</div>';
     const removidasIg = new Set(c.removidas?.instagram || []); const removidasYt = new Set(c.removidas?.youtube || []);
-    const li = (x) => `<li class="rc2-conta-item"><div><b>@${esc(x.handle)}</b> ${x.destaque ? '<span class="rc2-tag alta">★</span>' : ''}${x.adicionada ? '<span class="rc2-tag suave">sua</span>' : ''}${x.a_confirmar ? '<span class="rc2-tag aviso">a confirmar</span>' : ''}<small>${esc(x.nome !== x.handle ? x.nome : '')} · ${esc(PAIS[x.pais] || x.pais)} · ${esc(IDIOMA[x.idioma] || x.idioma)}</small>${x.por_que ? `<small>${esc(x.por_que)}</small>` : ''}</div><button class="rc2-btn peq fantasma" data-action="rc2-conta-remover" data-rede="instagram" data-id="${esc(x.handle)}">Remover</button></li>`;
+    const li = (x) => `<li class="rc2-conta-item"><div><b>@${esc(x.handle)}</b> ${x.destaque ? '<span class="rc2-tag alta">★</span>' : ''}${x.adicionada ? '<span class="rc2-tag suave">sua</span>' : ''}${x.a_confirmar ? '<span class="rc2-tag aviso">a confirmar</span>' : ''}${x.lista === 'repost' ? `<span class="rc2-tag alta">repost · ${x.nicho === 'curiosidade' ? 'curiosidade' : 'motivação'}</span>` : ''}<small>${esc(x.nome !== x.handle ? x.nome : '')} · ${esc(PAIS[x.pais] || x.pais)} · ${esc(IDIOMA[x.idioma] || x.idioma)}</small>${x.por_que ? `<small>${esc(x.por_que)}</small>` : ''}</div><button class="rc2-btn peq fantasma" data-action="rc2-conta-remover" data-rede="instagram" data-id="${esc(x.handle)}">Remover</button></li>`;
     const liYt = (x) => `<li class="rc2-conta-item"><div><b>${esc(x.nome)}</b> ${x.adicionada ? '<span class="rc2-tag suave">sua</span>' : ''}<small><a href="${esc(link(x.url))}" target="_blank" rel="noopener noreferrer">${esc(x.canal)}</a> · ${esc(PAIS[x.pais] || x.pais)} · ${esc(IDIOMA[x.idioma] || x.idioma)}</small></div><button class="rc2-btn peq fantasma" data-action="rc2-conta-remover" data-rede="youtube" data-id="${esc(x.canal)}">Remover</button></li>`;
     const removidas = [...removidasIg].map((h) => `<li class="rc2-conta-item off"><div><b>@${esc(h)}</b><small>removida</small></div><button class="rc2-btn peq fantasma" data-action="rc2-conta-restaurar" data-rede="instagram" data-id="${esc(h)}">Restaurar</button></li>`).concat([...removidasYt].map((h) => `<li class="rc2-conta-item off"><div><b>${esc(h)}</b><small>removido</small></div><button class="rc2-btn peq fantasma" data-action="rc2-conta-restaurar" data-rede="youtube" data-id="${esc(h)}">Restaurar</button></li>`)).join('');
     const sel = (id, k, obj) => `<select id="${id}" data-rc2-campo="${k}">${Object.entries(obj).map(([v, r]) => `<option value="${v}" ${f[k] === v ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select>`;
@@ -289,6 +303,7 @@
         <div class="rc2-ea-midia">${thumb}<p class="rc2-ea-texto">${texto ? esc(texto) + (String(i.titulo || '').length > 220 ? '…' : '') : '<span class="rc2-mudo">(sem legenda)</span>'}</p></div>
         <div class="rc2-acoes">
           ${reciclavel ? `<button class="rc2-btn laranja" data-action="rc2-ea-menu" data-id="${esc(i.id)}" aria-expanded="${ST.ea.menu === i.id}" ${oc ? 'disabled' : ''}>${oc ? 'Reciclando…' : i.levado ? 'Reciclar de novo' : 'Reciclar'}</button>` : ''}
+          ${['instagram', 'instagram_hashtag'].includes(i.fonte) ? (oc === 'repost' ? '<span class="rc2-meta">Montando o repost…</span>' : `<div class="rc2-repost" role="group" aria-label="Repost com headline"><span>Repost com headline</span><button class="rc2-btn peq preto" data-action="rc2-ea-repost" data-id="${esc(i.id)}" data-fundo="preto" ${oc ? 'disabled' : ''}>Preto</button><button class="rc2-btn peq" data-action="rc2-ea-repost" data-id="${esc(i.id)}" data-fundo="branco" ${oc ? 'disabled' : ''}>Branco</button></div>`) : ''}
           <a class="rc2-btn fantasma" href="${esc(link(i.permalink))}" target="_blank" rel="noopener noreferrer">Abrir no Instagram ↗</a>
           ${ST.ea.menu === i.id && !oc ? `<div class="rc2-clone-opcoes" role="group" aria-label="Como reciclar">
             <button class="rc2-opcao" data-action="rc2-ea-clonar" data-id="${esc(i.id)}" data-modo="original"><b>Formato original</b><small>Mesmo visual do post, só traduzido/ajustado. Tira a assinatura do autor e põe o seu @.</small></button>
@@ -406,6 +421,8 @@
         case 'rc2-clonar-menu': ST.menuClone = ST.menuClone === id ? null : id; ctx.render(); break;
         case 'rc2-clonar': ST.menuClone = null; await clonar(ctx, id, { modo: el.dataset.modo || 'original', fundo: el.dataset.fundo || 'branco' }); break;
         case 'rc2-reciclar': await reciclar(ctx, id, el.dataset.f, el.dataset.e === '1'); break;
+        case 'rc2-repost': await repost(ctx, id, el.dataset.fundo === 'branco' ? 'branco' : 'preto'); break;
+        case 'rc2-ea-repost': await repost(ctx, id, el.dataset.fundo === 'branco' ? 'branco' : 'preto', true); break;
         case 'rc2-fechar': ST.roteiro = null; ctx.render(); break;
         case 'rc2-copiar': { const r = ST.roteiro; if (r) { try { await navigator.clipboard.writeText(r.roteiro); ctx.toast('Roteiro copiado.'); } catch { ctx.toast('Não consegui copiar. Selecione o texto.'); } } break; }
         case 'rc2-gravar': {

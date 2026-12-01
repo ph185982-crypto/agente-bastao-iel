@@ -133,6 +133,7 @@ function itemIg(m, c, seguidores, agora, coletadoEm) {
     titulo: String(m.caption || '').replace(/\s+/g, ' ').trim().slice(0, 300) || null,
     legenda: String(m.caption || '').trim().slice(0, 2200) || null,
     permalink: String(m.permalink), thumbnail: String(m.thumbnail_url || imagens[0] || m.media_url || '') || null, midias: imagens,
+    video_url: m.media_type === 'VIDEO' && /^https:\/\//.test(String(m.media_url || '')) ? String(m.media_url) : null,
     publicado_em: new Date(publicado).toISOString(),
     metricas: { ...metricas, engajamento: pts.engajamento, por_hora: pts.por_hora, horas: pts.horas }, score: pts.score, coletado_em: coletadoEm,
   };
@@ -360,11 +361,10 @@ async function listar({ fonte = null, limite = 80, agora = Date.now() } = {}) {
 }
 
 // Leva um post do Instagram para a lista principal da Reciclagem (mesmo id derivado do permalink que a coleta usa),
-// para usar o "Reciclar" (clone traduzido/nosso formato) que já existe. Só carrossel e imagem.
+// para usar o "Reciclar" (clone traduzido/nosso formato) ou o "Repost com headline" (Reel também, desde 01/12).
 async function levarParaReciclagem(id, { agora = Date.now() } = {}) {
   const d = await obter(id); if (!d) throw erro('Item não encontrado.', 'NAO_ENCONTRADO', 404);
   if (!['instagram', 'instagram_hashtag'].includes(d.fonte)) throw erro('Só posts do Instagram podem ser reciclados.', 'REDE', 409);
-  if (!['carrossel', 'imagem'].includes(d.tipo)) throw erro('O Reciclar funciona com carrossel e post de imagem (reel ainda não).', 'TIPO', 409);
   const Coletar = require('./coletar');
   const rcId = Coletar.idDe(d.permalink); const ant = await Coletar.obter(rcId);
   const h = String(d.conta?.handle || '').replace(/^[@#]/, '');
@@ -372,6 +372,7 @@ async function levarParaReciclagem(id, { agora = Date.now() } = {}) {
     ...(ant || {}), id: rcId, rede: 'instagram', origem: 'em_alta', conta: ant?.conta || { handle: h, nome: d.conta?.nome || h, pais: 'BR', idioma: 'pt' },
     permalink: d.permalink, publicado_em: d.publicado_em, tipo: d.tipo, curtidas: d.metricas?.curtidas ?? null, comentarios: d.metricas?.comentarios ?? null, visualizacoes: d.metricas?.visualizacoes ?? null,
     seguidores: d.metricas?.seguidores ?? null, midias: d.midias?.length ? d.midias : (ant?.midias || []), midias_em: d.midias?.length ? iso(agora) : (ant?.midias_em || null), n_slides: ant?.n_slides ?? (d.midias?.length || null),
+    video_url: d.video_url || ant?.video_url || null, thumbnail: d.thumbnail || ant?.thumbnail || null,
     legenda: d.legenda || ant?.legenda || null, vl: ant?.vl ?? null, tema: ant?.tema ?? null, mecanismo: ant?.mecanismo ?? null, tese: ant?.tese ?? null, ponte_pedro: ant?.ponte_pedro ?? null, classificado_em: ant?.classificado_em ?? null,
     coletado_em: iso(agora), primeira_coleta_em: ant?.primeira_coleta_em || iso(agora), reciclado: ant?.reciclado || [],
   };
