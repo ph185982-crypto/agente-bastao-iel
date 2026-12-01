@@ -344,13 +344,34 @@ async function passoFrases(cfg, est, r, { agora, dia, deps, restante }) {
 }
 
 // Repost com headline (01/12): até 4 por rodada (cada um = 1 chamada de IA grátis + download). Critérios em backend/lib/repost.js.
+// A varredura da Reciclagem também roda daqui, a cada VARREDURA_MS: o agendamento do GitHub atrasa e pula horários.
+// Sem candidato, espera a próxima varredura (em vez de gastar rodadas: antes, 68 rodadas vazias encerravam o dia).
+const VARREDURA_MS = 2 * 3600000;
 async function passoReposts(cfg, est, r, { agora, dia, deps, restante }) {
   const meta = mixDe(cfg).repost || 0;
   if (!(meta > 0) || deps.semReposts) return;
   const feitas = est.criados.filter((x) => x.dia === dia && x.linha === 'repost' && x.decidido !== 'descartado').length;
   const rodadas = est.reposts_dia?.dia === dia ? est.reposts_dia.n : 0;
   const falta = meta + (Number(cfg.reserva) || 0) - feitas;
-  if (falta <= 0 || rodadas >= meta * 2 || restante() < 30000) return;
+  if (falta <= 0 || rodadas >= 300 || restante() < 30000) return;
+  // Varredura (só quando ainda falta repost e há tempo na rodada para ler as páginas e ainda montar os posts)
+  if (!deps.semVarredura && restante() > 150000) {
+    try {
+      const Co = deps.coletar || require('../reciclagem/coletar');
+      if (Co.disponivel()) {
+        const ec = await Co.lerEstado();
+        const ultima = Math.max(Date.parse(ec.ultima_coleta?.em || 0) || 0, Date.parse(ec.varredura_piloto_em || 0) || 0);
+        if (agora - ultima >= VARREDURA_MS) {
+          await Co.salvarEstado({ varredura_piloto_em: new Date(agora).toISOString() });
+          const v = await Co.coletar({ origem: 'piloto', deps: { orcamentoMs: 35000, maxClassificar: 30 } });
+          r.varredura = { contas: v.instagram?.contas_lidas ?? null, novos: v.novos ?? 0, recusadas: (v.instagram?.recusadas || []).length };
+          est.reposts_espera_ate = null; // itens novos: tenta já
+        }
+      }
+    } catch (e) { r.avisos.push(`Varredura falhou: ${String(e.message).slice(0, 120)}`); }
+  }
+  if (est.reposts_espera_ate && Date.parse(est.reposts_espera_ate) > agora) return;
+  if (restante() < 30000) return;
   est.reposts_dia = { dia, n: rodadas + 1 };
   try {
     const p = await (deps.reposts || ((o) => require('../repost').passo(o)))({ n: falta, max: 4, agora, restanteMs: restante });
@@ -359,8 +380,10 @@ async function passoReposts(cfg, est, r, { agora, dia, deps, restante }) {
       (r.novos_prontos ||= []).push(`Repost: ${c.headline}`);
     }
     r.reposts = { criados: p.criados.length, barrados: p.barrados.length, candidatos: p.candidatos };
-    if (!p.criados.length && !p.candidatos) r.avisos.push('Repost: nenhum post viral novo nas páginas vigiadas (a varredura roda a cada 2 h).');
-  } catch (e) { r.avisos.push(`Reposts falharam: ${String(e.message).slice(0, 120)}`); }
+    // Nada saiu: sem candidato, espera 30 min (a próxima varredura libera antes); com candidato barrado, 10 min.
+    est.reposts_espera_ate = p.criados.length ? null : new Date(agora + (p.candidatos ? 10 : 30) * 60000).toISOString();
+    if (!p.criados.length && !p.candidatos) r.avisos.push('Repost: nenhum post viral novo nas páginas vigiadas agora; tento de novo depois da próxima varredura.');
+  } catch (e) { est.reposts_espera_ate = new Date(agora + 10 * 60000).toISOString(); r.avisos.push(`Reposts falharam: ${String(e.message).slice(0, 120)}`); }
 }
 
 async function passoRoteiros(cfg, est, r, { agora, dia, hora, deps, restante }) {
@@ -660,4 +683,4 @@ async function resumoDoDia({ agora = Date.now() } = {}) {
   };
 }
 
-module.exports = { passoReposts, HORARIOS_40, TETO_DIA, comPlanoDosMotores, VERSAO_MOTORES, assuntoRepetido, carregarRecentes, nomeJaUsado, ORCAMENTO_MS, tipoDe, proximaMarca, proximaEspecial, passoFrases, avancarRoteiros, proximaAcao, paraEmpreendedor, marcarEstado, deServico, rodada, registrar, agendar, desagendar, publicarAgora, config, salvarConfig, validar, resumoDoDia, registrarDecisao, proximoHorario, melhorLink, diaSP, horaSP, instante, proximoDoRodizio, PADRAO, FORMATOS_PILOTO, FORMATOS_AUTO, RODIZIO };
+module.exports = { passoReposts, VARREDURA_MS, HORARIOS_40, TETO_DIA, comPlanoDosMotores, VERSAO_MOTORES, assuntoRepetido, carregarRecentes, nomeJaUsado, ORCAMENTO_MS, tipoDe, proximaMarca, proximaEspecial, passoFrases, avancarRoteiros, proximaAcao, paraEmpreendedor, marcarEstado, deServico, rodada, registrar, agendar, desagendar, publicarAgora, config, salvarConfig, validar, resumoDoDia, registrarDecisao, proximoHorario, melhorLink, diaSP, horaSP, instante, proximoDoRodizio, PADRAO, FORMATOS_PILOTO, FORMATOS_AUTO, RODIZIO };

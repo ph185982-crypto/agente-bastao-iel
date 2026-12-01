@@ -413,14 +413,36 @@ test('teto do dia: com 45 posts agendados no dia, o próximo vai para o dia segu
   assert.strictEqual(Pi.proximoHorario({ ...cfg, teto_dia: 4 }, ocup, SP('2026-12-02', '05:00')), new Date(SP('2026-12-02', '07:22')).toISOString());
 });
 
-test('passo dos reposts: completa o mix + reserva do dia, registra a linha e respeita o limite de rodadas', async () => {
+const coletarFalso = (ultima) => { const est = { ultima_coleta: ultima ? { em: ultima } : null }; const chamadas = []; return { chamadas, disponivel: () => true, lerEstado: async () => est, salvarEstado: async (p) => Object.assign(est, p), coletar: async (o) => { chamadas.push(o); est.ultima_coleta = { em: new Date().toISOString() }; return { novos: 5, instagram: { contas_lidas: 90, recusadas: [] } }; } }; };
+
+test('passo dos reposts: completa o mix + reserva do dia, registra a linha e varre a Reciclagem no máximo a cada 2 h', async () => {
   const cfg = { ...Pi.PADRAO, mix: { repost: 3 }, reserva: 1 };
   const est = { criados: [] }; const r = { avisos: [] }; const pedidos = [];
-  const deps = { reposts: async (o) => { pedidos.push(o.n); return { criados: Array.from({ length: Math.min(2, o.n) }, (_, i) => ({ id: `rp${pedidos.length}${i}`, headline: 'O truque por trás da fila do pão', formato: 'reel', pagina: 'x' })), barrados: [], candidatos: 5 }; } };
+  const co = coletarFalso(null);
+  const deps = { coletar: co, reposts: async (o) => { pedidos.push(o.n); return { criados: Array.from({ length: Math.min(2, o.n) }, (_, i) => ({ id: `rp${pedidos.length}${i}`, headline: 'O truque por trás da fila do pão', formato: 'reel', pagina: 'x' })), barrados: [], candidatos: 5 }; } };
   const o = { agora: SP('2026-12-02', '07:00'), dia: '2026-12-02', deps, restante: () => 200000 };
   await Pi.passoReposts(cfg, est, r, o); await Pi.passoReposts(cfg, est, r, o); await Pi.passoReposts(cfg, est, r, o);
   assert.deepStrictEqual(pedidos, [4, 2], 'pede o que falta (mix + reserva) e para quando completa');
   assert.strictEqual(est.criados.filter((x) => x.linha === 'repost').length, 4);
   assert.strictEqual(Pi.tipoDe(est.criados[0]), 'repost');
   assert.strictEqual(r.reposts.criados, 2);
+  assert.strictEqual(co.chamadas.length, 1, 'uma varredura só (a 2ª rodada vê a coleta recente)'); assert.strictEqual(r.varredura.contas, 90);
+  // pouco tempo na rodada: não varre (a varredura leva até ~1,5 min)
+  const co2 = coletarFalso(null); await Pi.passoReposts(cfg, { criados: [] }, { avisos: [] }, { ...o, deps: { ...deps, coletar: co2 }, restante: () => 60000 });
+  assert.strictEqual(co2.chamadas.length, 0);
+});
+
+test('passo dos reposts: sem viral, espera a próxima varredura em vez de gastar as rodadas do dia', async () => {
+  const cfg = { ...Pi.PADRAO, mix: { repost: 34 }, reserva: 4 };
+  const est = { criados: [] }; const r = { avisos: [] }; let pedidos = 0;
+  const co = coletarFalso(new Date(SP('2026-12-02', '06:30')).toISOString());
+  const deps = { coletar: co, reposts: async () => { pedidos += 1; return { criados: [], barrados: [], candidatos: 0 }; } };
+  const em = (h) => ({ agora: SP('2026-12-02', h), dia: '2026-12-02', deps, restante: () => 200000 });
+  await Pi.passoReposts(cfg, est, r, em('07:00'));
+  for (const h of ['07:05', '07:10', '07:25']) await Pi.passoReposts(cfg, est, r, em(h));
+  assert.strictEqual(pedidos, 1, 'dentro dos 30 min de espera, não tenta de novo'); assert.match(r.avisos[0], /próxima varredura/);
+  await Pi.passoReposts(cfg, est, r, em('07:31')); assert.strictEqual(pedidos, 2, 'passou a espera: tenta');
+  assert.strictEqual(co.chamadas.length, 0, 'a última coleta foi 06:30: ainda não varre');
+  await Pi.passoReposts(cfg, est, r, em('08:31'));
+  assert.strictEqual(co.chamadas.length, 1, '2 h depois da coleta: varre e já tenta montar'); assert.strictEqual(pedidos, 3);
 });
