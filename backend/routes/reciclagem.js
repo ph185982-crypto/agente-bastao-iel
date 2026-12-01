@@ -21,7 +21,7 @@ const depsDeTeste = () => (process.env.TESTE_RECICLAGEM === '1' && !process.env.
 
 async function estado() {
   const e = await Coletar.lerEstado().catch(() => ({}));
-  return { banco: Coletar.disponivel(), ia: llmJson.hasLlmKey(), instagram: meta.faltando().filter((k) => k !== 'PUBLISH_SECRET').length === 0, youtube: !!process.env.YOUTUBE_API_KEY, push: require('../lib/push').configurado(), ultima_coleta: e.ultima_coleta || null, agenda: { cron_utc: '0 12 * * *', horario_brasilia: '09:00' }, mecanismos: Contas.MECANISMOS, idiomas: Contas.IDIOMAS, vl_alta: Coletar.VL_ALTA };
+  return { banco: Coletar.disponivel(), ia: llmJson.hasLlmKey(), instagram: meta.faltando().filter((k) => k !== 'PUBLISH_SECRET').length === 0, youtube: !!process.env.YOUTUBE_API_KEY, push: require('../lib/push').configurado(), ultima_coleta: e.ultima_coleta || null, agenda: { cron_utc: '7 */2 * * *', horario_brasilia: 'a cada 2 h' }, mecanismos: Contas.MECANISMOS, idiomas: Contas.IDIOMAS, vl_alta: Coletar.VL_ALTA };
 }
 
 // Lista ordenada por VL. Filtros: dias (1–30), min_vl, mecanismo, idioma, rede.
@@ -89,6 +89,16 @@ router.post('/:id/reciclar', limita({ max: 6, janelaMs: 60000, nome: 'reciclagem
   if (formato === 'reel' && !deps.pedirJson && !llmJson.hasLlmKey()) return res.status(503).json({ error: 'Nenhuma IA está configurada no servidor: o roteiro não pode ser escrito.', code: 'SEM_IA' });
   const r = await Reciclar.reciclar(id, { formato, deps, mesmaEstrutura: req.body?.mesma_estrutura === true });
   res.status(201).json(r);
+}));
+
+// Repost com headline (01/12): o post original inteiro + topo (foto, nome, @) + headline magnética. Vai para "Para aprovar".
+router.post('/:id/repost', limita({ max: 10, janelaMs: 60000, nome: 'reciclagem-repost' }), rota(async (req, res) => {
+  const d = await Coletar.obter(exigeId(req.params.id)); if (!d) return res.status(404).json({ error: 'Item não encontrado.', code: 'NAO_ENCONTRADO' });
+  if (d.rede !== 'instagram') return res.status(409).json({ error: 'O repost funciona com posts do Instagram.', code: 'REDE' });
+  const deps = depsDeTeste();
+  const r = await require('../lib/repost').montar(d, { fundo: req.body?.fundo === 'branco' ? 'branco' : 'preto', deps: deps.repost || {} });
+  await Coletar.marcarReciclado(d.id, { conteudo_id: r.id, formato: 'repost' }).catch(() => {});
+  res.status(201).json({ ...r, aviso: r.formato === 'capa_do_reel' ? 'A Meta não entregou o vídeo: saiu como repost da capa (imagem).' : null });
 }));
 
 // ── Clone autorizado (tradução fiel, mesma estrutura) ───────────────────────────

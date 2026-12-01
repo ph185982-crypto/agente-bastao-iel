@@ -452,6 +452,8 @@ async function renderizarSlide(slide, { indice = 1, total = 1, imagem = null, ar
   if (slide.tema_visual === 'dialogo' || ['dialogo', 'dialogo_fecho'].includes(layout)) return require('./arteDialogo').renderizar(slide, ctx, imagem);
   if (slide.tema_visual === 'revelacao' || /^rev_/.test(layout || '')) return require('./arteRevelacao').renderizar(slide, { ...ctx, logo: ctx?.logo || null }, imagem);
   if (slide.tema_visual === 'frase' || layout === 'frase_classica') return require('./arteFrase').renderizar(slide, ctx, imagem);
+  // Repost com headline (01/12): topo com o Pedro + headline e o post original inteiro embaixo (arteRepost.js)
+  if (slide.tema_visual === 'repost' || layout === 'repost') return require('./arteRepost').renderizar(slide, ctx, imagem);
   // Motor 3 "Conta do dono": fundo escuro, número em vermelho, sem foto (arteConta.js)
   if (slide.tema_visual === 'conta' || /^conta_/.test(layout || '')) return require('./arteConta').renderizar(slide, ctx);
   if (slide.tema_visual === 'papel_de_parede' || ['papel_capa', 'papel_frase'].includes(layout)) return require('./artePapel').renderizar(slide, ctx, imagem);

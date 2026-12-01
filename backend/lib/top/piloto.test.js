@@ -9,7 +9,7 @@ const { ACCOUNT } = require('../account');
 
 // Os testes de mecânica do piloto rodam com a configuração de antes dos 3 motores (motores desligados, plano já marcado
 // como aplicado). Os motores têm os próprios testes (backend/lib/motores/motores.test.js e o teste do plano no fim deste arquivo).
-const LEGADO = { motores_versao: 1, meta_dia: 40, mix: { frase: 10, noticia: 0, marca: 15, revelacao: 15, conta: 0, acervo: 0, nostalgia: 0 } };
+const LEGADO = { motores_versao: 2, meta_dia: 40, mix: { frase: 10, noticia: 0, marca: 15, revelacao: 15, conta: 0, acervo: 0, nostalgia: 0 } };
 const novo = (legado = true) => { const m = Object.assign(arm.memoria(), { duravel: true }); arm._definir(m); if (legado) m.config.salvar(ACCOUNT.ig_id, { piloto: LEGADO }); return m; };
 // Desde 22/11 o mix padrão não tem notícia; os testes de mecânica de notícia ligam o mix antigo.
 const COM_NOTICIAS = { mix: { frase: 10, noticia: 10, marca: 10, revelacao: 10 } };
@@ -35,7 +35,7 @@ test('configuração valida horários e limites', async () => {
   await assert.rejects(Pi.salvarConfig({ mix: { frase: 41 } }), /mix\.frase/);
   await assert.rejects(Pi.salvarConfig({ mix: { frase: 0, noticia: 0, marca: 0 } }), /pelo menos um/);
   const m = await Pi.salvarConfig({ mix: { frase: 10, noticia: 5, marca: 3 } });
-  assert.deepStrictEqual([m.mix, m.meta_dia], [{ frase: 10, noticia: 5, marca: 3, revelacao: 0, conta: 0, acervo: 0, nostalgia: 0 }, 18], 'meta do dia vira a soma do mix');
+  assert.deepStrictEqual([m.mix, m.meta_dia], [{ frase: 10, noticia: 5, marca: 3, revelacao: 0, conta: 0, acervo: 0, nostalgia: 0, repost: 0 }, 18], 'meta do dia vira a soma do mix');
   const c = await Pi.salvarConfig({ meta_dia: 6, horarios: ['18:00', '09:00'] });
   assert.deepStrictEqual([c.meta_dia, c.horarios], [6, ['09:00', '18:00']]);
 });
@@ -65,7 +65,7 @@ test('janela de aprovação: um aviso só, com a contagem de prontos', async () 
   await Pi.rodada({ agora: SP('2026-10-29', '08:05'), deps });
   await Pi.rodada({ agora: SP('2026-10-29', '08:20'), deps });
   assert.strictEqual(avisos.length, 1);
-  assert.match(avisos[0].corpo, /2 carrosséis prontos/);
+  assert.match(avisos[0].corpo, /2 posts prontos/);
   assert.ok(cfg.janelas_aprovacao.includes('08:00'));
 });
 
@@ -385,17 +385,42 @@ test('sem pauta nas manchetes, o piloto parte de um nome conhecido (Quem é ele?
   assert.deepStrictEqual(criados.map((c) => [c.formato, c.marca, c.estilo || null]).sort(), [['marca', 'Anitta', 'revelacao'], ['marca', 'Assaí', null]]);
 });
 
-test('plano dos 3 motores (30/11): aplicado uma vez sobre a configuração guardada, nostalgia começa em 7 dias', async () => {
+test('plano dos 3 motores (30/11) + fábrica de 40 (01/12): aplicados uma vez sobre a configuração guardada', async () => {
   novo(false);
   await arm.armazem().config.salvar(ACCOUNT.ig_id, { piloto: { meta_dia: 40, mix: { frase: 10, noticia: 0, marca: 15, revelacao: 15 }, horarios: ['09:00', '18:00'] } });
   const c = await Pi.config();
-  assert.deepStrictEqual(c.mix, { frase: 1, noticia: 0, marca: 0, revelacao: 0, conta: 1, acervo: 1, nostalgia: 1 });
-  assert.strictEqual(c.meta_dia, 4);
-  assert.deepStrictEqual(c.horarios, ['09:00', '18:00'], 'o resto da configuração fica');
+  assert.deepStrictEqual(c.mix, { frase: 2, noticia: 0, marca: 0, revelacao: 0, conta: 1, acervo: 1, nostalgia: 1, repost: 34 });
+  assert.strictEqual(c.meta_dia, 39);
+  assert.strictEqual(c.horarios.length, 40);
+  assert.deepStrictEqual([c.horarios[0], c.horarios[39]], ['06:00', '23:40']);
+  assert.deepStrictEqual(c.janelas_aprovacao, ['06:30', '11:30', '17:30']);
+  assert.strictEqual(c.teto_dia, 45);
   assert.match(c.nostalgia_inicio, /^\d{4}-\d{2}-\d{2}$/);
   // depois de aplicado, o que o Pedro mudar não é desfeito
-  await Pi.salvarConfig({ mix: { frase: 0, conta: 1, acervo: 2, nostalgia: 0 } });
+  await Pi.salvarConfig({ mix: { frase: 0, conta: 1, acervo: 2, nostalgia: 0, repost: 10 } });
   const d = await Pi.config();
-  assert.deepStrictEqual([d.mix.acervo, d.mix.marca, d.meta_dia], [2, 0, 3]);
-  assert.strictEqual(Pi.comPlanoDosMotores({ motores_versao: 1 }), null);
+  assert.deepStrictEqual([d.mix.acervo, d.mix.marca, d.mix.repost, d.meta_dia], [2, 0, 10, 13]);
+  assert.strictEqual(Pi.comPlanoDosMotores({ motores_versao: 2 }), null);
+  // quem já tinha o plano de 30/11 ganha só a fábrica de 40 (motores e o resto ficam)
+  const v1 = Pi.comPlanoDosMotores({ motores_versao: 1, mix: { frase: 1, conta: 1, acervo: 0, nostalgia: 1 }, nostalgia_inicio: '2026-12-07' });
+  assert.deepStrictEqual([v1.mix.acervo, v1.mix.repost, v1.mix.frase, v1.nostalgia_inicio, v1.motores_versao], [0, 34, 2, '2026-12-07', 2]);
+});
+
+test('teto do dia: com 45 posts agendados no dia, o próximo vai para o dia seguinte', () => {
+  const cfg = { ...Pi.PADRAO, horarios: Pi.HORARIOS_40, teto_dia: 3 };
+  const ocup = ['06:00', '06:27', '06:54'].map((h) => new Date(SP('2026-12-02', h)).toISOString());
+  assert.strictEqual(Pi.proximoHorario(cfg, ocup, SP('2026-12-02', '05:00')).slice(0, 10), '2026-12-03');
+  assert.strictEqual(Pi.proximoHorario({ ...cfg, teto_dia: 4 }, ocup, SP('2026-12-02', '05:00')), new Date(SP('2026-12-02', '07:22')).toISOString());
+});
+
+test('passo dos reposts: completa o mix + reserva do dia, registra a linha e respeita o limite de rodadas', async () => {
+  const cfg = { ...Pi.PADRAO, mix: { repost: 3 }, reserva: 1 };
+  const est = { criados: [] }; const r = { avisos: [] }; const pedidos = [];
+  const deps = { reposts: async (o) => { pedidos.push(o.n); return { criados: Array.from({ length: Math.min(2, o.n) }, (_, i) => ({ id: `rp${pedidos.length}${i}`, headline: 'O truque por trás da fila do pão', formato: 'reel', pagina: 'x' })), barrados: [], candidatos: 5 }; } };
+  const o = { agora: SP('2026-12-02', '07:00'), dia: '2026-12-02', deps, restante: () => 200000 };
+  await Pi.passoReposts(cfg, est, r, o); await Pi.passoReposts(cfg, est, r, o); await Pi.passoReposts(cfg, est, r, o);
+  assert.deepStrictEqual(pedidos, [4, 2], 'pede o que falta (mix + reserva) e para quando completa');
+  assert.strictEqual(est.criados.filter((x) => x.linha === 'repost').length, 4);
+  assert.strictEqual(Pi.tipoDe(est.criados[0]), 'repost');
+  assert.strictEqual(r.reposts.criados, 2);
 });

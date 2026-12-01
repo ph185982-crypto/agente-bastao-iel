@@ -2,7 +2,12 @@
 """Testes das funções puras do editor de reels. Rode: python3 tools/reels/lib_reels.test.py"""
 import os
 import sys
+import shutil
+import subprocess
+import tempfile
 import unittest
+import subprocess
+import shutil
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lib_reels as L  # noqa: E402
@@ -816,6 +821,27 @@ class RegrasDeEdicao(unittest.TestCase):
         self.assertEqual([ln for ln in D.ass_final(b, [], dur).splitlines() if ln.startswith('Dialogue')], [])
         tela = '\n'.join(D._tela_final(1.0, 3.0, 'Manda pra quem dá desconto'))
         self.assertIn('Manda pra quem', tela); self.assertNotIn('\\alpha&H40&', tela)   # sem camada escura sobre a janela do Pedro
+
+
+class RepostCabecalho(unittest.TestCase):
+    """Repost com headline (01/12): o topo do Pedro em cima do Reel original, sem outra edição."""
+
+    @unittest.skipUnless(shutil.which('ffmpeg'), 'sem ffmpeg')
+    def test_compor_cabecalho_1080x1920_com_audio_e_mesma_duracao(self):
+        import editar as E
+        d = tempfile.mkdtemp()
+        try:
+            entrada = os.path.join(d, 'in.mp4'); png = os.path.join(d, 'topo.png')
+            subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc=size=720x1280:rate=30', '-f', 'lavfi', '-i', 'sine=frequency=440', '-t', '3', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', entrada], check=True)
+            subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'color=c=white:s=1080x360', '-frames:v', '1', png], check=True)
+            r = E.compor_cabecalho(entrada, os.path.join(d, 'out'), png, '#FFFFFF')
+            self.assertAlmostEqual(r['duracao_s'], 3.0, delta=0.1)
+            self.assertEqual((r['cortes'], r['palavras'], r['estilo']), (0, 0, 'cabecalho'))
+            s = E.sondar(os.path.join(d, 'out', 'final.mp4'))
+            self.assertEqual((s['largura'], s['altura']), (1080, 1920)); self.assertTrue(s['tem_audio'])
+            self.assertTrue(os.path.exists(os.path.join(d, 'out', 'poster.jpg')))
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
 
 
 if __name__ == '__main__':

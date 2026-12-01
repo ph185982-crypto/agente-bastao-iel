@@ -145,3 +145,7 @@
 .rc2-ea-add{grid-template-columns:1fr 1fr auto;align-items:end;margin-bottom:10px}
 .rc2-ea-contas{margin-bottom:14px}
 @media (max-width:560px){.rc2-ea-thumb{flex-basis:76px;width:76px}.rc2-ea-add{grid-template-columns:1fr}.rc2-aba{font-size:12px!important}}
+/* Repost com headline (01/12): escolha do fundo preto ou branco */
+.rc2-repost{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.rc2-repost>span{font-size:12px;font-weight:700;color:var(--muted,#5c6370)}
+.rc2-btn.preto{background:#0B0B0C;color:#fff;border-color:#0B0B0C}

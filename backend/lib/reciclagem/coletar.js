@@ -27,7 +27,7 @@ const TIPO = 'reciclagem';                 // itens, um documento por post (id d
 const TIPO_ESTADO = 'reciclagem_estado';   // documento único com a última coleta, tendências e controle do push
 const MATURIDADE_H = 72;
 const RETENCAO_DIAS = 30;
-const MAX_CONTAS = 70;                     // 1 chamada por conta; 3 coletas por dia, em rodízio
+const MAX_CONTAS = 90;                     // 1 chamada por conta; 3 coletas por dia, em rodízio
 const LIMITE_MIDIAS = 50;
 const LOTE_IA = 15;
 const MAX_CLASSIFICAR = 45;                // 3 lotes por coleta
@@ -90,7 +90,7 @@ function pontuar(posts, seguidores, { agora = Date.now() } = {}) {
 const tipoIg = (m) => (m.media_product_type === 'REELS' || m.media_type === 'VIDEO' ? 'reel' : m.media_type === 'CAROUSEL_ALBUM' ? 'carrossel' : 'imagem');
 function normalizarMidiaIg(m) {
   if (!m?.permalink || !m?.timestamp) return null;
-  return { permalink: String(m.permalink), publicado_em: String(m.timestamp), tipo: tipoIg(m), curtidas: num(m.like_count), comentarios: num(m.comments_count), visualizacoes: num(m.view_count), n_slides: Array.isArray(m.children?.data) ? m.children.data.length || null : null, midias: (Array.isArray(m.children?.data) && m.children.data.length ? m.children.data : [m]).filter((x) => x.media_type === 'IMAGE' && x.media_url).map((x) => String(x.media_url)).slice(0, 20), legenda: String(m.caption || '').trim().slice(0, 2200) };
+  return { permalink: String(m.permalink), publicado_em: String(m.timestamp), tipo: tipoIg(m), curtidas: num(m.like_count), comentarios: num(m.comments_count), visualizacoes: num(m.view_count), n_slides: Array.isArray(m.children?.data) ? m.children.data.length || null : null, midias: (Array.isArray(m.children?.data) && m.children.data.length ? m.children.data : [m]).filter((x) => x.media_type === 'IMAGE' && x.media_url).map((x) => String(x.media_url)).slice(0, 20), legenda: String(m.caption || '').trim().slice(0, 2200) , video_url: m.media_type === 'VIDEO' && /^https:\/\//.test(String(m.media_url || '')) ? String(m.media_url) : null, thumbnail: /^https:\/\//.test(String(m.thumbnail_url || '')) ? String(m.thumbnail_url) : (m.media_type === 'VIDEO' ? null : (m.media_url || null)) };
 }
 async function coletarInstagram({ contas, graph, igId, agora = Date.now(), maxContas = MAX_CONTAS, orcamentoMs = 40000, concorrencia = 7 } = {}) {
   const lista = (contas || []).slice(0, maxContas); const itens = []; const resumo = []; const inicio = Date.now(); let parcial = false;
@@ -111,7 +111,7 @@ async function coletarInstagram({ contas, graph, igId, agora = Date.now(), maxCo
         const bd = d?.business_discovery || {}; const seguidores = num(bd.followers_count);
         const posts = (bd.media?.data || []).map(normalizarMidiaIg).filter(Boolean);
         const pontuados = pontuar(posts, seguidores, { agora });
-        for (const p of pontuados) itens.push({ ...p, rede: 'instagram', conta: { handle: h, nome: c.nome || h, pais: c.pais || '??', idioma: c.idioma || 'pt' } });
+        for (const p of pontuados) itens.push({ ...p, rede: 'instagram', conta: { handle: h, nome: c.nome || h, pais: c.pais || '??', idioma: c.idioma || 'pt', ...(c.lista ? { lista: c.lista, nicho: c.nicho || null } : {}) } });
         resumo.push({ handle: h, ok: true, seguidores, lidos: posts.length, maduros: pontuados.length });
       } catch (e) {
         // Conta que a Meta recusa (não é profissional, handle errado, permissão) só fica registrada: as outras seguem.
@@ -290,6 +290,8 @@ async function guardar(itens, { agora = Date.now(), retencaoDias = RETENCAO_DIAS
       curtidas: i.curtidas, comentarios: i.comentarios, visualizacoes: i.visualizacoes, seguidores: i.seguidores, er: i.er, visualizacoes_por_seguidor: i.visualizacoes_por_seguidor,
       n_slides: i.n_slides ?? ant?.n_slides ?? null,
       midias: i.midias?.length ? i.midias : (ant?.midias || []), midias_em: i.midias?.length ? iso(agora) : (ant?.midias_em || null),
+      // Reel: o link do vídeo e da capa (CDN da Meta, vence em poucos dias) para o repost com headline
+      video_url: i.video_url || ant?.video_url || null, thumbnail: i.thumbnail || ant?.thumbnail || null, video_em: i.video_url ? iso(agora) : (ant?.video_em || null),
       vl_er: i.vl_er, vl_views: i.vl_views, vl: i.vl, mediana_er: i.mediana_er, n_base: i.n_base,
       legenda: i.legenda || ant?.legenda || null, // legenda original: aparece no card para o Pedro ver o post antes de copiar
       tema: ant?.tema ?? null, mecanismo: ant?.mecanismo ?? null, tese: ant?.tese ?? null, ponte_pedro: ant?.ponte_pedro ?? null, analise: ant?.analise ?? null, classificado_em: ant?.classificado_em ?? null,

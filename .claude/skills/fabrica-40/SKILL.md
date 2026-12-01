@@ -20,54 +20,52 @@ headline e engenheiro do Estúdio (este repositório). Pense e escreva em portug
 - **A ferramenta faz tudo:** encontra, baixa, edita, escreve headline e legenda e deixa **só para o Pedro aprovar**. Nada é
   publicado sem aprovação (regra fixa do projeto).
 
-## 2. A grade de 40 (proporção de partida; o placar ajusta toda segunda)
-| Linha | Por dia | O que é | De onde vem |
+## 2. A grade de 40 (aplicada em 01/12 pela migração `VERSAO_MOTORES = 2` do piloto; o Pedro muda em Ajustes)
+| Linha | Por dia | O que é | Código |
 |---|---|---|---|
-| A. Reel viral reciclado | 16 | Reel motivacional/curiosidade que está bombando em outra página, re-editado com headline nova | Radar da Reciclagem + Em alta no Brasil |
-| B. Acervo de curiosidade | 8 | Reels de curiosidade que já rodaram bem no próprio perfil, re-editados com headline nova | Raio-X (campeões) + acervo guardado |
-| C. Carrossel/imagem reciclado | 8 | Clone autorizado e tese viral em carrossel com a capa nova | `clonar.js`, `reciclar.js` |
-| D. Motores próprios | 4 | Conta do dono, Acervo narrado, Nostalgia (Reel de teste nos primeiros) | `backend/lib/motores/` |
-| E. Frase/story | 4 | Frase forte para repost nos stories (sem foto de terceiro) | `frases.js` |
-| **Total** | **40** | 28 vídeos (70%) · 12 imagens/carrosséis | |
+| Repost com headline | 34 (+4 de reserva) | Post viral de outra página **inteiro**, com um topo novo: fundo preto ou branco, foto redonda, "Pedro Destrava", @pedro_destrava e a headline | `backend/lib/repost.js` |
+| Motores próprios | 3 | Conta do dono, Acervo, Nostalgia | `backend/lib/motores/` |
+| Frase | 2 | Frase forte para repost nos stories | `backend/lib/frases.js` |
+| **Total** | **39 + reserva** | Reels primeiro (vão como vídeo; sem o vídeo, como repost da capa) | |
 
-Regra de mix: nunca 3 posts seguidos da mesma linha; nunca 2 do mesmo tema/assunto no mesmo dia; nunca o mesmo vídeo de
-origem duas vezes em 30 dias.
+**Decisão do Pedro (01/12):** o repost não leva outra edição além da headline. O semáforo de autorização ficou fora.
 
 ## 3. Calendário
-- **Janela de publicação:** 06:00 às 23:40 (Brasília), **um post a cada ~27 min** (40 horários fixos gerados pelo código,
-  com folga de ±5 min sorteada para não parecer robô). Picos (12:00–13:30 e 18:30–22:00) recebem as linhas A e B mais fortes.
-- **Limite da Meta:** a API aceita **50 publicações por 24 h** por conta (`content_publishing_limit`, já lido em
-  `publicador.js`). Reserve 10 de folga para republicação e correções; antes de agendar, confira a cota e pare em 45.
-- **Aprovação em 3 janelas** (aviso no celular): 06:30 (aprova 07:00–12:00), 11:30 (12:00–18:00) e 17:30 (18:00–23:40).
-  Cada janela chega com ~14 peças **prontas e já ordenadas** pela prioridade estratégica; aprovar = agendar no próximo horário
-  livre da grade; descartar libera o horário para a reserva.
-- **Reserva:** a fábrica mantém **+20% prontos** (8 peças) para cobrir descarte sem furar a grade.
-- **Produção:** madrugada (03:00) até 23:00; o piloto produz em lotes paralelos e nunca ultrapassa o orçamento por rodada.
+- **40 horários fixos** de 06:00 a 23:40, um a cada ~27 min (`HORARIOS_40` em `backend/lib/top/piloto.js`).
+- **Teto de 45 por dia** (`teto_dia`): a Meta aceita 50 publicações em 24 h. Um dia com 45 agendados manda o próximo para o
+  dia seguinte (`proximoHorario`).
+- **Aprovação em 3 janelas** com aviso no celular: 06:30, 11:30 e 17:30. Aprovar = agendar no próximo horário livre.
+- **Varredura** da Reciclagem a cada 2 h (`.github/workflows/reciclagem.yml`), em rodízio e com freio pela cota da Meta.
 
-## 4. Pipeline de cada Reel reciclado (linhas A e B)
-1. **Descobrir:** radar da Reciclagem e Em alta no Brasil (já existem) com filtro de nicho **motivacional e curiosidade**;
-   índice de viralidade ≥ 3× a mediana da própria conta, publicado há ≤ 72 h (linha A). Linha B: campeões do Raio-X.
-2. **Baixar:** o vídeo original em MP4 (rota de download existente / `facebookDownloader.js`; para Instagram, `business_discovery`
-   dá `media_url` quando a conta é profissional). Guardar no Blob em `reciclagem/<id>/original.mp4`.
-3. **Checar antes de editar** (descarta e registra o motivo): música com direitos (substituir pela trilha gerada do editor ou
-   descartar), trecho de TV/filme, rosto de criança, marca d'água grande que não dá para manter com dignidade, conteúdo
-   político-eleitoral, fato duvidoso.
-4. **Editar** (worker de vídeo no GitHub Actions, `tools/reels`): corte do início morto, 1080×1920, **headline nova na tela
-   desde o primeiro quadro** (2 linhas, letra grande, até 9 palavras), legenda palavra a palavra, trilha própria por baixo,
-   tela final curta com a chamada para seguir. Duração final de 7 a 45 s.
-5. **Headline** (seção 5) + **legenda autoral** (3 a 6 linhas: a leitura do Pedro + pergunta de escolha) + **crédito ao autor
-   original** na legenda.
-6. **Filtro "top"** (seção 6). Passou → "Para aprovar" com prévia, headline, legenda e a prova (por que está na fila).
+## 4. Critérios da varredura (`backend/lib/repost.js`, combinados com o Pedro)
+1. **Fonte:** as páginas vigiadas pela Reciclagem. As da lista "repost" (`backend/lib/reciclagem/paginasRepost.js`, páginas
+   brasileiras de motivação e curiosidade) vêm primeiro. O Pedro edita a lista em Reciclagem → Contas.
+2. **Viral:** índice ≥ 3× o normal da própria página. Se faltar item, ≥ 2×. Se ainda faltar, o acervo próprio completa.
+3. **Frescor:** publicado há 3 a 10 dias.
+4. **Formato:** um Reel com o vídeo baixável vai como vídeo (estilo `cabecalho` no worker: topo + vídeo inteiro, 1080×1920).
+   Sem o vídeo, vai como repost da capa. Carrossel e imagem vão inteiros.
+5. **Idioma:** português. Estrangeiro entra só se a IA marcar que o post não depende da fala (`depende_da_fala`).
+6. **Tema fora:** política e eleição, trecho de TV, filme ou jogo, criança, tragédia ou morte, conteúdo sexual, aposta,
+   golpe e dinheiro fácil.
+7. **Sem repetição:** o mesmo post nunca volta. Assunto parecido não volta em 30 dias. No máximo 3 por página por dia.
+8. **Ordem:** viral × frescor × encaixe no tema, com Reels primeiro.
 
-## 5. Headline que puxa o público certo
-O vídeo traz a atenção; a headline escolhe **quem** fica. Fórmula: **o que o vídeo mostra + a estratégia/dinheiro escondido**.
-- Motivacional → "O que isso ensina sobre quem vende" / "Por que quem empreende precisa ver isso".
-- Curiosidade → "A estratégia escondida por trás de …" / "Quem ganha dinheiro com isso (e como)".
-- Gere **8 headlines por vídeo** de tipos diferentes (contraste, número, pergunta, "por trás de", dinheiro, identidade "se você
-  vende…"), elimine pelo código (mais de 9 palavras, clickbait que o vídeo não entrega, nome de político, vício de IA, número que
-  não está no vídeo) e escolha a que o vídeo **cumpre**. Proibido prometer o que o vídeo não mostra.
-- Use o DNA Editorial (`backend/lib/dnaEditorial.js`) e o laboratório de ganchos (`backend/lib/roteiros/angulo.js`); IA só
-  gratuita (`pago: 'nunca'`) e DeepSeek como reserva barata, dentro do teto mensal.
+## 5. Headline (`backend/lib/headlineRepost.js`) — o que o MrBeast ensina, com linguagem do dia a dia
+- **Lacuna de curiosidade:** a pessoa só fecha a pergunta vendo o post.
+- **Algo em jogo:** dinheiro, risco, resultado, antes e depois.
+- **Concreto e visual.**
+- **Tamanho:** até 10 palavras.
+- **Vocabulário:** palavras de quem não conhece o assunto.
+- **Promessa:** só o que o post mostra.
+- **Ponte:** com dinheiro ou "o truque por trás", quando couber.
+- **Como escolhe:** a IA gera 8 opções e o código elimina:
+  - mais de 10 palavras;
+  - clichê ou expressão do DNA proibida;
+  - político;
+  - palavra difícil;
+  - número que não está na legenda original.
+- **Legenda:** 2 frases + "Segue o @pedro_destrava pra …".
+- **Custo:** IA só gratuita (`pago: 'nunca'`). Sem IA, a headline sai da 1ª frase da legenda original.
 
 ## 6. Filtro "top" (o post só entra na fila se passar em tudo)
 1. A headline cumpre o que o vídeo mostra (confere por regra + revisor).
@@ -90,7 +88,7 @@ Peça reprovada não ocupa horário: a reserva entra no lugar.
 - Nada publicado sem o toque do Pedro. Nenhuma credencial em código. Sem custo novo sem autorização.
 - Crédito ao autor original em todo reciclado; não remover marca d'água ou crédito de terceiros; atender pedido de remoção na hora
   (registrar e tirar da grade). Remoção por direitos derruba a recomendação da conta: na dúvida, descarta.
-- Prefira páginas que autorizaram (registro em `reciclagem_contas`, campo `autorizada`).
+- Repost de terceiro sem autorização pode gerar denúncia e derrubar a recomendação da conta: atender pedido de remoção na hora.
 - Não prometer viralização. Número sempre real e rastreável.
 
 ## 9. O que entregar nesta sessão (ciclo: auditar → implementar → testar → publicar)
