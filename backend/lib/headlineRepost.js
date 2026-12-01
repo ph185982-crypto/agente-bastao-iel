@@ -17,7 +17,21 @@ const palavras = (s) => String(s || '').trim().split(/\s+/).filter(Boolean);
 const DIFICEIS = /\b(paradigma|disruptiv|alavanc|sinergi|resili|empoder|mindset|estrat[eé]gico|otimiz|potencializ|monetiz|escalabil|performance|insight|framework|holistic|proativ|inova[cç][aã]o|ecossistema|jornada|protagonis|ressignific|exponencial|consolid)\w*/i;
 const POLITICO = /\b(lula|bolsonaro|haddad|moraes|tarc[ií]sio|pt\b|psol|pl\b|stf|elei[çc][aã]o|candidat|deputad|senador|ministro|governo federal)/i;
 const VICIOS = /\b(voc[eê] n[aã]o vai acreditar|chocante|imperd[ií]vel|incr[ií]vel|surpreendente|descubra|confira|veja s[oó]|olha s[oó]|nos dias de hoje|em um mundo cada vez mais|isso nos mostra que|voc[eê] sabia)\b/i;
-const numeros = (t) => (String(t || '').match(/\d+(?:[.,]\d+)*/g) || []).map((n) => n.replace(/[.,]/g, ''));
+
+// Os MESMOS portões que liberam o botão Aprovar (static/qualityGates.js): um texto que eles barram nunca vai para a fila.
+// Monta um conteúdo mínimo só com o texto (a arte é conferida depois, ao salvar) e ignora os bloqueios de arte.
+// Barra, por exemplo: número que precisa de fonte (dinheiro, %, ano, 13 ou mais), citação entre aspas e "segundo Fulano"
+// que não estão no post original, expressão proibida e @ errado.
+function textoAprovavel({ headline = '', legenda = '', original = '' } = {}) {
+  try {
+    const M = require('../../static/contentModel'); const G = require('../../static/qualityGates');
+    const c = M.novoConteudo({ titulo: String(headline).slice(0, 140) || 'repost', formato: 'carrossel', origem: { tipo: 'repost' } });
+    if (original) c.fonte_principal = { tipo: 'texto', titulo: 'Post original', texto: String(original).slice(0, 4000) };
+    M.criarVersao(c, { slides: [{ id: 's1', funcao: 'capa', layout: 'repost', tema_visual: 'repost', texto: String(headline), dados: {}, claim_ids: [] }], legenda: String(legenda), legenda_claim_ids: [], cta: '', hashtags: [] }, { quem: 'sistema', rotulo: 'conferência do repost' });
+    const b = G.avaliar(c, { conta: M.ACCOUNT_PIN }).bloqueios.filter((x) => x.eixo !== 'arte');
+    return { ok: !b.length, motivo: b.length ? [...new Set(b.map((x) => x.titulo))].join('; ') : null };
+  } catch (e) { return { ok: false, motivo: `conferência falhou: ${String(e.message).slice(0, 80)}` }; }
+}
 
 const SISTEMA = `Você escreve a HEADLINE de um repost no Instagram do @pedro_destrava. O post original (vídeo ou imagem de outra página) vai inteiro, sem mudar nada; a única coisa nova é a sua headline, em letra grande, logo abaixo da foto e do nome do Pedro.
 Objetivo: a pessoa PARA de rolar, assiste o post até o fim e SEGUE o Pedro para ver mais.
@@ -27,7 +41,7 @@ Escreva como o MrBeast ensina:
 3. Concreto e visual: fale do que aparece no post (pessoa, objeto, lugar, número que está na legenda). Nada abstrato.
 4. Curta: no máximo ${MAX_PALAVRAS} palavras. Melhor ainda 5 a 8.
 5. Simples: escreva para quem nunca estudou o assunto, com palavras do dia a dia, como se falasse com um amigo no bar. Proibido palavra difícil, termo de marketing, inglês.
-6. Verdade: prometa só o que o post mostra. Número só se estiver na legenda original.
+6. Verdade: prometa só o que o post mostra. Número: só até 12 e só se estiver no post; nada de dinheiro, porcentagem ou ano. Nada entre aspas e nada de "segundo Fulano".
 7. Quando couber de verdade, faça a ponte com dinheiro, trabalho ou "o truque por trás" (é o assunto do Pedro). Se não couber, só a curiosidade.
 Proibido: "você não vai acreditar", "chocante", "incrível", "descubra", "confira", "você sabia", nome de político ou partido, emoji, hashtag, aspas.
 Também escreva a LEGENDA do post: 2 frases curtas no mesmo tom (a 2ª puxa a pessoa a comentar ou mandar para alguém) e "cta": complete "Segue o @pedro_destrava pra" com 3 a 7 palavras.
@@ -36,7 +50,6 @@ Responda APENAS JSON: {"headlines":["",""],"legenda":"","cta":"","depende_da_fal
 
 // Só elimina; a ordem do modelo vale (ele põe a melhor primeiro).
 function eliminar(lista, { legenda = '', dna = null } = {}) {
-  const permitidos = new Set(numeros(legenda));
   let proib = null; try { proib = require('./dnaEditorial').regexProibidas(dna); } catch { /* sem DNA */ }
   const out = []; const motivos = [];
   for (const h0 of lista || []) {
@@ -48,7 +61,8 @@ function eliminar(lista, { legenda = '', dna = null } = {}) {
     if (VICIOS.test(h) || (proib && proib.test(h))) { m('clichê ou expressão proibida'); continue; }
     if (POLITICO.test(h)) { m('política'); continue; }
     if (DIFICEIS.test(semAcento(h)) || DIFICEIS.test(h)) { m('palavra difícil'); continue; }
-    if (numeros(h).some((n) => !permitidos.has(n) && !(Number(n) >= 1 && Number(n) <= 10 && n.length <= 2))) { m('número que não está no post'); continue; }
+    const ap = textoAprovavel({ headline: h, original: legenda });
+    if (!ap.ok) { m(`não passaria na aprovação (${ap.motivo})`); continue; }
     if (out.some((x) => semAcento(x) === semAcento(h))) continue;
     out.push(h);
   }
@@ -74,12 +88,16 @@ async function gerar(item, { deps = {} } = {}) {
     dados = r?.dados || null; ia = r?.llm?.provider || null;
   } catch (e) { dados = null; ia = `falhou: ${String(e.message).slice(0, 60)}`; }
   const { boas, motivos } = eliminar(Array.isArray(dados?.headlines) ? dados.headlines : [], { legenda, dna });
-  const headline = boas[0] || headlineDaLegenda(legenda);
+  const daLegenda = headlineDaLegenda(legenda);
+  const headline = boas[0] || (daLegenda && textoAprovavel({ headline: daLegenda, original: legenda }).ok ? daLegenda : null);
   if (!headline) return null;
-  const cta = limpa(dados?.cta, 60).replace(/^pra\s+/i, '');
-  const corpo = limpa(dados?.legenda, 300);
+  // Corpo e CTA da IA também passam pelos portões; o que for barrado sai (a legenda fica só com a headline e a chamada).
+  let cta = limpa(dados?.cta, 60).replace(/^pra\s+/i, '');
+  if (cta && !textoAprovavel({ headline, legenda: `Segue o @pedro_destrava pra ${cta}.`, original: legenda }).ok) cta = '';
+  let corpo = limpa(dados?.legenda, 300);
+  if (corpo && !textoAprovavel({ headline, legenda: corpo, original: legenda }).ok) { motivos.push(`legenda da IA barrada: "${corpo.slice(0, 80)}"`); corpo = ''; }
   const legendaFinal = [corpo || headline, `Segue o @pedro_destrava pra ${cta || 'ver o próximo'}.`].join('\n\n');
   return { headline, opcoes: boas.slice(0, 8), legenda: legendaFinal, eliminadas: motivos, ia, sem_ia: !boas.length, depende_da_fala: typeof dados?.depende_da_fala === 'boolean' ? dados.depende_da_fala : null };
 }
 
-module.exports = { gerar, eliminar, headlineDaLegenda, SISTEMA, MAX_PALAVRAS };
+module.exports = { gerar, eliminar, headlineDaLegenda, textoAprovavel, SISTEMA, MAX_PALAVRAS };

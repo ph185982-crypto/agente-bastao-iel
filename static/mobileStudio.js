@@ -34,7 +34,7 @@
   }
   function preview(c){
     const v=versao(c);
-    if(c.formato==='reels'&&c.motion?.estado==='pronto')return `<div class="st-video"><video controls playsinline preload="metadata" ${c.motion.poster?`poster="${esc(c.motion.poster)}"`:''} src="${esc(c.motion.url)}" aria-label="Prévia do Reel de ${esc(c.titulo)}"></video><span class="st-media-tag">REEL · ${c.motion.engine==='blob'?'EDITADO · LEGENDA PALAVRA A PALAVRA':c.motion.narracao===false?'LEGENDAS · SEM VOZ':'NARRAÇÃO + LEGENDAS'}</span></div>${c.motion.aviso?`<p class="st-inline-error">${esc(c.motion.aviso)}</p>`:''}`;
+    if(c.formato==='reels'&&c.motion?.estado==='pronto')return `<div class="st-video"><video controls playsinline preload="metadata" ${c.motion.poster?`poster="${esc(c.motion.poster)}"`:''} src="${esc(c.motion.url)}" aria-label="Prévia do Reel de ${esc(c.titulo)}"></video><span class="st-media-tag">REEL · ${c.repost||c.video?.estilo==='cabecalho'?'REPOST COM HEADLINE':c.motion.engine==='blob'?'EDITADO · LEGENDA PALAVRA A PALAVRA':c.motion.narracao===false?'LEGENDAS · SEM VOZ':'NARRAÇÃO + LEGENDAS'}</span></div>${c.motion.aviso?`<p class="st-inline-error">${esc(c.motion.aviso)}</p>`:''}`;
     const renders=v.slides.map(s=>c.arte.renders.find(r=>r.slide_id===s.id&&r.versao===v.id));
     if(renders.some(r=>!r))return `<div class="st-no-preview"><b>A prévia está sendo preparada</b><p>O sistema cuida da capa, dos textos e da conferência.</p></div>`;
     const n=ui.slides[c.id]||0;
@@ -54,7 +54,7 @@
   function cartao(c){
     const v=versao(c);const g=revisar(c);const pronto=!g.bloqueios.length && (c.formato!=='reels'||(c.motion?.estado==='pronto'&&c.motion.hash===v.hash));
     const pausado=original._st.config?.publish_paused;
-    return `<article class="st-review-card" data-st-card="${esc(c.id)}"><div class="st-card-heading"><span class="st-format">${c.formato==='reels'?'Reel motion':c.formato==='estatico'?'Post único':'Carrossel'} ${rotuloEstilo(c)}</span><h2>${esc(c.titulo)}</h2></div>
+    return `<article class="st-review-card" data-st-card="${esc(c.id)}"><div class="st-card-heading"><span class="st-format">${c.repost?(c.formato==='reels'?'Repost com headline · Reel':'Repost com headline'):c.formato==='reels'?'Reel motion':c.formato==='estatico'?'Post único':'Carrossel'} ${rotuloEstilo(c)}</span><h2>${esc(c.titulo)}</h2></div>
       ${preview(c)}<div class="st-review-body st-decisao">${c.studio?.erro?`<p class="st-inline-error" role="status">${esc(c.studio.erro)}</p>`:''}
       ${(c.top||pronto||c.origem?.tipo==='formato')?barraTop(c,pronto,g,pausado):`${!pronto?'<p class="st-preparing-note">Vou resolver as pendências e montar uma prévia completa. Você aprova uma única vez, no final.</p>':''}
       <div class="st-decisionbar"><button class="st-reject" data-action="st-rejeitar" data-id="${esc(c.id)}" ${ui.ocupado?'disabled':''}>↻ Refazer</button><button class="st-approve" data-action="${pronto?'st-aprovar':'st-preparar'}" data-id="${esc(c.id)}" ${ui.ocupado||pausado?'disabled':''}>${ui.ocupado===c.id?'<span class="es-spin"></span> Enviando…':pausado?'Publicações pausadas':pronto?(c.top?'✓ Aprovar e agendar':'✓ Aprovar e publicar'):'Preparar automaticamente'}</button></div>${c.top&&pronto?'<p class="st-agenda-nota">Aprovado, entra no próximo horário livre da grade. Nada sai antes.</p>':''}<button class="st-text-button" data-action="st-descartar-direto" data-id="${esc(c.id)}" ${ui.ocupado?'disabled':''}>✕ Descartar este conteúdo</button>`}</div>${filtroMotor(c)}${diagnostico(c)}

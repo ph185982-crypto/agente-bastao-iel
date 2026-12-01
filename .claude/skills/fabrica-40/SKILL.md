@@ -65,7 +65,8 @@ headline e engenheiro do Estúdio (este repositório). Pense e escreva em portug
   - clichê ou expressão do DNA proibida;
   - político;
   - palavra difícil;
-  - número que não está na legenda original.
+  - número que precisa de fonte (dinheiro, %, ano, 13 ou mais), citação entre aspas e "segundo Fulano": os mesmos
+    portões que liberam o botão Aprovar (`textoAprovavel`). Assim nada chega em "Para aprovar" com o Aprovar travado.
 - **Legenda:** 2 frases + "Segue o @pedro_destrava pra …".
 - **Custo:** IA só gratuita (`pago: 'nunca'`). Sem IA, a headline sai da 1ª frase da legenda original.
 
