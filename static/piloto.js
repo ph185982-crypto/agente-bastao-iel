@@ -32,6 +32,7 @@
       <div class="es-text rc-mudo">Hoje: ${h.criados} pauta(s) testada(s), ${h.descartados_regua} barrada(s) pela régua. ${d.proximo_horario ? `Próximo horário livre: ${esc(hora(d.proximo_horario))}.` : ''}</div>
       <div class="es-label">Peças por dia (total ${esc(c.meta_dia)})</div>
       <div class="es-days" style="grid-template-columns:1fr 1fr;gap:8px">
+        <label class="es-text" for="pl-mix-repost">Reposts com headline<input id="pl-mix-repost" class="es-input" type="number" min="0" max="40" value="${esc((c.mix || {}).repost ?? 0)}"></label>
         <label class="es-text" for="pl-mix-frase">Frases<input id="pl-mix-frase" class="es-input" type="number" min="0" max="40" value="${esc((c.mix || {}).frase ?? 0)}"></label>
         <label class="es-text" for="pl-mix-noticia">Notícias<input id="pl-mix-noticia" class="es-input" type="number" min="0" max="40" value="${esc((c.mix || {}).noticia ?? 0)}"></label>
         <label class="es-text" for="pl-mix-marca">Marcas<input id="pl-mix-marca" class="es-input" type="number" min="0" max="40" value="${esc((c.mix || {}).marca ?? 0)}"></label>
@@ -40,21 +41,28 @@
       <label class="es-label" for="pl-janelas">Avisos para aprovar</label><input id="pl-janelas" class="es-input" value="${esc(c.janelas_aprovacao.join(', '))}">
       <button class="es-btn ghost" style="margin-top:10px" data-action="pl-salvar" ${st.salvando ? 'disabled' : ''}>Salvar piloto</button>
       <button class="es-btn" style="margin-top:8px" data-action="pl-rodar" ${st.rodando ? 'disabled' : ''}>${st.rodando ? 'Trabalhando…' : 'Produzir agora'}</button>
-      ${d.ultima_rodada ? `<div class="es-text rc-mudo">Última rodada: ${esc(hora(d.ultima_rodada.em))}${(d.ultima_rodada.avisos || []).length ? ` · ${esc(d.ultima_rodada.avisos[0])}` : ''}</div>` : ''}
+      ${d.ultima_rodada ? `<div class="es-text rc-mudo">Última rodada: ${esc(hora(d.ultima_rodada.em))}${resumoRodada(d.ultima_rodada) ? ` · ${esc(resumoRodada(d.ultima_rodada))}` : ''}${(d.ultima_rodada.avisos || []).length ? ` · ${esc(d.ultima_rodada.avisos[0])}` : ''}</div>` : ''}
       ${st.erro ? `<div class="es-warn" role="status">${esc(st.erro)}</div>` : ''}</div>`;
   }
 
   const lista = (v) => String(v || '').split(/[,;\s]+/).map((x) => x.trim()).filter(Boolean);
+  // O que a rodada fez com os reposts (01/12): varredura das páginas e posts montados para aprovar.
+  function resumoRodada(r) {
+    const p = [];
+    if (r?.varredura) p.push(`varreu ${r.varredura.contas ?? 0} páginas (${r.varredura.novos ?? 0} virais novos)`);
+    if (r?.reposts) p.push(r.reposts.criados ? `${r.reposts.criados} repost(s) montado(s)` : `nenhum repost (${r.reposts.candidatos || 0} candidato(s))`);
+    return p.join(', ');
+  }
   async function acao(a, el, ctx) {
     if (a === 'pl-ativo') { await salvar(ctx, { ativo: el.dataset.v === 'true' }); return true; }
     if (a === 'pl-salvar') {
       const n = (id) => Number(document.getElementById(id)?.value) || 0;
-      await salvar(ctx, { mix: { frase: n('pl-mix-frase'), noticia: n('pl-mix-noticia'), marca: n('pl-mix-marca'), revelacao: n('pl-mix-revelacao') }, horarios: lista(document.getElementById('pl-horarios')?.value), janelas_aprovacao: lista(document.getElementById('pl-janelas')?.value) });
+      await salvar(ctx, { mix: { ...((st.dados?.config || {}).mix || {}), repost: n('pl-mix-repost'), frase: n('pl-mix-frase'), noticia: n('pl-mix-noticia'), marca: n('pl-mix-marca'), revelacao: n('pl-mix-revelacao') }, horarios: lista(document.getElementById('pl-horarios')?.value), janelas_aprovacao: lista(document.getElementById('pl-janelas')?.value) });
       return true;
     }
     if (a === 'pl-rodar') {
       st.rodando = true; ctx.render();
-      try { const r = await ctx.api('/api/top/piloto/rodada', { method: 'POST', body: {} }); ctx.toast(r.criado ? `Novo carrossel em produção: ${r.criado.titulo}` : r.avancados?.length ? 'Produção avançou.' : (r.avisos?.[0] || r.motivo || 'Nada a fazer agora.')); } catch (e) { st.erro = e.message; }
+      try { const r = await ctx.api('/api/top/piloto/rodada', { method: 'POST', body: {} }); const rp = resumoRodada(r); ctx.toast(r.criado ? `Novo carrossel em produção: ${r.criado.titulo}` : rp ? `Rodada feita: ${rp}.` : r.avancados?.length ? 'Produção avançou.' : (r.avisos?.[0] || r.motivo || 'Nada a fazer agora.')); } catch (e) { st.erro = e.message; }
       st.rodando = false; await carregar(ctx, true); return true;
     }
     return false;
