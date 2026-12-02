@@ -149,17 +149,20 @@
     const quando=ult==null?'ainda não buscou':ult<1?'buscou agora':ult<120?`buscou há ${ult} min`:`buscou há ${Math.round(ult/60)} h`;
     return `<p class="st-monitor"><i></i><span><b>Monitor ligado</b> · ${quando} · ${e.roteiros_hoje||0} de ${e.config.max_roteiros_dia} roteiros hoje</span></p>`;
   }
+  // Aba Aprovar (pedido do Pedro, 02/12): SÓ os posts prontos para aprovar, um embaixo do outro, cada um com três botões:
+  // Postar agora, Agendar e Descartar. Sem título, contadores, abas, agendados, roteiros nem paginação.
+  // Post que ainda não passa nos portões não aparece aqui (não dá para aprovar); o motor resolve ou descarta sozinho.
+  function aprovavel(c){const v=versao(c);if(!v)return false;const g=revisar(c);return !g.bloqueios.length&&(c.formato!=='reels'||(c.motion?.estado==='pronto'&&c.motion.hash===v.hash));}
+  function cartaoSimples(c,pausado){
+    const oc=ui.ocupado||pausado?'disabled':'';const esp=ui.ocupado===c.id?'<span class="es-spin"></span> ':'';
+    const midia=preview(c).replace(/<p class="st-creditos">[\s\S]*?<\/p>/g,'');
+    return `<article class="st-review-card" data-st-card="${esc(c.id)}"><div class="st-card-heading"><h2>${esc(c.titulo)}</h2></div>${midia}
+      <div class="st-decisionbar st-decisionbar-top"><button class="st-approve" data-action="st-publicar-agora" data-id="${esc(c.id)}" ${oc}>${esp}Postar agora</button><button class="st-agendar" data-action="st-aprovar" data-id="${esc(c.id)}" ${oc}>${esp}Agendar</button><button class="st-reject st-descartar-btn" data-action="st-descartar-direto" data-id="${esc(c.id)}" ${ui.ocupado?'disabled':''}>Descartar</button></div></article>`;
+  }
   function render(){
-    const lista=prontos();const listaRoteiros=roteiros();if(!lista.some(c=>c.id===ui.selecionado))ui.selecionado=lista[0]?.id||null;
-    const c=lista.find(c=>c.id===ui.selecionado);const i=lista.findIndex(c=>c.id===ui.selecionado);
-    const publicados=x().state.contents.filter(c=>c.status==='publicado'&&!c.legado);
-    const pushAtivo=original._st.push?.ativo;
-    return `<div class="st-app"><div class="st-page-heading"><div><span class="st-eyebrow">SEU CONTEÚDO, SUA VOZ</span><h1>Pronto para <span class="br">ir ao ar</span>?</h1><p>Deslize. Confira. Aprove ou peça um ajuste.</p></div><button class="st-new" data-action="st-criar">+ Criar</button></div>
-      ${trilho(lista.length,listaRoteiros.length,publicados.length)}${linhaMonitor()}${!pushAtivo?`<button class="st-push-banner" data-action="${original._st.push?.permissao==='denied'?'st-perfil':'st-notificacoes'}"><span>♧</span><span><b>Receba um aviso no iPhone</b><small>${original._st.push?.permissao==='denied'?'Veja como liberar as notificações.':'Ative para saber quando o conteúdo ficar pronto.'}</small></span><i>›</i></button>`:''}
-      ${ui.erro?`<div class="es-warn" role="status">${esc(ui.erro)}</div>`:''}
-      <div class="st-feed-tabs" role="group" aria-label="Conteúdos"><button data-action="st-aba" data-aba="prontos" aria-pressed="${ui.aba==='prontos'}">Para aprovar <span>${lista.length+listaRoteiros.length}</span></button><button data-action="st-aba" data-aba="publicados" aria-pressed="${ui.aba==='publicados'}">Publicados <span>${publicados.length}</span></button></div>
-      ${ui.aba==='prontos'&&agendados().length?`<section class="st-agendados"><h2>Agendados <span>${agendados().length}</span></h2><ul>${agendados().map(c=>`<li><span class="st-hora">${esc(horaDe(c.agenda.publicar_em))}</span><b>${esc(c.titulo)}</b><button class="st-text-button" data-action="st-desagendar" data-id="${esc(c.id)}">Desagendar</button></li>`).join('')}</ul></section>`:''}${ui.aba==='prontos'&&listaRoteiros.length?`<section class="st-roteiros"><h2>Roteiros para aprovar <span>${listaRoteiros.length}</span></h2>${listaRoteiros.map(cartaoRoteiro).join('')}</section>`:''}${ui.aba==='prontos'?`${lista.length>1?`<div class="st-card-pagination"><span>Conteúdo ${i+1} de ${lista.length}</span><div><button data-action="st-anterior" aria-label="Conteúdo anterior" ${i<=0?'disabled':''}>‹</button><button data-action="st-proximo" aria-label="Próximo conteúdo" ${i>=lista.length-1?'disabled':''}>›</button></div></div>`:''}${c?cartao(c):`<div class="st-empty-feed"><img src="/logo-app.svg" alt="Pedro Destrava" width="58" height="58"><h2>${x().state.contents.some(emProducao)?'Seu próximo conteúdo está a caminho':'Vamos preparar seu próximo post?'}</h2><p>${x().state.contents.some(emProducao)?'Você verá a prévia completa aqui assim que estiver pronta.':'Comece com uma matéria ou texto. Eu cuido do formato, da capa e da preparação.'}</p><button class="st-approve" data-action="st-criar">Criar conteúdo</button></div>`}${filaProduzindo()}`:`<div class="st-published">${publicados.map(c=>`<article><span>✓ Publicado · ${esc(c.formato==='reels'?'Reel':'Carrossel')}</span><h2>${esc(c.titulo)}</h2>${c.publicacao?.url?`<a href="${esc(c.publicacao.url)}" target="_blank" rel="noopener noreferrer">Ver no Instagram ↗</a>`:'<p>O link ainda não está disponível.</p>'}</article>`).join('')||'<div class="st-empty-feed"><h2>Os próximos resultados começam aqui</h2><p>Quando você aprovar e o Instagram confirmar, o post aparece nesta lista.</p></div>'}</div>`}
-      </div>${modal()}`;
+    const pausado=!!original._st.config?.publish_paused;
+    const lista=prontos().filter(aprovavel);
+    return `<div class="st-app st-aprovar-simples">${ui.erro?`<div class="es-warn" role="status">${esc(ui.erro)}</div>`:''}${pausado?'<div class="es-warn" role="status">Publicações pausadas: Postar agora e Agendar voltam quando você retomar.</div>':''}${lista.map((c)=>cartaoSimples(c,pausado)).join('')||'<p class="st-preparing-note">Nenhum post para aprovar agora.</p>'}</div>${modal()}`;
   }
   function modeloCriacao(){
     const gm=window.GrowthModel,s=ui.source,p=gm.plano(s.formato,s.objetivo);
@@ -290,7 +293,7 @@
   root.addEventListener('scroll',e=>{const el=e.target;if(!el.dataset?.stCarousel)return;const id=el.dataset.stCarousel;const i=Math.round(el.scrollLeft/el.clientWidth);ui.slides[id]=i;const counter=root.querySelector(`[data-st-counter="${CSS.escape(id)}"]`);if(counter)counter.textContent=`${i+1}/${el.children.length}`;el.parentElement.querySelectorAll('.st-dots button').forEach((b,n)=>b.setAttribute('aria-current',String(n===i)));},true);
   root.addEventListener('keydown',e=>{const d=root.querySelector('[role="dialog"]');if(!d)return;if(e.key==='Escape'){ui.reprovar=null;x().render();}if(e.key==='Tab'){const els=[...d.querySelectorAll('button:not(:disabled),textarea')];const first=els[0],last=els.at(-1);if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}}});
   const oldApos=window.MesaEditor.aposRender;window.MesaEditor.aposRender=(root,...args)=>{oldApos(root,...args);aposRender(root);};
-  window.MesaCentral={...original,render,acao,carregar:async(...args)=>{await original.carregar(...args);await atualizar({silencioso:true});},badge:()=>prontos().length+roteiros().length};
+  window.MesaCentral={...original,render,acao,carregar:async(...args)=>{await original.carregar(...args);await atualizar({silencioso:true});},badge:()=>prontos().filter(aprovavel).length};
   window.StudioMobile={telaCriar,perfil,atualizar,ui,monitorar,roteiros};
   window.Mesa.state.tab='central';
   setTimeout(()=>{original.carregar(x()).catch(()=>{});atualizar({silencioso:true});x().api('/api/studio/experimentos').then(d=>{ui.experimentos=d;}).catch(()=>{});},1200);

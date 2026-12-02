@@ -51,6 +51,7 @@
     const p = [];
     if (r?.varredura) p.push(`varreu ${r.varredura.contas ?? 0} páginas (${r.varredura.novos ?? 0} virais novos)`);
     if (r?.reposts) p.push(r.reposts.criados ? `${r.reposts.criados} repost(s) montado(s)` : `nenhum repost (${r.reposts.candidatos || 0} candidato(s))`);
+    if (r?.limpeza_fila) p.push(`fila antiga: ${r.limpeza_fila.total} posts arquivados${r.limpeza_fila.concluido ? '' : ' (continua na próxima rodada)'}`);
     // Motor de curiosidade (02/12): lote do dia, quantas prontas e a etapa em que está.
     if (r?.curiosidade) p.push(r.curiosidade.prontas != null ? `Reels de curiosidade: ${r.curiosidade.prontas}/${r.curiosidade.de} prontos${r.curiosidade.falharam ? `, ${r.curiosidade.falharam} sem candidato` : ''}${r.curiosidade.etapa ? ` (agora: ${r.curiosidade.etapa})` : ''}` : `lote do dia montado: ${r.curiosidade.vagas} Reels, ${r.curiosidade.candidatos} virais para escolher`);
     return p.join(', ');
