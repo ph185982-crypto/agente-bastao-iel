@@ -582,18 +582,19 @@
     else if (state.tab === 'ajustes') corpo = telaAjustes();
     else if (state.tab === 'videos') corpo = window.Videos ? window.Videos.render(ctxEditor()) : '<div class="es-card"><div class="es-label">Vídeos</div><div class="es-text">Esta parte ainda não carregou.</div></div>';
     else if (state.tab === 'historias') corpo = window.Historias ? window.Historias.render(ctxEditor()) : '<div class="es-card"><div class="es-label">Minhas histórias e casos</div><div class="es-text">Esta parte ainda não carregou.</div></div>';
+    else if (state.tab === 'amostra') corpo = window.Amostra ? window.Amostra.render(ctxEditor()) : '<div class="es-card"><div class="es-label">Amostra</div><div class="es-text">Esta parte ainda não carregou.</div></div>';
     else if (state.tab === 'reciclagem') corpo = window.Reciclagem ? window.Reciclagem.render(ctxEditor()) : '<div class="es-card"><div class="es-label">Reciclar</div><div class="es-text">Esta parte ainda não carregou.</div></div>';
     const nCentral = window.MesaCentral ? window.MesaCentral.badge() : 0;
     const nRadar = window.RadarUI ? window.RadarUI.badge() : 0;
     const nVideos = window.Videos?.badge ? window.Videos.badge() : 0;
     const nRec = window.Reciclagem?.badge ? window.Reciclagem.badge() : 0;
-    const tabs = window.StudioMobile ? [['central', 'Aprovar'], ['mesa', 'Criar'], ['videos', 'Vídeos'], ['reciclagem', 'Reciclar'], ['ajustes', 'Perfil']] : [['mesa', 'Mesa'], ['central', 'Central'], ['videos', 'Vídeos'], ['reciclagem', 'Reciclar'], ['radar', 'Radar'], ['criar', 'Criar'], ['resultados', 'Resultados'], ['ajustes', 'Ajustes']];
-    const ROTULO_ABA = { radar: 'Radar', resultados: 'Resultados', criar: 'Ferramentas', semana: 'Semana', historias: 'Histórias' };
+    const tabs = window.StudioMobile ? [['central', 'Aprovar'], ['mesa', 'Criar'], ['videos', 'Vídeos'], ['reciclagem', 'Reciclar'], ['ajustes', 'Perfil']] : [['mesa', 'Mesa'], ['central', 'Central'], ['videos', 'Vídeos'], ['reciclagem', 'Reciclar'], ['amostra', 'Amostra'], ['radar', 'Radar'], ['criar', 'Criar'], ['resultados', 'Resultados'], ['ajustes', 'Ajustes']];
+    const ROTULO_ABA = { amostra: 'Amostra', radar: 'Radar', resultados: 'Resultados', criar: 'Ferramentas', semana: 'Semana', historias: 'Histórias' };
     // Menu lateral em grupos (desenho da Central). As abas de `tabs` são as principais: no celular formam a barra inferior.
     const principais = new Set(tabs.map(([id]) => id));
     const GRUPOS = window.StudioMobile
       ? [['Produção', [['central', 'Aprovar'], ['mesa', 'Criar'], ['videos', 'Vídeos'], ['reciclagem', 'Reciclar']]],
-        ['Pautas e resultados', [['radar', 'Radar'], ['historias', 'Histórias'], ['resultados', 'Resultados']]],
+        ['Pautas e resultados', [['amostra', 'Amostra'], ['radar', 'Radar'], ['historias', 'Histórias'], ['resultados', 'Resultados']]],
         ['Conta', [['ajustes', 'Perfil'], ['criar', 'Ferramentas']]]]
       : [['Estúdio', tabs]];
     const badges = { central: [nCentral, `${nCentral} para aprovar`], videos: [nVideos, `${nVideos} vídeo(s) para aprovar`], reciclagem: [nRec, `${nRec} tese(s) em alta`], radar: [nRadar, `${nRadar} ideia pronta`] };
@@ -674,6 +675,7 @@
       if (window.Painel?.acao && await window.Painel.acao(a, el, ctxEditor())) return;
       if (window.ContaAberta?.acao && await window.ContaAberta.acao(a, el, ctxEditor())) return;
       if (window.Videos?.acao && await window.Videos.acao(a, el, ctxEditor())) return;
+      if (window.Amostra?.acao && await window.Amostra.acao(a, el, ctxEditor())) return;
       if (window.Reciclagem?.acao && await window.Reciclagem.acao(a, el, ctxEditor())) return;
       if (window.Historias?.acao && await window.Historias.acao(a, el, ctxEditor())) return;
       switch (a) {
@@ -768,7 +770,7 @@
   }
   // Abre a aba pedida pela URL (?tab=videos) ou pelo clique numa notificação (service worker).
   function abrirAbaPedida(aba) {
-    if (!['videos', 'reciclagem', 'mesa', 'ajustes', 'resultados', 'historias'].includes(aba)) return;
+    if (!['videos', 'reciclagem', 'mesa', 'ajustes', 'resultados', 'historias', 'amostra'].includes(aba)) return;
     state.tab = aba; if (aba === 'videos') window.Videos?.carregar(ctxEditor(), true); if (aba === 'reciclagem') window.Reciclagem?.carregar(ctxEditor(), true); if (aba === 'historias') window.Historias?.carregar(ctxEditor(), true); render();
   }
   try { const q = new URLSearchParams(location.search).get('tab'); if (q && q !== 'central' && q !== 'radar') { setTimeout(() => abrirAbaPedida(q), 0); history.replaceState(null, '', location.pathname); } } catch { /* sem URL */ }

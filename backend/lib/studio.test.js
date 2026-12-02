@@ -90,6 +90,12 @@ test('conferência incompleta passa a verificar cada texto e conserva o que já 
   const d=await studio.processar(c.id,c.studio.job,{deps});assert(d.auditoria_textos.s1);assert(d.auditoria_textos.legenda);assert.equal(d.studio.etapa,'foto');assert.deepEqual(grupos,[['s1','legenda'],['s1'],['legenda']]);assert.equal(d.revisao.aprovada_versao,null);
 });
 
+test('Reel (motores): a extração pede a revisão integral, em vez de cair em "A conferência não cobriu o conteúdo completo"',async()=>{
+  const c=pronto();c.formato='reels';c.status='produzindo';c.studio={job:'fixture-reel-aud',estado:'gerando',etapa:'auditoria',indice:0,passos:0};c.auditoria_textos={};await arm.conteudos.salvar(conta,c.id,c,0);
+  const pedidos=[];const deps={redacao:{auditarOpinioes:async({slides,revisaoIntegral})=>{pedidos.push(revisaoIntegral);return{auditoria:slides.map(s=>({slide_id:s.id,hash_texto:M.hash(s.texto),premissas:[],extracao_incompleta:true}))};},conferirVinculos:async({auditoria})=>({auditoria:auditoria.map(a=>({...a,texto_conferido:true}))})}};
+  const a=await studio.processar(c.id,c.studio.job,{deps});assert.equal(pedidos[0],true,'reels também usam a revisão integral');assert.notEqual(a.studio.estado,'erro');
+  assert.ok(a.studio.auditoria_verificar_ids?.length,'o revisor do texto inteiro confere em seguida');
+});
 test('conferência dos vínculos retoma após limite da IA sem repetir a extração',async()=>{
   const c=pronto();c.status='produzindo';M.versaoAtiva(c).slides.forEach(s=>{s.design='editorial_2026';});c.studio={job:'fixture-vinculos',estado:'gerando',etapa:'auditoria',indice:0,passos:0};c.auditoria_textos={};await arm.conteudos.salvar(conta,c.id,c,0);
   let extracoes=0,conferencias=0;

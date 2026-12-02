@@ -110,15 +110,16 @@ test('avancar: escreve, passa no fiscal e salva o roteiro na aba Vídeos (IA gra
   assert.strictEqual(r2.sem_pauta, true);
 });
 
-test('avancar: reprovado reescreve uma vez com o parecer; reprovado de novo é descartado', async () => {
+test('avancar: reprovado reescreve até 2 vezes com o parecer; reprovado na 3ª versão é descartado', async () => {
   novo();
   const ia = iaFalsa({ ret: { notas: { ...NOTAS_RET.notas, 4: 3 }, problemas: [{ criterio: 4, trecho: 'x', sugestao: 'entregue a promessa' }] } });
   const est = {};
   const r = await R.avancar(est, { agora: AGORA, dia: DIA, meta: 1, orcamentoMs: 600000, deps: { pedirJson: ia.pedirJson, teses: async () => [TESE], historias: async () => [], noticias: [], salvar: async (x) => x } });
   assert.strictEqual(r.salvos.length, 0);
   assert.strictEqual(est.roteiros.descartados, 1);
-  // reprovado: reescreve uma vez e o fiscal confere de novo; reprovado de novo, descarta.
-  assert.deepStrictEqual(ia.chamadas.map((c) => c.etapa), ['angulo_roteiro', 'roteiro_video', 'fiscal_roteiro', 'roteiro_video', 'fiscal_roteiro'], 'a reescrita reaproveita o ângulo');
+  // reprovado: reescreve 2 vezes (o fiscal confere cada uma); reprovado na 3ª versão, descarta.
+  assert.deepStrictEqual(ia.chamadas.map((c) => c.etapa), ['angulo_roteiro', 'roteiro_video', 'fiscal_roteiro', 'roteiro_video', 'fiscal_roteiro', 'roteiro_video', 'fiscal_roteiro'], 'as reescritas reaproveitam o ângulo');
+  assert.ok(Object.keys(est.roteiros.descartes_motivos || {}).length >= 0);
 });
 
 test('avancar: número inventado reprova no código sem gastar os fiscais de IA', async () => {

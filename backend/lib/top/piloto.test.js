@@ -9,7 +9,7 @@ const { ACCOUNT } = require('../account');
 
 // Os testes de mecânica do piloto rodam com a configuração de antes dos 3 motores (motores desligados, plano já marcado
 // como aplicado). Os motores têm os próprios testes (backend/lib/motores/motores.test.js e o teste do plano no fim deste arquivo).
-const LEGADO = { motores_versao: 2, meta_dia: 40, mix: { frase: 10, noticia: 0, marca: 15, revelacao: 15, conta: 0, acervo: 0, nostalgia: 0 } };
+const LEGADO = { motores_versao: 3, meta_dia: 40, mix: { frase: 10, noticia: 0, marca: 15, revelacao: 15, conta: 0, acervo: 0, nostalgia: 0 } };
 const novo = (legado = true) => { const m = Object.assign(arm.memoria(), { duravel: true }); arm._definir(m); if (legado) m.config.salvar(ACCOUNT.ig_id, { piloto: LEGADO }); return m; };
 // Desde 22/11 o mix padrão não tem notícia; os testes de mecânica de notícia ligam o mix antigo.
 const COM_NOTICIAS = { mix: { frase: 10, noticia: 10, marca: 10, revelacao: 10 } };
@@ -385,25 +385,30 @@ test('sem pauta nas manchetes, o piloto parte de um nome conhecido (Quem é ele?
   assert.deepStrictEqual(criados.map((c) => [c.formato, c.marca, c.estilo || null]).sort(), [['marca', 'Anitta', 'revelacao'], ['marca', 'Assaí', null]]);
 });
 
-test('plano dos 3 motores (30/11) + fábrica de 40 (01/12): aplicados uma vez sobre a configuração guardada', async () => {
+test('planos aplicados uma vez: 3 motores (30/11), fábrica de 40 (01/12) e motor de curiosidade (02/12: repost e frase a 0)', async () => {
   novo(false);
   await arm.armazem().config.salvar(ACCOUNT.ig_id, { piloto: { meta_dia: 40, mix: { frase: 10, noticia: 0, marca: 15, revelacao: 15 }, horarios: ['09:00', '18:00'] } });
   const c = await Pi.config();
-  assert.deepStrictEqual(c.mix, { frase: 2, noticia: 0, marca: 0, revelacao: 0, conta: 1, acervo: 1, nostalgia: 1, repost: 34 });
-  assert.strictEqual(c.meta_dia, 39);
+  assert.deepStrictEqual(c.mix, { frase: 0, noticia: 0, marca: 0, revelacao: 0, conta: 1, acervo: 1, nostalgia: 1, repost: 0 });
+  assert.strictEqual(c.meta_dia, 3);
   assert.strictEqual(c.horarios.length, 40);
   assert.deepStrictEqual([c.horarios[0], c.horarios[39]], ['06:00', '23:40']);
   assert.deepStrictEqual(c.janelas_aprovacao, ['06:30', '11:30', '17:30']);
   assert.strictEqual(c.teto_dia, 45);
   assert.match(c.nostalgia_inicio, /^\d{4}-\d{2}-\d{2}$/);
+  assert.strictEqual(c.motores_versao, 3);
   // depois de aplicado, o que o Pedro mudar não é desfeito
   await Pi.salvarConfig({ mix: { frase: 0, conta: 1, acervo: 2, nostalgia: 0, repost: 10 } });
   const d = await Pi.config();
   assert.deepStrictEqual([d.mix.acervo, d.mix.marca, d.mix.repost, d.meta_dia], [2, 0, 10, 13]);
-  assert.strictEqual(Pi.comPlanoDosMotores({ motores_versao: 2 }), null);
-  // quem já tinha o plano de 30/11 ganha só a fábrica de 40 (motores e o resto ficam)
+  assert.strictEqual(Pi.comPlanoDosMotores({ motores_versao: 3 }), null);
+  // quem está na fábrica de 40 (v2): só repost e frase vão a 0; horários, janelas, teto e motores ficam como estão
+  const v2 = Pi.comPlanoDosMotores({ motores_versao: 2, mix: { frase: 2, conta: 1, acervo: 0, nostalgia: 1, repost: 34 }, horarios: ['09:00'], teto_dia: 45, nostalgia_inicio: '2026-12-07' });
+  assert.deepStrictEqual([v2.mix.repost, v2.mix.frase, v2.mix.conta, v2.mix.acervo, v2.mix.nostalgia, v2.meta_dia, v2.motores_versao], [0, 0, 1, 0, 1, 2, 3]);
+  assert.deepStrictEqual([v2.horarios, v2.teto_dia, v2.nostalgia_inicio], [['09:00'], 45, '2026-12-07']);
+  // quem estava no plano de 30/11 (v1): passa pela fábrica e termina com repost e frase a 0
   const v1 = Pi.comPlanoDosMotores({ motores_versao: 1, mix: { frase: 1, conta: 1, acervo: 0, nostalgia: 1 }, nostalgia_inicio: '2026-12-07' });
-  assert.deepStrictEqual([v1.mix.acervo, v1.mix.repost, v1.mix.frase, v1.nostalgia_inicio, v1.motores_versao], [0, 34, 2, '2026-12-07', 2]);
+  assert.deepStrictEqual([v1.mix.acervo, v1.mix.repost, v1.mix.frase, v1.nostalgia_inicio, v1.motores_versao, v1.horarios.length], [0, 0, 0, '2026-12-07', 3, 40]);
 });
 
 test('teto do dia: com 45 posts agendados no dia, o próximo vai para o dia seguinte', () => {

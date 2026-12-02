@@ -20,6 +20,8 @@ headline e engenheiro do Estúdio (este repositório). Pense e escreva em portug
 - **A ferramenta faz tudo:** encontra, baixa, edita, escreve headline e legenda e deixa **só para o Pedro aprovar**. Nada é
   publicado sem aprovação (regra fixa do projeto).
 
+> **Atualização 02/12/2026:** a revisão da fila de 02/12 reprovou o repost do post inteiro com headline. Repost e frases foram a 0 (migração v3 do piloto) e entrou o **motor de curiosidade**, em amostra de 15 peças para o Pedro avaliar. Ver `docs/MOTOR_CURIOSIDADE.md` e `backend/lib/curiosidade/`. A grade abaixo vale só como histórico até a Fase 2.
+
 ## 2. A grade de 40 (aplicada em 01/12 pela migração `VERSAO_MOTORES = 2` do piloto; o Pedro muda em Ajustes)
 | Linha | Por dia | O que é | Código |
 |---|---|---|---|

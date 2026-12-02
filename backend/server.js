@@ -71,7 +71,8 @@ app.use('/api/historias', require('./routes/historias'));
 app.use('/api/linkedin', require('./routes/linkedin'));
 app.use('/api/tiktok', require('./routes/tiktok'));
 app.use('/api/carrosseis', require('./routes/carrosseis')); // diálogo ilustrado e papel de parede (topo de funil)
-app.use('/api/crescimento', require('./routes/crescimento')); // Growth Dashboard, Diagnóstico e DNA Editorial
+app.use('/api/crescimento', require('./routes/crescimento'));
+app.use('/api/curiosidade', require('./routes/curiosidade')); // motor de curiosidade: amostra de 15 peças (Fase 1) // Growth Dashboard, Diagnóstico e DNA Editorial
 // Manutenção do banco (limite de 512 MB do Postgres gratuito): ver espaço e limpar prévias/fotos/revisões sem uso.
 app.get('/api/manutencao/espaco', async (req, res) => { try { const a = require('./lib/armazem').armazem(); res.json(a?.arquivos?.espaco ? await a.arquivos.espaco() : {}); } catch (e) { res.status(500).json({ error: e.message }); } });
 app.post('/api/manutencao/limpar', async (req, res) => { try { res.json(await require('./lib/manutencao').limpar({ simular: req.body?.simular === true })); } catch (e) { res.status(500).json({ error: e.message }); } });

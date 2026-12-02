@@ -77,7 +77,7 @@ function validar(patch = {}) {
 
 // Plano dos 3 motores (30/11): aplicado UMA vez sobre a configuração guardada (o Pedro pode mudar depois em Ajustes).
 // Notícia, marca e "Quem é ele?" vão a zero, frase a no máximo 1, e entram os motores; a nostalgia começa daqui a 7 dias.
-const VERSAO_MOTORES = 2;
+const VERSAO_MOTORES = 3;
 // Fábrica de 40 (01/12, decisão do Pedro): o repost com headline vira a base do volume. 34 reposts + 2 frases + os motores,
 // 40 horários de 06:00 a 23:40 (um a cada ~27 min) e 3 janelas de aprovação. Aplicado uma vez; o Pedro muda em Ajustes.
 const HORARIOS_40 = Array.from({ length: 40 }, (_, i) => { const m = 6 * 60 + Math.round((i * (17 * 60 + 40)) / 39); return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; });
@@ -90,9 +90,16 @@ function comPlanoDosMotores(g, agora = Date.now()) {
     const mix = { ...mixAntes, noticia: 0, marca: 0, revelacao: 0, frase: Math.min(1, Number(mixAntes.frase ?? 1) || 0), conta: 1, acervo: 1, nostalgia: 1 };
     out = { ...out, mix, nostalgia_inicio: g.nostalgia_inicio || diaSP(agora + 7 * 86400000), motores_aplicado_em: new Date(agora).toISOString() };
   }
-  const mix = { ...(out.mix || {}), repost: 34, frase: 2 };
+  if (!(g.motores_versao >= 2)) {
+    const mix = { ...(out.mix || {}), repost: 34, frase: 2 };
+    out = { ...out, mix, reserva: Math.max(Number(out.reserva) || 0, 4), horarios: HORARIOS_40, janelas_aprovacao: ['06:30', '11:30', '17:30'], teto_dia: TETO_DIA, fabrica40_aplicada_em: new Date(agora).toISOString() };
+  }
+  // v3 (02/12, motor de curiosidade): a revisão da fila de 02/12 mostrou que o repost do post inteiro com headline não
+  // presta (legenda duplicada, headline sem relação com a imagem, tema fora). Repost e frases vão a 0 até o Pedro aprovar a
+  // amostra do motor novo. O código do repost fica (backend/lib/repost.js); nada mais na configuração muda.
+  const mix = { ...(out.mix || {}), repost: 0, frase: 0 };
   const meta = Object.values(mix).reduce((x, y) => x + (Number(y) || 0), 0);
-  return { ...out, mix, meta_dia: Math.max(1, Math.min(60, meta)), reserva: Math.max(Number(out.reserva) || 0, 4), horarios: HORARIOS_40, janelas_aprovacao: ['06:30', '11:30', '17:30'], teto_dia: TETO_DIA, motores_versao: VERSAO_MOTORES, fabrica40_aplicada_em: new Date(agora).toISOString() };
+  return { ...out, mix, meta_dia: Math.max(1, Math.min(60, meta)), motores_versao: VERSAO_MOTORES, curiosidade_v3_aplicada_em: new Date(agora).toISOString() };
 }
 async function config() {
   const a = armazem(); let g = a?.duravel ? ((await a.config.obter(conta())).piloto || {}) : {};

@@ -151,6 +151,10 @@ function numerosSemFonte(r, pauta) {
   return [...new Set((falado.match(/\d+(?:[.,]\d+)*/g) || []))].filter((n) => { const k = n.replace(/[.,]/g, ''); return !permitidos.has(k) && !(Number(k) >= 1 && Number(k) <= 10 && k.length <= 2); });
 }
 
+// 02/12: o fiscal devolve o motivo e a IA reescreve até 2 vezes (3 versões) antes de descartar. Com 1 reescrita só,
+// 16 de 16 roteiros iam para o lixo, quase sempre por "número que não está na pauta", vícios de IA e "sem conclusão".
+const MAX_TENTATIVAS = 3;
+
 function fiscalCodigo(r, pauta, { laco = false, dna = null } = {}) {
   const p = [];
   const falado = textoFalado(r); const total = palavras(falado);
@@ -438,12 +442,15 @@ async function avancar(est, { agora = Date.now(), dia, orcamentoMs = 40000, meta
           const corr = aplicarCorrecoes(x.roteiro, x.correcoes); x.roteiro = corr.roteiro; x.correcoes = corr.aplicadas;
           const c = await salvarRoteiro(x, { deps, agora });
           R.feitos += 1; out.salvos.push({ id: c.id, titulo: c.titulo, nota: v.media, formato: x.formato });
+          // Taxa de aprovação dos fiscais (painel): de primeira × depois de reescrever.
+          if (x.tentativa === 1) R.aprovados_1a = (R.aprovados_1a || 0) + 1; else R.aprovados_reescrita = (R.aprovados_reescrita || 0) + 1;
           R.ultimos = [{ id: c.id, titulo: c.titulo, nota: v.media, formato: x.formato, em: new Date(agora).toISOString() }, ...(R.ultimos || [])].slice(0, 12);
           R.rascunho = null;
-        } else if (x.tentativa < 2) {
+        } else if (x.tentativa < MAX_TENTATIVAS) {
           x.feedback = feedbackDe(v, x.pareceres || { codigo: x.codigo }); x.tentativa += 1; x.fase = 'escrever'; x.pareceres = null;
         } else {
           R.descartados += 1; out.descartados.push({ pauta: x.pauta.tema, formato: x.formato, media: v.media, eliminatorios: v.eliminatorios });
+          R.descartes_motivos = { ...(R.descartes_motivos || {}) }; for (const pr of (x.codigo?.problemas || [])) { const k = String(pr.motivo).replace(/:.*$/, '').replace(/\d+/g, 'N').slice(0, 60); R.descartes_motivos[k] = (R.descartes_motivos[k] || 0) + 1; }
           R.ultimos_descartes = [{ tema: x.pauta.tema, formato: x.formato, media: v.media, motivo: feedbackDe(v, x.pareceres || { codigo: x.codigo }).split('\n')[0] || '', em: new Date(agora).toISOString() }, ...(R.ultimos_descartes || [])].slice(0, 8);
           R.rascunho = null;
         }

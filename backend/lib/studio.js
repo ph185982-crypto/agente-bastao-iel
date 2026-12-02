@@ -146,6 +146,9 @@ async function processar(id,job,{deps={}}={}) {
         c.crescimento={...require('../../static/growthModel').plano(c.formato,c.crescimento?.objetivo),ganchos:v.capas?.map(k=>({foco:k.foco,texto:k.texto})),hash_versao:M.hash(M.conteudoDaVersao(v))};
         M.criarVersao(c,v,{quem:'sistema',rotulo:'Versão preparada para aprovação única'});c.status='produzindo';c.auditoria_textos={};c.arte.renders=c.arte.renders || [];delete st.pendencias;proxima('auditoria');break;
       }
+      // 02/12: Reels (motores Acervo/Nostalgia) também usam a revisão integral. Antes, uma extração malformada derrubava a
+      // peça com "A conferência não cobriu o conteúdo completo"; agora vira registro provisório e o revisor de texto
+      // inteiro (conferirVinculos) confere tudo. O portão segura a aprovação até essa conferência terminar.
       case 'auditoria': {
         const v=M.versaoAtiva(c);const editorial=v.slides.some(s=>s.design==='editorial_2026');const unidades=[...v.slides.filter(s=>s.layout!=='encerramento'||editorial).map(s=>({id:s.id,texto:M.textoParaAuditoria(s)})),{id:'legenda',texto:v.legenda},...(editorial&&v.cta?[{id:'cta',texto:v.cta}]:[])].filter(t=>t.texto?.trim());
         if(st.auditoria_verificar_ids?.length){
@@ -156,7 +159,7 @@ async function processar(id,job,{deps={}}={}) {
           if(st.indice+ids.length<unidades.length)proxima('auditoria',st.indice+ids.length);else aposAuditoria();break;
         }
         const grupo=unidades.slice(st.indice,st.indice+(st.auditoria_lote||(editorial?2:3)));
-        let r;try{r=await d.redacao.auditarOpinioes({slides:grupo,claims:c.claims,revisaoIntegral:editorial&&typeof d.redacao.conferirVinculos==='function'});}
+        let r;try{r=await d.redacao.auditarOpinioes({slides:grupo,claims:c.claims,revisaoIntegral:(editorial||c.formato==='reels')&&typeof d.redacao.conferirVinculos==='function'});}
         catch(e){if(e.code==='AUDITORIA_INCOMPLETA'&&grupo.length>1){st.auditoria_lote=1;break;}throw e;}
         r.auditoria.forEach(a=>{c.auditoria_textos[a.slide_id]=a;});
         if(typeof d.redacao.conferirVinculos==='function'){st.auditoria_verificar_ids=grupo.map(s=>s.id);break;}
