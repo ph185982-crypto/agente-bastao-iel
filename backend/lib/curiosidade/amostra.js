@@ -27,11 +27,12 @@ const MAX_LEITURAS = 70;     // teto de leituras de mídia por lote (cada uma: d
 const MAX_TENTATIVAS_VAGA = 6;
 const blobToken = () => process.env.BLOB_READ_WRITE_TOKEN || '';
 
-function novoLote(agora = Date.now()) {
+// destino: 'amostra' (só a aba Amostra) | 'fila' (produção: cada peça pronta vira conteúdo em "Para aprovar").
+function novoLote(agora = Date.now(), { plano = PLANO, destino = 'amostra', id = null } = {}) {
   return {
-    id: `am_${new Date(agora).toISOString().slice(0, 10).replace(/-/g, '')}_${crypto.randomBytes(3).toString('hex')}`,
-    criado_em: iso(agora), estado: 'gerando', etapa_atual: null,
-    vagas: PLANO.map((p, i) => ({ n: i + 1, ...p, estado: 'pendente', tentativas: 0, motivos: [], trabalho: null, peca: null })),
+    id: id || `am_${new Date(agora).toISOString().slice(0, 10).replace(/-/g, '')}_${crypto.randomBytes(3).toString('hex')}`,
+    criado_em: iso(agora), estado: 'gerando', etapa_atual: null, destino,
+    vagas: plano.map((p, i) => ({ n: i + 1, ...p, estado: 'pendente', tentativas: 0, motivos: [], trabalho: null, peca: null })),
     fila: null, leituras: {}, usados: [], moldes_usados: [], headlines: [],
     relatorio: { radar: { itens: 0, paginas_ativas: 0, paginas_inativas_motivacao: 0, lidos: 0, por_nicho: {} }, filtros: {}, fonte: { ok: 0, sem_fonte: 0 }, fiscais: { aprovados_1a: 0, aprovados_reescrita: 0, reprovados: 0, tentativas: 0 }, custo: { chamadas_texto: 0, chamadas_visao: 0, transcricao_s: 0, voz: 0, imagens_ia: 0, provedores: {}, pago_usd: 0 }, por_peca: {} },
     log: [],
@@ -42,7 +43,7 @@ const log = (l, msg) => { l.log = [...(l.log || []).slice(-79), { em: iso(), msg
 
 // ── Persistência ───────────────────────────────────────────────────────────────────────────────────────────────────
 function db() { const a = armazem(); if (!a?.duravel || !a.radar) throw Object.assign(new Error('A amostra precisa do banco de dados no servidor.'), { status: 503, code: 'SEM_BANCO' }); return a; }
-async function salvar(l) { await db().radar.salvar(conta(), TIPO, l.id, l); await db().radar.salvar(conta(), TIPO, 'atual', { id: l.id, em: iso() }); return l; }
+async function salvar(l) { await db().radar.salvar(conta(), TIPO, l.id, l); if (l.destino !== 'fila') await db().radar.salvar(conta(), TIPO, 'atual', { id: l.id, em: iso() }); return l; }
 async function obter(id) { const r = await db().radar.obter(conta(), TIPO, id); return r?.doc || null; }
 async function atual() { const p = await db().radar.obter(conta(), TIPO, 'atual'); return p?.doc?.id ? obter(p.doc.id) : null; }
 
@@ -139,12 +140,12 @@ async function pautaSemente(l, vaga, deps = {}) {
 // Escolhe o trecho mais forte (Linha B) a partir da transcrição; sem fala, o começo do vídeo.
 async function escolherCorte(leitura, roteiro, deps = {}) {
   const dur = leitura.info?.duracao || 0; const segs = leitura.segmentos || [];
-  let ini = 0; let fim = Math.min(dur, 45);
+  let ini = 0; let fim = Math.min(dur, 40);
   if (segs.length >= 3) {
     try {
       const pedir = deps.pedirJson || require('../llmJson').pedirJson;
       const { dados } = await pedir({ pago: 'nunca', etapa: 'corte_curiosidade', temperatura: 0.1, maxTokens: 300,
-        sistema: 'Você escolhe o TRECHO mais forte de um vídeo (entre 15 e 50 segundos) para um Reel de curiosidade: começa no momento que prende e termina numa frase completa. Responda APENAS JSON: {"ini":0,"fim":0,"motivo":""}',
+        sistema: 'Você escolhe o TRECHO mais forte de um vídeo (entre 15 e 40 segundos) para um Reel de curiosidade: começa no momento que prende e termina numa frase completa. Responda APENAS JSON: {"ini":0,"fim":0,"motivo":""}',
         usuario: `FATO DO REEL: ${roteiro.fatos.join(' ')}\nDURAÇÃO: ${dur.toFixed(1)} s\nFALAS (segundos):\n${segs.map((s) => `[${s.ini}-${s.fim}] ${s.texto}`).join('\n').slice(0, 5000)}` });
       if (Number.isFinite(Number(dados?.ini)) && Number.isFinite(Number(dados?.fim))) { ini = Number(dados.ini); fim = Number(dados.fim); }
     } catch { /* fica o começo */ }
@@ -240,6 +241,8 @@ async function etapaVaga(l, vaga, deps = {}) {
     const up = await subir(`curiosidade/amostra/${l.id}/peca_${vaga.n}.mp4`, r.mp4, 'video/mp4', deps);
     const pp = await subir(`curiosidade/amostra/${l.id}/peca_${vaga.n}.jpg`, r.poster, 'image/jpeg', deps);
     vaga.peca = fichaDe(l, vaga, t, { video_url: up.url, poster_url: pp.url, duracao_s: r.duracao_s });
+    // Produção: a peça vira conteúdo de verdade em "Para aprovar" (aprovar → agenda → publica como Reel).
+    if (l.destino === 'fila') { const cid = await (deps.paraFila || require('./producao').paraFila)(vaga.peca, { deps }); vaga.peca.conteudo_id = cid; vaga.peca.status = 'para_aprovar'; }
     vaga.estado = 'pronta'; vaga.trabalho = null;
     log(l, `Vaga ${vaga.n} pronta: "${vaga.peca.headline}" (${r.duracao_s} s).`);
   }

@@ -105,7 +105,7 @@ async function renderB({ mp4, ini, fim, abertura, contexto, fechamento, quadroFu
     const filtro = `[0:v]split=2[a][b];[a]scale=${W}:${vh}:force_original_aspect_ratio=increase,crop=${W}:${vh},boxblur=24:2,eq=brightness=-0.25,setsar=1[fundo];[b]scale=${W}:${vh}:force_original_aspect_ratio=decrease,setsar=1[frente];[fundo][frente]overlay=(W-w)/2:(H-h)/2,fps=30[v];[1:v][v]vstack=inputs=2,format=yuv420p[out]`;
     const audio = info.tem_audio ? ['-map', '0:a:0', '-c:a', 'aac', '-b:a', '128k', '-ar', '44100', '-ac', '2'] : [];
     const silencio = info.tem_audio ? [] : ['-f', 'lavfi', '-t', t, '-i', 'anullsrc=r=44100:cl=stereo'];
-    await ffmpeg(['-y', '-ss', String(ini), '-t', t, '-i', orig, '-loop', '1', '-t', t, '-i', path.join(dir, 'faixa.png'), ...silencio, '-filter_complex', filtro, '-map', '[out]', ...(info.tem_audio ? audio : ['-map', '2:a', '-c:a', 'aac', '-b:a', '96k']), '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-r', '30', '-shortest', meio], { timeout: 200000 });
+    await ffmpeg(['-y', '-ss', String(ini), '-t', t, '-i', orig, '-loop', '1', '-t', t, '-i', path.join(dir, 'faixa.png'), ...silencio, '-filter_complex', filtro, '-map', '[out]', ...(info.tem_audio ? audio : ['-map', '2:a', '-c:a', 'aac', '-b:a', '96k']), '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '23', '-r', '30', '-shortest', meio], { timeout: 220000 }); // ultrafast: cabe na função da Vercel (1 vCPU, 300 s)
     // Normaliza os três pedaços para concatenar sem recodificar de novo o meio: mesmos parâmetros de áudio.
     const out = await concatenar([sIni, meio, sFim], dir);
     const final = await fs.readFile(out);
