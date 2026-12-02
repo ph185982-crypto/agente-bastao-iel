@@ -45,7 +45,7 @@ async function quadro({ texto, imagem = null, destaque = false, rotulo = null })
 
 // Faixa de contexto (Linha B): fundo escuro, texto branco, fica ACIMA do vídeo.
 async function faixa(texto) {
-  const tam = caber(texto, { max: 50, min: 34, largura: 960, maxLinhas: 3 });
+  const tam = caber(texto, { max: 58, min: 40, largura: 960, maxLinhas: 3 });
   const { svg: txt, linhas } = linhasSvg(texto, { tam, largura: 960, x: 60, y: 0 });
   const y0 = Math.max(tam + 20, (FAIXA - linhas * tam * 1.12) / 2 + tam * 0.85);
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${FAIXA}"><rect width="${W}" height="${FAIXA}" fill="#0E0F12"/><g transform="translate(0 ${y0.toFixed(0)})">${txt}</g></svg>`;
@@ -91,7 +91,7 @@ async function renderB({ mp4, ini, fim, abertura, contexto, fechamento, quadroFu
   return comPasta(async (dir) => {
     const orig = path.join(dir, 'orig.mp4'); await fs.writeFile(orig, mp4);
     const info = await sondar(orig);
-    const fundo = quadroFundo ? await sharp(quadroFundo).resize(W, H, { fit: 'cover' }).blur(18).modulate({ brightness: 0.6 }).jpeg().toBuffer() : null;
+    const fundo = quadroFundo ? await sharp(quadroFundo).resize(W, H, { fit: 'cover' }).blur(3).modulate({ brightness: 0.85 }).jpeg().toBuffer() : null; // fundo reconhecível: o 1º quadro precisa mostrar o assunto
     const pIni = await quadro({ texto: abertura.texto, imagem: fundo, destaque: true });
     const pFim = await quadro({ texto: fechamento.texto, imagem: fundo, destaque: true });
     const pFaixa = await faixa(contexto);
@@ -100,7 +100,9 @@ async function renderB({ mp4, ini, fim, abertura, contexto, fechamento, quadroFu
     await fs.writeFile(path.join(dir, 'faixa.png'), pFaixa);
     const meio = path.join(dir, 'meio.mp4'); const t = (fim - ini).toFixed(2);
     const vh = H - FAIXA;
-    const filtro = `[0:v]scale=${W}:${vh}:force_original_aspect_ratio=decrease,pad=${W}:${vh}:(ow-iw)/2:(oh-ih)/2:color=0x0E0F12,setsar=1,fps=30[v];[1:v][v]vstack=inputs=2,format=yuv420p[out]`;
+    // O vídeo vai inteiro (sem corte nem cobertura); o espaço que sobra (vídeo 4:3 ou 16:9) é preenchido com uma cópia
+    // desfocada e escura do próprio vídeo, em vez de barras pretas.
+    const filtro = `[0:v]split=2[a][b];[a]scale=${W}:${vh}:force_original_aspect_ratio=increase,crop=${W}:${vh},boxblur=24:2,eq=brightness=-0.25,setsar=1[fundo];[b]scale=${W}:${vh}:force_original_aspect_ratio=decrease,setsar=1[frente];[fundo][frente]overlay=(W-w)/2:(H-h)/2,fps=30[v];[1:v][v]vstack=inputs=2,format=yuv420p[out]`;
     const audio = info.tem_audio ? ['-map', '0:a:0', '-c:a', 'aac', '-b:a', '128k', '-ar', '44100', '-ac', '2'] : [];
     const silencio = info.tem_audio ? [] : ['-f', 'lavfi', '-t', t, '-i', 'anullsrc=r=44100:cl=stereo'];
     await ffmpeg(['-y', '-ss', String(ini), '-t', t, '-i', orig, '-loop', '1', '-t', t, '-i', path.join(dir, 'faixa.png'), ...silencio, '-filter_complex', filtro, '-map', '[out]', ...(info.tem_audio ? audio : ['-map', '2:a', '-c:a', 'aac', '-b:a', '96k']), '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-r', '30', '-shortest', meio], { timeout: 200000 });

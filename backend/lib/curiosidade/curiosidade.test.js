@@ -120,6 +120,8 @@ test('legenda: 600 a 1.200 caracteres, uma chamada só e nunca "Segue o @pedro_d
   assert.ok(R.validarLegenda('Segue o @pedro_destrava pra Segue o @pedro_destrava pra ver mais. ' + 'x'.repeat(700)).problemas.some((p) => /duplicada/.test(p)));
   assert.ok(R.validarLegenda('a'.repeat(700) + ' Manda pra um amigo. Comenta aqui o que achou.').problemas.some((p) => /mais de uma chamada/.test(p)));
   assert.ok(R.validarLegenda('curta. Manda pra alguém.').problemas.some((p) => /curta/.test(p)));
+  // história de marca fala "a marca" o tempo todo: isso não é uma segunda chamada
+  assert.ok(R.validarLegenda('A marca nasceu em 1962 e a marca cresceu. '.repeat(18) + 'Comenta aqui o que achou.').ok);
   assert.ok(R.montarLegenda({ historia: 'x'.repeat(2000), chamada: 'Manda pra alguém.' }).length <= 1200);
 });
 
@@ -180,10 +182,11 @@ test('fonte: pauta sem fonte que sustente o fato central não segue; com fonte, 
   assert.strictEqual((await F.conferirPauta({ fato_central: '', consulta: '' })).ok, false);
 });
 
-test('acervo: só domínio público, CC0 e CC BY (CC BY-SA, ND e NC ficam fora)', () => {
+test('acervo: licenças livres (domínio público, CC0, CC BY, CC BY-SA); ND e NC ficam fora; a exigência de crédito fica registrada', () => {
   const A = require('./acervo');
-  for (const ok of ['Public domain', 'CC0', 'CC BY 4.0', 'CC BY 3.0 br', 'PD-US', 'cc-by-2.0']) assert.ok(A.licencaLivre(ok), ok);
-  for (const nao of ['CC BY-SA 4.0', 'CC BY-NC 2.0', 'CC BY-ND 3.0', 'GFDL', '']) assert.ok(!A.licencaLivre(nao), nao);
+  for (const ok of ['Public domain', 'CC0', 'CC BY 4.0', 'CC BY 3.0 br', 'PD-US', 'cc-by-2.0', 'CC BY-SA 4.0', 'CC BY-SA 3.0 br']) assert.ok(A.licencaLivre(ok), ok);
+  for (const nao of ['CC BY-NC 2.0', 'CC BY-ND 3.0', 'CC BY-NC-SA 4.0', 'GFDL', '']) assert.ok(!A.licencaLivre(nao), nao);
+  assert.strictEqual(A.exigencia('CC BY-SA 4.0'), 'crédito + compartilha igual (CC BY-SA)'); assert.strictEqual(A.exigencia('Public domain'), 'nenhuma');
   assert.strictEqual(A.pontuar({ title: 'File:Logo VW.png', imageinfo: [{ width: 2000, height: 2000 }] }, 'vw logo'), -1);
   assert.ok(A.pontuar({ title: 'File:Fusca 1970 azul.jpg', imageinfo: [{ width: 1600, height: 1200 }] }, 'fusca 1970') > 0);
 });

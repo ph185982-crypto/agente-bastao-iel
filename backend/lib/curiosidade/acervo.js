@@ -1,6 +1,7 @@
 // Mídia da Linha A (recriado): acervo livre e banco, SEMPRE com a fonte e a licença guardadas na ficha.
-// 1º Wikimedia Commons, só domínio público, CC0 e CC BY (CC BY-SA fica fora: o Reel é uma obra derivada e o
-//    "compartilha igual" obrigaria a licenciar o vídeo inteiro). Foto antiga vale (nostalgia, carro antigo).
+// 1º Wikimedia Commons: domínio público, CC0, CC BY e CC BY-SA (licenças livres). ND (sem derivação) e NC (não
+//    comercial) ficam fora. CC BY e CC BY-SA exigem crédito (autor + licença na legenda); o BY-SA também pede que a obra
+//    derivada siga a mesma licença, e isso fica registrado na ficha. Foto antiga vale (nostalgia, carro antigo).
 // 2º Pexels (Pexels License: uso livre, sem crédito obrigatório; registramos o autor mesmo assim).
 // Imagem gerada por IA: não há gerador gratuito configurado no projeto; não é usada nesta entrega (relatado no PR).
 const sharp = require('sharp');
@@ -8,7 +9,8 @@ const R = require('./regras');
 
 const BASE = 'https://commons.wikimedia.org/w/api.php';
 const UA = 'PedroDestravaEstudio/1.0 (https://agente-bastao-iel.vercel.app; contato via app)';
-const LICENCA_LIVRE = /^(cc[ -]?by(?![ -]?sa)(?![ -]?nd)(?![ -]?nc)([ -]?\d(\.\d)?)?( [a-z]{2})?|cc0( 1\.0)?|public domain|domínio público|pd(-[a-z0-9]+)?|no restrictions)$/i;
+const LICENCA_LIVRE = /^(cc[ -]?by([ -]?sa)?(?![ -]?nd)(?![ -]?nc)([ -]?\d(\.\d)?)?( [a-z]{2,6})?|cc0( 1\.0)?|public domain|domínio público|pd(-[a-z0-9]+)?|no restrictions|attribution|attribution-sharealike)$/i;
+const exigencia = (lic) => (/sa/i.test(lic) && /by/i.test(lic) ? 'crédito + compartilha igual (CC BY-SA)' : /by|attribution/i.test(lic) ? 'crédito do autor' : 'nenhuma');
 const limpaHtml = (s) => String(s || '').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#039;/g, "'").replace(/\s+/g, ' ').trim();
 const licencaLivre = (nome) => LICENCA_LIVRE.test(String(nome || '').trim());
 
@@ -46,7 +48,7 @@ async function commons(consulta, { fetch: f = globalThis.fetch, max = 3, excluir
       const bruto = Buffer.from(await rr.arrayBuffer());
       if (bruto.length < 20000) continue;
       const dados = await sharp(bruto, { limitInputPixels: 60e6 }).rotate().resize(1080, 1920, { fit: 'cover' }).jpeg({ quality: 86 }).toBuffer();
-      out.push({ dados, meta: { banco: 'Wikimedia Commons', titulo: x.it.title, origem: x.ii.descriptionurl, autor: x.autor, licenca: x.lic, url } });
+      out.push({ dados, meta: { banco: 'Wikimedia Commons', titulo: x.it.title, origem: x.ii.descriptionurl, autor: x.autor, licenca: x.lic, exige: exigencia(x.lic), url } });
     } catch { /* arquivo não baixou: tenta o próximo */ }
   }
   return out;
@@ -75,4 +77,4 @@ async function buscarAcervo(consultas = [], { max = 5, deps = {} } = {}) {
   return { imagens: imgs, erros };
 }
 
-module.exports = { buscarAcervo, commons, pontuar, licencaLivre, LICENCA_LIVRE };
+module.exports = { buscarAcervo, commons, pontuar, licencaLivre, exigencia, LICENCA_LIVRE };

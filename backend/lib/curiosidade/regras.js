@@ -157,7 +157,8 @@ function tetoLinhaB(publicadas = [], { limite = 0.5, agora = Date.now(), dias = 
 // @pedro_destrava pra Segue o @pedro_destrava pra…" de 02/12: toda frase de "segue/siga o @…" que vier da IA sai.
 const LEGENDA = { min: 600, max: 1200 };
 const RE_SEGUE = /(^|[.!?\n]\s*)(segue|siga|sigam|segue a gente|me segue)[^.!?\n]*@?pedro_destrava[^.!?\n]*[.!?]?/gi;
-const RE_CHAMADA = { enviar: /\b(manda|mande|envia|envie|compartilha|compartilhe|marca|marque)\b[^.!?\n]*/i, comentar: /\b(comenta|comente|conta aqui|responde|responda|diz aqui|escreve)\b[^.!?\n]*/i };
+// "marca" sozinha NÃO conta (história de marca fala "a marca" o tempo todo): só "marque/marca alguém".
+const RE_CHAMADA = { enviar: /\b(manda|mande|envia|envie|compartilha|compartilhe|marque|marca (alguém|alguem|quem|aquele|aquela|um amigo|uma amiga))\b[^.!?\n]*/i, comentar: /\b(comenta|comente|conta aqui|responde|responda|diz aqui|escreve)\b[^.!?\n]*/i };
 function semSegueDuplicado(t) { return String(t || '').replace(RE_SEGUE, '$1').replace(/\n{3,}/g, '\n\n').trim(); }
 function montarLegenda({ historia = '', chamada = '', credito = null } = {}) {
   const corpo = semSegueDuplicado(historia);
