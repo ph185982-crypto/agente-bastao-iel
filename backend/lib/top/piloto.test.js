@@ -10,7 +10,7 @@ const { ACCOUNT } = require('../account');
 // Os testes de mecânica do piloto rodam com a configuração de antes dos 3 motores (motores desligados, plano já marcado
 // como aplicado). Os motores têm os próprios testes (backend/lib/motores/motores.test.js e o teste do plano no fim deste arquivo).
 const LEGADO = { motores_versao: 4, meta_dia: 40, mix: { frase: 10, noticia: 0, marca: 15, revelacao: 15, conta: 0, acervo: 0, nostalgia: 0 } };
-const novo = (legado = true) => { const m = Object.assign(arm.memoria(), { duravel: true }); arm._definir(m); if (legado) m.config.salvar(ACCOUNT.ig_id, { piloto: LEGADO }); return m; };
+const novo = (legado = true) => { const m = Object.assign(arm.memoria(), { duravel: true }); arm._definir(m); if (legado) m.config.salvar(ACCOUNT.ig_id, { piloto: LEGADO, piloto_estado: { limpeza_fila_v: 1 } }); return m; };
 // Desde 22/11 o mix padrão não tem notícia; os testes de mecânica de notícia ligam o mix antigo.
 const COM_NOTICIAS = { mix: { frase: 10, noticia: 10, marca: 10, revelacao: 10 } };
 const SP = (dia, hhmm) => Date.parse(`${dia}T${hhmm}:00-03:00`);
@@ -453,4 +453,26 @@ test('passo dos reposts: sem viral, espera a próxima varredura em vez de gastar
   assert.strictEqual(co.chamadas.length, 0, 'a última coleta foi 06:30: ainda não varre');
   await Pi.passoReposts(cfg, est, r, em('08:31'));
   assert.strictEqual(co.chamadas.length, 1, '2 h depois da coleta: varre e já tenta montar'); assert.strictEqual(pedidos, 3);
+});
+
+test('limpeza da fila de 02/12: arquiva (não apaga) o que a ferramenta gerou e ficam os novos, o agendado, o publicado e os vídeos do Pedro', async () => {
+  const L = require('../limpezaFila');
+  assert.strictEqual(L.deveArquivar({ status: 'em_revisao', top: {} }), true, 'carrossel antigo para aprovar');
+  assert.strictEqual(L.deveArquivar({ status: 'em_revisao', repost: { conta: 'x' } }), true, 'repost antigo');
+  assert.strictEqual(L.deveArquivar({ status: 'rascunho', studio: { estado: 'aguardando_roteiro' } }), true, 'roteiro antigo');
+  assert.strictEqual(L.deveArquivar({ status: 'em_revisao', curiosidade: { linha: 'B' } }), false, 'os novos ficam');
+  assert.strictEqual(L.deveArquivar({ status: 'aprovado', agenda: { publicar_em: '2026-12-03T12:00:00Z' } }), false, 'agendado fica');
+  assert.strictEqual(L.deveArquivar({ status: 'publicado' }), false);
+  assert.strictEqual(L.deveArquivar({ status: 'em_revisao', video: { estilo: 'hormozi' }, origem: { tipo: 'video' } }), false, 'vídeo do Pedro fica');
+  // rodada: roda uma vez, guarda o total e libera a conta do dia
+  const m = novo(); const ids = [];
+  for (const [i, extra] of [{ top: {} }, { curiosidade: { linha: 'A' } }, { repost: {} }].entries()) { const c = M.novoConteudo({ titulo: `t${i}`, formato: 'carrossel' }); Object.assign(c, extra, { status: 'em_revisao' }); await m.conteudos.salvar(ACCOUNT.ig_id, c.id, c, 0); ids.push(c.id); }
+  await m.config.salvar(ACCOUNT.ig_id, { piloto_estado: {} });
+  const d = { limpezaFila: (o) => L.limpar({ ...o, deps: { armazem: m } }), frases: async () => ({ criados: [], barradas: [] }), semMotores: true, semRoteiros: true, semLimpeza: true, semReposts: true, semCuriosidade: true, semVarredura: true };
+  const r = await Pi.rodada({ agora: SP('2026-12-02', '20:00'), deps: d });
+  assert.deepStrictEqual([r.limpeza_fila.arquivados, r.limpeza_fila.concluido], [2, true]);
+  const st = await Promise.all(ids.map(async (id) => (await m.conteudos.obter(ACCOUNT.ig_id, id)).doc.status));
+  assert.deepStrictEqual(st, ['arquivado', 'em_revisao', 'arquivado']);
+  const r2 = await Pi.rodada({ agora: SP('2026-12-02', '20:30'), deps: d });
+  assert.strictEqual(r2.limpeza_fila, undefined, 'só uma vez');
 });

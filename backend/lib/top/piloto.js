@@ -463,6 +463,18 @@ async function rodada({ agora = Date.now(), orcamentoMs = ORCAMENTO_MS(), deps =
     est.limpeza_dia = dia;
     try { const l = await require('../manutencao').limpar({ orcamentoMs: Math.min(30000, restante() - 10000) }); r.limpeza = { apagados: l.apagados, mb: l.mb_liberados, revisoes: l.revisoes_podadas }; } catch (e) { r.avisos.push(`Limpeza do banco falhou: ${String(e.message).slice(0, 100)}`); }
   }
+  // 0a) Limpeza da fila de 02/12 (uma vez): arquiva o que a ferramenta gerou antes; ficam só os posts novos.
+  // Só no servidor (VERCEL) ou com a limpeza injetada (teste): nunca arquiva nada num teste ou numa máquina local.
+  if ((process.env.VERCEL || deps.limpezaFila) && !deps.semLimpezaFila && (est.limpeza_fila_v || 0) < require('../limpezaFila').VERSAO) {
+    try {
+      const lf = await (deps.limpezaFila || require('../limpezaFila').limpar)({ restante: () => restante() - 120000, agora });
+      est.limpeza_fila_arquivados = (est.limpeza_fila_arquivados || 0) + lf.arquivados;
+      if (lf.concluido) est.limpeza_fila_v = require('../limpezaFila').VERSAO;
+      r.limpeza_fila = { arquivados: lf.arquivados, total: est.limpeza_fila_arquivados, concluido: lf.concluido };
+      // as peças antigas que o piloto acompanhava saem da conta do dia (abre espaço para as novas)
+      if (lf.concluido) est.criados = (est.criados || []).filter((x) => x.linha === 'curiosidade' || x.decidido);
+    } catch (e) { r.avisos.push(`Limpeza da fila: ${String(e.message).slice(0, 120)}`); }
+  }
   // 0b) Painel de audiência: refaz as personas a cada 14 dias (a base e os comentários mudam) — falha não derruba a rodada.
   if (hora < '04:00' && est.painel_dia !== dia && !deps.semLimpeza && !deps.painel) {
     est.painel_dia = dia;
