@@ -41,6 +41,10 @@ function fichaDe(c) {
     nota_painel: Number.isFinite(top?.painel?.nota) ? top.painel.nota : null,
     // Plano dos 3 motores: de qual motor e de qual tema veio a peça (o ciclo de medição julga por aqui)
     motor: c.motor?.id || null, motor_pauta: c.motor?.pauta || null, abertura: c.ficha?.abertura || null,
+    // Motor de curiosidade (02/12): o placar de 48 h pesa por nicho, por molde de abertura e por página de origem.
+    nicho: c.curiosidade?.nicho || c.ficha?.nicho || null,
+    molde_abertura: c.curiosidade?.molde || (c.ficha?.abertura ? require('./curiosidade/regras').moldeDe(c.ficha.abertura) : null),
+    pagina_origem: c.curiosidade?.pagina_origem || c.repost?.conta || null,
   };
 }
 
@@ -92,7 +96,7 @@ function calcular(posts = [], fichas = new Map()) {
     }).sort((a, b) => (b.envios_mil ?? -1) - (a.envios_mil ?? -1) || b.n - a.n);
   };
   const resultado = (p) => { const e = porMil(p.compartilhamentos, p.alcance); const s = porMil(p.salvamentos, p.alcance); return e == null && s == null ? null : (e || 0) + (s || 0); };
-  const dims = { motor: grupo('motor'), linha: grupo('linha'), formato: grupo('formato'), redator: grupo('redator'), capa_de: grupo('capa_de'), gancho: grupo('gancho'), origem: grupo('origem'), estilo_video: grupo('estilo_video') };
+  const dims = { motor: grupo('motor'), linha: grupo('linha'), formato: grupo('formato'), redator: grupo('redator'), capa_de: grupo('capa_de'), gancho: grupo('gancho'), origem: grupo('origem'), estilo_video: grupo('estilo_video'), nicho: grupo('nicho'), molde_abertura: grupo('molde_abertura'), pagina_origem: grupo('pagina_origem') };
   return {
     seus: base, ferramenta: resumo(dela), sem_ficha: dela.filter((p) => !p.ficha).length,
     por: dims,
@@ -100,7 +104,7 @@ function calcular(posts = [], fichas = new Map()) {
       juri: calibrar(dela.map((p) => ({ nota: p.ficha?.nota_juri ?? null, resultado: resultado(p) }))),
       painel: calibrar(dela.map((p) => ({ nota: p.ficha?.nota_painel ?? null, resultado: resultado(p) }))),
     },
-    pesos: { formato: pesos(dims.formato), redator: pesos(dims.redator) },
+    pesos: { formato: pesos(dims.formato), redator: pesos(dims.redator), nicho: pesos(dims.nicho), molde_abertura: pesos(dims.molde_abertura), pagina_origem: pesos(dims.pagina_origem) },
     regras: { min_grupo: MIN_GRUPO, min_calibrar: MIN_CALIBRAR, exploracao: EXPLORACAO, medida: 'envios e salvos por mil alcançados; só posts com mais de 48 h' },
   };
 }

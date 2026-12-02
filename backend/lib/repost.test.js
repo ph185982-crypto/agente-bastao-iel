@@ -185,3 +185,17 @@ test('passo: cria até o máximo, fundo branco (preto no original claro), regist
   const r2 = await Rp.passo({ n: 5, agora: AGORA, deps: { ...deps, coletar: { ...deps.coletar, listar: async () => ({ itens }) } } });
   assert.deepStrictEqual(r2.criados.map((c) => c.item_id), ['p1'], 'o que já saiu não volta (mesmo permalink)');
 });
+
+test('legenda do repost: a chamada "Segue o @pedro_destrava pra" sai UMA vez, mesmo quando a IA já devolve a frase pronta (bug de 02/12)', async () => {
+  const casos = [
+    { cta: 'Segue o @pedro_destrava pra ver mais curiosidades', legenda: 'Começou com um isopor. Você teria coragem?' },
+    { cta: 'segue o pedro_destrava pra ver mais curiosidades.', legenda: 'Começou com um isopor. Segue o @pedro_destrava pra mais histórias assim.' },
+    { cta: 'pra ver mais curiosidades', legenda: 'Começou com um isopor. Você teria coragem?' },
+  ];
+  for (const d of casos) {
+    const r = await Hd.gerar({ tipo: 'reel', legenda: 'Ele vendia picolé na praia e virou dono de rede.' }, { deps: { dna: null, pedirJson: async () => ({ dados: { headlines: ['Do isopor na praia ao próprio negócio'], ...d } }) } });
+    assert.strictEqual((r.legenda.match(/segue o @pedro_destrava/gi) || []).length, 1, r.legenda);
+    assert.doesNotMatch(r.legenda, /pra Segue/i);
+    assert.match(r.legenda, /Segue o @pedro_destrava pra ver mais curiosidades\.$/);
+  }
+});

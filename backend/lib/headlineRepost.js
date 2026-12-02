@@ -92,9 +92,13 @@ async function gerar(item, { deps = {} } = {}) {
   const headline = boas[0] || (daLegenda && textoAprovavel({ headline: daLegenda, original: legenda }).ok ? daLegenda : null);
   if (!headline) return null;
   // Corpo e CTA da IA também passam pelos portões; o que for barrado sai (a legenda fica só com a headline e a chamada).
-  let cta = limpa(dados?.cta, 60).replace(/^pra\s+/i, '');
+  // 02/12: a IA costuma devolver o CTA já com "Segue o @pedro_destrava pra …" e o código punha a frase de novo
+  // ("Segue o @pedro_destrava pra Segue o @pedro_destrava pra…", em 42 de 42 reposts). Tira o começo repetido do CTA
+  // e qualquer frase de "segue/siga o @pedro_destrava" que vier no corpo: a chamada sai uma vez só, montada aqui.
+  let cta = limpa(dados?.cta, 90).replace(/^(segue|siga|sigam)\s+(o\s+)?@?pedro_destrava\s*/i, '').replace(/^pra\s+/i, '').replace(/[.!]+$/, '').slice(0, 60);
+  if (/@?pedro_destrava/i.test(cta)) cta = '';
   if (cta && !textoAprovavel({ headline, legenda: `Segue o @pedro_destrava pra ${cta}.`, original: legenda }).ok) cta = '';
-  let corpo = limpa(dados?.legenda, 300);
+  let corpo = require('./curiosidade/regras').semSegueDuplicado(String(dados?.legenda || '')).replace(/\s+/g, ' ').trim().slice(0, 300);
   if (corpo && !textoAprovavel({ headline, legenda: corpo, original: legenda }).ok) { motivos.push(`legenda da IA barrada: "${corpo.slice(0, 80)}"`); corpo = ''; }
   const legendaFinal = [corpo || headline, `Segue o @pedro_destrava pra ${cta || 'ver o próximo'}.`].join('\n\n');
   return { headline, opcoes: boas.slice(0, 8), legenda: legendaFinal, eliminadas: motivos, ia, sem_ia: !boas.length, depende_da_fala: typeof dados?.depende_da_fala === 'boolean' ? dados.depende_da_fala : null };

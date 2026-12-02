@@ -12,7 +12,7 @@ const ficha = (id, extra = {}) => ({ content_id: id, linha: 'noticia', formato: 
 
 test('ficha: lê do documento como o conteúdo foi feito (linha, formato, redator, capa, notas)', () => {
   const c = { id: 'c1', titulo: 'T', top: { origem: 'piloto', formato: 'ensaio', entrada: { modo: 'opiniao' }, mentes: { roteiro: 'ogilvy' }, escolha: { versao: 0, capas: [1], nota: 8.6 }, painel: { nota: 5.2 }, versoes: [{ capas: [{ mecanismo: 'numero' }, { mecanismo: 'mente:kennedy' }] }] } };
-  assert.deepStrictEqual(P.fichaDe(c), { content_id: 'c1', titulo: 'T', linha: 'opiniao', origem: 'piloto', formato: 'ensaio', redator: 'ogilvy', capa_de: 'kennedy', gancho: null, estilo_video: null, nota_juri: 8.6, nota_painel: 5.2, motor: null, motor_pauta: null, abertura: null });
+  assert.deepStrictEqual(P.fichaDe(c), { content_id: 'c1', titulo: 'T', linha: 'opiniao', origem: 'piloto', formato: 'ensaio', redator: 'ogilvy', capa_de: 'kennedy', gancho: null, estilo_video: null, nota_juri: 8.6, nota_painel: 5.2, motor: null, motor_pauta: null, abertura: null, nicho: null, molde_abertura: null, pagina_origem: null });
   assert.strictEqual(P.fichaDe({ id: 'vd_1', video: { estilo: 'beast' }, origem: { tipo: 'video' } }).linha, 'video');
   assert.strictEqual(P.fichaDe(null), null);
 });
@@ -98,4 +98,20 @@ test('post antigo da ferramenta sem registro de publicação é reconhecido pela
   const por = Object.fromEntries(s.posts.map((p) => [p.id, p]));
   assert.strictEqual(por['1'].da_ferramenta, true); assert.strictEqual(por['1'].reconhecido_pela_legenda, true); assert.strictEqual(por['1'].content_id, null);
   assert.strictEqual(por['2'].da_ferramenta, false);
+});
+
+test('motor de curiosidade: o placar agrupa e dá peso por nicho, molde de abertura e página de origem', () => {
+  const P = require('./placar');
+  const posts = []; const fichas = new Map();
+  const add = (id, nicho, abertura, pagina, envios) => {
+    posts.push({ id, content_id: id, maduro: true, alcance: 10000, compartilhamentos: envios, salvamentos: 0, da_ferramenta: true });
+    fichas.set(id, P.fichaDe({ id, titulo: id, formato: 'reels', curiosidade: { nicho, pagina_origem: pagina }, ficha: { abertura } }));
+  };
+  for (let i = 0; i < 3; i++) add(`a${i}`, 'carros_motos', 'Em 1974, a fábrica parou', 'pagina1', 80);
+  for (let i = 0; i < 3; i++) add(`b${i}`, 'nostalgia', 'Se você nasceu entre 1985 e 1995', 'pagina2', 20);
+  const r = P.calcular(posts, fichas);
+  assert.deepStrictEqual(r.por.nicho.map((g) => g.valor), ['carros_motos', 'nostalgia']);
+  assert.deepStrictEqual(r.por.molde_abertura.map((g) => g.valor), ['ano', 'geracao']);
+  assert.ok(r.pesos.nicho.carros_motos > r.pesos.nicho.nostalgia);
+  assert.ok(r.pesos.pagina_origem.pagina1 > r.pesos.pagina_origem.pagina2);
 });

@@ -34,12 +34,12 @@ const PADRAO = Object.freeze({
 const FORMATOS_PILOTO = ['estatico', 'ensaio', 'alterna', 'auto'];
 const FORMATOS_AUTO = ['estatico', 'ensaio'];
 const RODIZIO = ['ensaio', 'estatico'];
-const TIPOS = ['frase', 'noticia', 'marca', 'revelacao', 'conta', 'acervo', 'nostalgia', 'repost'];
+const TIPOS = ['frase', 'noticia', 'marca', 'revelacao', 'conta', 'acervo', 'nostalgia', 'repost', 'curiosidade'];
 const MOTORES_LINHA = new Set(['conta', 'acervo', 'nostalgia']);
 // Tempo de cada rodada: 240 s (a função tem 300 s no plano Pro); PILOTO_ORCAMENTO_MS muda.
 const ORCAMENTO_MS = () => Number(process.env.PILOTO_ORCAMENTO_MS) || 240000;
 // Tipo de cada peça criada pelo piloto (as linhas próprias do Pedro contam como notícia: ocupam a vaga do feed).
-const tipoDe = (x) => (MOTORES_LINHA.has(x.linha) ? x.linha : x.linha === 'repost' ? 'repost' : x.linha === 'frase' ? 'frase' : x.linha === 'revelacao' ? 'revelacao' : x.linha === 'marca' || x.formato === 'marca' ? 'marca' : 'noticia');
+const tipoDe = (x) => (MOTORES_LINHA.has(x.linha) ? x.linha : x.linha === 'repost' ? 'repost' : x.linha === 'curiosidade' ? 'curiosidade' : x.linha === 'frase' ? 'frase' : x.linha === 'revelacao' ? 'revelacao' : x.linha === 'marca' || x.formato === 'marca' ? 'marca' : 'noticia');
 const mixDe = (cfg) => ({ ...PADRAO.mix, ...(cfg.mix || {}) });
 const proximoDoRodizio = (ultimo) => RODIZIO[(RODIZIO.indexOf(ultimo) + 1) % RODIZIO.length]; // desconhecido (-1) → ensaio
 const HORA = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -77,7 +77,7 @@ function validar(patch = {}) {
 
 // Plano dos 3 motores (30/11): aplicado UMA vez sobre a configuração guardada (o Pedro pode mudar depois em Ajustes).
 // Notícia, marca e "Quem é ele?" vão a zero, frase a no máximo 1, e entram os motores; a nostalgia começa daqui a 7 dias.
-const VERSAO_MOTORES = 2;
+const VERSAO_MOTORES = 4;
 // Fábrica de 40 (01/12, decisão do Pedro): o repost com headline vira a base do volume. 34 reposts + 2 frases + os motores,
 // 40 horários de 06:00 a 23:40 (um a cada ~27 min) e 3 janelas de aprovação. Aplicado uma vez; o Pedro muda em Ajustes.
 const HORARIOS_40 = Array.from({ length: 40 }, (_, i) => { const m = 6 * 60 + Math.round((i * (17 * 60 + 40)) / 39); return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; });
@@ -90,9 +90,19 @@ function comPlanoDosMotores(g, agora = Date.now()) {
     const mix = { ...mixAntes, noticia: 0, marca: 0, revelacao: 0, frase: Math.min(1, Number(mixAntes.frase ?? 1) || 0), conta: 1, acervo: 1, nostalgia: 1 };
     out = { ...out, mix, nostalgia_inicio: g.nostalgia_inicio || diaSP(agora + 7 * 86400000), motores_aplicado_em: new Date(agora).toISOString() };
   }
-  const mix = { ...(out.mix || {}), repost: 34, frase: 2 };
+  if (!(g.motores_versao >= 2)) {
+    const mix = { ...(out.mix || {}), repost: 34, frase: 2 };
+    out = { ...out, mix, reserva: Math.max(Number(out.reserva) || 0, 4), horarios: HORARIOS_40, janelas_aprovacao: ['06:30', '11:30', '17:30'], teto_dia: TETO_DIA, fabrica40_aplicada_em: new Date(agora).toISOString() };
+  }
+  // v3 (02/12, motor de curiosidade): a revisão da fila de 02/12 mostrou que o repost do post inteiro com headline não
+  // presta (legenda duplicada, headline sem relação com a imagem, tema fora). Repost e frases vão a 0 até o Pedro aprovar a
+  // amostra do motor novo. O código do repost fica (backend/lib/repost.js); nada mais na configuração muda.
+  if (!(g.motores_versao >= 3)) out = { ...out, mix: { ...(out.mix || {}), repost: 0, frase: 0 }, curiosidade_v3_aplicada_em: new Date(agora).toISOString() };
+  // v4 (02/12, Pedro: "quero as ferramentas de reciclagem funcionando, vídeos sendo reciclados"): o motor de curiosidade
+  // entra na produção com 9 Reels por dia (~6 recriados + ~3 reciclados com edição), além da Conta do dono. Sobe depois.
+  const mix = { ...(out.mix || {}), curiosidade: 9 };
   const meta = Object.values(mix).reduce((x, y) => x + (Number(y) || 0), 0);
-  return { ...out, mix, meta_dia: Math.max(1, Math.min(60, meta)), reserva: Math.max(Number(out.reserva) || 0, 4), horarios: HORARIOS_40, janelas_aprovacao: ['06:30', '11:30', '17:30'], teto_dia: TETO_DIA, motores_versao: VERSAO_MOTORES, fabrica40_aplicada_em: new Date(agora).toISOString() };
+  return { ...out, mix, meta_dia: Math.max(1, Math.min(60, meta)), motores_versao: VERSAO_MOTORES, curiosidade_v4_aplicada_em: new Date(agora).toISOString() };
 }
 async function config() {
   const a = armazem(); let g = a?.duravel ? ((await a.config.obter(conta())).piloto || {}) : {};
@@ -347,14 +357,9 @@ async function passoFrases(cfg, est, r, { agora, dia, deps, restante }) {
 // A varredura da Reciclagem também roda daqui, a cada VARREDURA_MS: o agendamento do GitHub atrasa e pula horários.
 // Sem candidato, espera a próxima varredura (em vez de gastar rodadas: antes, 68 rodadas vazias encerravam o dia).
 const VARREDURA_MS = 2 * 3600000;
-async function passoReposts(cfg, est, r, { agora, dia, deps, restante }) {
-  const meta = mixDe(cfg).repost || 0;
-  if (!(meta > 0) || deps.semReposts) return;
-  const feitas = est.criados.filter((x) => x.dia === dia && x.linha === 'repost' && x.decidido !== 'descartado').length;
-  const rodadas = est.reposts_dia?.dia === dia ? est.reposts_dia.n : 0;
-  const falta = meta + (Number(cfg.reserva) || 0) - feitas;
-  if (falta <= 0 || rodadas >= 300 || restante() < 30000) return;
-  // Varredura (só quando ainda falta repost e há tempo na rodada para ler as páginas e ainda montar os posts)
+// Varredura da Reciclagem pelo relógio do piloto (a cada VARREDURA_MS), para quem usa os virais: repost e curiosidade.
+async function varrerSePreciso(est, r, { agora, deps, restante }) {
+  // Só com tempo na rodada para ler as páginas e ainda produzir depois.
   if (!deps.semVarredura && restante() > 150000) {
     try {
       const Co = deps.coletar || require('../reciclagem/coletar');
@@ -370,6 +375,16 @@ async function passoReposts(cfg, est, r, { agora, dia, deps, restante }) {
       }
     } catch (e) { r.avisos.push(`Varredura falhou: ${String(e.message).slice(0, 120)}`); }
   }
+}
+
+async function passoReposts(cfg, est, r, { agora, dia, deps, restante }) {
+  const meta = mixDe(cfg).repost || 0;
+  if (!(meta > 0) || deps.semReposts) return;
+  const feitas = est.criados.filter((x) => x.dia === dia && x.linha === 'repost' && x.decidido !== 'descartado').length;
+  const rodadas = est.reposts_dia?.dia === dia ? est.reposts_dia.n : 0;
+  const falta = meta + (Number(cfg.reserva) || 0) - feitas;
+  if (falta <= 0 || rodadas >= 300 || restante() < 30000) return;
+  await varrerSePreciso(est, r, { agora, deps, restante });
   if (est.reposts_espera_ate && Date.parse(est.reposts_espera_ate) > agora) return;
   if (restante() < 30000) return;
   est.reposts_dia = { dia, n: rodadas + 1 };
@@ -552,6 +567,9 @@ async function rodada({ agora = Date.now(), orcamentoMs = ORCAMENTO_MS(), deps =
   if (iaPausada) r.avisos.push(`IA gratuita sem cota até ${horaSP(Date.parse(est.ia_pausa_ate))}: nenhuma pauta nova até lá.`);
   if (naJanela && !iaPausada) await passoFrases(cfg, est, r, { agora, dia, deps, restante });
   if (naJanela && !iaPausada) await passoReposts(cfg, est, r, { agora, dia, deps, restante });
+  // Motor de curiosidade (reciclagem com edição + recriados): uma etapa por rodada; peça pronta vai para "Para aprovar".
+  if (naJanela && !iaPausada && !deps.semCuriosidade && (mix.curiosidade || 0) > 0 && !((mix.repost || 0) > 0)) await varrerSePreciso(est, r, { agora, deps, restante });
+  if (naJanela && !iaPausada && !deps.semCuriosidade) { try { await (deps.passoCuriosidade || ((c1, e1, r1, o1) => require('../curiosidade/producao').passo(c1, e1, r1, o1)))(cfg, est, r, { agora, dia, deps: deps.curiosidade || {}, restante }); } catch (e) { r.avisos.push(`Curiosidade: ${String(e.message).slice(0, 120)}`); } }
   // Os 3 motores (Conta do dono, Acervo e Nostalgia): cada um com a sua cota do dia (backend/lib/motores).
   if (naJanela && !iaPausada && !deps.semMotores) { try { await (deps.passoMotores || ((c1, e1, r1, o1) => require('../motores').passo(c1, e1, r1, o1)))(cfg, est, r, { agora, dia, deps: deps.motores || {}, restante }); } catch (e) { r.avisos.push(`Motores: ${String(e.message).slice(0, 120)}`); } }
   const querMarca = ocupadas('marca') < mix.marca; const querRevelacao = ocupadas('revelacao') < (mix.revelacao || 0); const querNoticia = (mix.noticia || 0) > 0 && ocupadas('noticia') < mix.noticia + cfg.reserva + folga;
