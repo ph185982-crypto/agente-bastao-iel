@@ -62,7 +62,7 @@ async function paraFila(peca, { deps = {} } = {}) {
 async function passo(cfg, est, r, { agora = Date.now(), dia, deps = {}, restante = () => 200000 } = {}) {
   const total = Number(cfg.mix?.curiosidade) || 0;
   if (!(total > 0) || deps.semCuriosidade) return [];
-  if (restante() < 150000) return []; // uma etapa (ler mídia, renderizar) leva até ~2 min
+  if (restante() < 100000) return []; // uma etapa (ler mídia, renderizar) leva até ~1,5 min
   const a = deps.armazem || armazem();
   if (!a?.duravel || !a.radar) return [];
   const id = `pd_${dia}`;
@@ -78,11 +78,19 @@ async function passo(cfg, est, r, { agora = Date.now(), dia, deps = {}, restante
     await a.radar.salvar(conta(), A.TIPO, l.id, l);
     est.curiosidade_lote = l.id;
     r.curiosidade = { lote: l.id, vagas: l.vagas.length, candidatos: (l.fila || []).length };
+    console.log(`[curiosidade ${l.id}] lote do dia montado: ${l.vagas.length} vagas (${l.vagas.filter((v) => v.linha === 'B').length} Linha B), ${(l.fila || []).length} candidatos de ${l.relatorio?.radar?.itens ?? '?'} itens da Reciclagem; filtros: ${JSON.stringify(l.relatorio?.filtros || {})}`);
     return [];
   }
   if (l.estado !== 'gerando') return [];
   const antes = new Set(l.vagas.filter((v) => v.estado === 'pronta').map((v) => v.n));
-  const depois = await A.passo(l.id, { deps });
+  // Várias etapas por rodada enquanto houver tempo (antes era 1 a cada 5 min: o 1º Reel levava horas).
+  let depois = l; let etapas = 0;
+  while (etapas < 12 && restante() > 100000) {
+    depois = await A.passo(l.id, { deps }); etapas += 1;
+    if (depois.ocupado || depois.estado !== 'gerando' || (depois.pausa_ate && Date.parse(depois.pausa_ate) > Date.now())) break;
+  }
+  const v0 = (depois.vagas || []);
+  console.log(`[curiosidade ${l.id}] rodada: ${etapas} etapa(s); prontas ${v0.filter((v) => v.estado === 'pronta').length}/${v0.length}; falharam ${v0.filter((v) => v.estado === 'falhou').length}; lidos ${Object.keys(depois.leituras || {}).length}/${(depois.fila || []).length}; agora: ${depois.etapa_atual || '-'}; filtros: ${JSON.stringify(depois.relatorio?.filtros || {}).slice(0, 300)}`);
   const novas = (depois.vagas || []).filter((v) => v.estado === 'pronta' && !antes.has(v.n) && v.peca?.conteudo_id);
   for (const v of novas) {
     est.criados.push({ id: v.peca.conteudo_id, dia, em: iso(agora), titulo: v.peca.headline.slice(0, 120), estado: 'concluida', formato: 'reels', linha: 'curiosidade', sublinha: v.linha });

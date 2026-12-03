@@ -524,7 +524,21 @@ async function rodada({ agora = Date.now(), orcamentoMs = ORCAMENTO_MS(), deps =
     // Piloto desligado (sem carrossel do zero): a agenda continua e os roteiros de vídeo também (IA gratuita, independentes).
     await passoRoteiros(cfg, est, r, { agora, dia, hora, deps, restante });
     r.proxima_em = proximaAcao(cfg, est, { agora, dia, hora, removidos }); est.ultima_rodada = r; await gravarRodada(est, removidos);
+    if (process.env.VERCEL) console.log(`[piloto] rodada ${hora}: piloto DESLIGADO (nada é produzido; só agenda e roteiros)`);
     return { executou: true, ...r, motivo: 'Piloto desligado: agenda conferida e roteiros de vídeo avançados.' };
+  }
+
+  // 1b) Motor de curiosidade PRIMEIRO (03/12): é a produção principal. Antes ele vinha por último e quase nunca sobrava
+  // tempo (o loop dos carrosséis antigos, as métricas e os motores comiam a rodada). Varre a Reciclagem se precisar e
+  // avança várias etapas enquanto houver tempo; peça pronta vai para "Para aprovar".
+  {
+    const mixC = mixDe(cfg); const horaC = horaSP(agora);
+    const janelaC = (horaC >= cfg.inicio_producao && horaC <= cfg.fim_producao) || (est.extra_dia?.dia === dia && est.extra_dia.n > 0);
+    const iaPausadaC = est.ia_pausa_ate && Date.parse(est.ia_pausa_ate) > agora;
+    if (janelaC && !iaPausadaC && !deps.semCuriosidade && (mixC.curiosidade || 0) > 0) {
+      if (!((mixC.repost || 0) > 0)) await varrerSePreciso(est, r, { agora, deps, restante });
+      try { await (deps.passoCuriosidade || ((c1, e1, r1, o1) => require('../curiosidade/producao').passo(c1, e1, r1, o1)))(cfg, est, r, { agora, dia, deps: deps.curiosidade || {}, restante: () => restante() - 30000 }); } catch (e) { r.avisos.push(`Curiosidade: ${String(e.message).slice(0, 120)}`); }
+    } else if (process.env.VERCEL) console.log(`[piloto] curiosidade parada: janela=${janelaC} iaPausada=${!!iaPausadaC} mix=${mixC.curiosidade || 0}`);
   }
 
   // 2) Avança o que está em produção. Com orçamento longo (Pro: 300 s por função), dá várias voltas na fila.
@@ -579,9 +593,6 @@ async function rodada({ agora = Date.now(), orcamentoMs = ORCAMENTO_MS(), deps =
   if (iaPausada) r.avisos.push(`IA gratuita sem cota até ${horaSP(Date.parse(est.ia_pausa_ate))}: nenhuma pauta nova até lá.`);
   if (naJanela && !iaPausada) await passoFrases(cfg, est, r, { agora, dia, deps, restante });
   if (naJanela && !iaPausada) await passoReposts(cfg, est, r, { agora, dia, deps, restante });
-  // Motor de curiosidade (reciclagem com edição + recriados): uma etapa por rodada; peça pronta vai para "Para aprovar".
-  if (naJanela && !iaPausada && !deps.semCuriosidade && (mix.curiosidade || 0) > 0 && !((mix.repost || 0) > 0)) await varrerSePreciso(est, r, { agora, deps, restante });
-  if (naJanela && !iaPausada && !deps.semCuriosidade) { try { await (deps.passoCuriosidade || ((c1, e1, r1, o1) => require('../curiosidade/producao').passo(c1, e1, r1, o1)))(cfg, est, r, { agora, dia, deps: deps.curiosidade || {}, restante }); } catch (e) { r.avisos.push(`Curiosidade: ${String(e.message).slice(0, 120)}`); } }
   // Os 3 motores (Conta do dono, Acervo e Nostalgia): cada um com a sua cota do dia (backend/lib/motores).
   if (naJanela && !iaPausada && !deps.semMotores) { try { await (deps.passoMotores || ((c1, e1, r1, o1) => require('../motores').passo(c1, e1, r1, o1)))(cfg, est, r, { agora, dia, deps: deps.motores || {}, restante }); } catch (e) { r.avisos.push(`Motores: ${String(e.message).slice(0, 120)}`); } }
   const querMarca = ocupadas('marca') < mix.marca; const querRevelacao = ocupadas('revelacao') < (mix.revelacao || 0); const querNoticia = (mix.noticia || 0) > 0 && ocupadas('noticia') < mix.noticia + cfg.reserva + folga;
@@ -650,6 +661,8 @@ async function rodada({ agora = Date.now(), orcamentoMs = ORCAMENTO_MS(), deps =
   r.proxima_em = proximaAcao(cfg, est, { agora, dia, hora, removidos, semPauta: !!r.sem_pauta });
   est.ultima_rodada = { ...r, avisos: r.avisos.slice(0, 6) };
   await gravarRodada(est, removidos);
+  // Resumo nos logs do servidor (a produção é acompanhada de fora pelos logs da Vercel).
+  if (process.env.VERCEL) console.log(`[piloto] rodada ${hora}: ${JSON.stringify({ limpeza: r.limpeza_fila || null, varredura: r.varredura || null, curiosidade: r.curiosidade || null, avisos: (r.avisos || []).slice(0, 4), proxima: r.proxima_em ? new Date(r.proxima_em).toISOString() : null })}`.slice(0, 1500));
   return { executou: true, ...r };
 }
 
