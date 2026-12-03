@@ -81,6 +81,13 @@ async function passo(cfg, est, r, { agora = Date.now(), dia, deps = {}, restante
     console.log(`[curiosidade ${l.id}] lote do dia montado: ${l.vagas.length} vagas (${l.vagas.filter((v) => v.linha === 'B').length} Linha B), ${(l.fila || []).length} candidatos de ${l.relatorio?.radar?.itens ?? '?'} itens da Reciclagem; filtros: ${JSON.stringify(l.relatorio?.filtros || {})}`);
     return [];
   }
+  // Vaga que falhou ganha nova chance (até 2 por dia, 30 min depois): falha de cota ou de leitura é passageira.
+  let reviveu = 0;
+  for (const v of l.vagas) {
+    if (v.estado === 'falhou' && (v.revivida || 0) < 2 && agora - Date.parse(v.falhou_em || l.criado_em) > 30 * 60000) { v.estado = 'pendente'; v.tentativas = 0; v.trabalho = null; v.revivida = (v.revivida || 0) + 1; reviveu += 1; }
+    else if (v.estado === 'falhou' && !v.falhou_em) v.falhou_em = iso(agora);
+  }
+  if (reviveu) { l.estado = 'gerando'; await a.radar.salvar(conta(), A.TIPO, l.id, l); console.log(`[curiosidade ${l.id}] ${reviveu} vaga(s) com nova chance`); }
   if (l.estado !== 'gerando') return [];
   const antes = new Set(l.vagas.filter((v) => v.estado === 'pronta').map((v) => v.n));
   // Várias etapas por rodada enquanto houver tempo (antes era 1 a cada 5 min: o 1º Reel levava horas).
