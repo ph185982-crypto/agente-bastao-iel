@@ -175,10 +175,13 @@ test('roteiro: o prompt pede os 5 moldes e proíbe "O que acontece quando"; a he
 test('fonte: pauta sem fonte que sustente o fato central não segue; com fonte, o link vai para a ficha', async () => {
   const F = require('./fonte');
   const wiki = async () => [{ titulo: 'Volkswagen Fusca', url: 'https://pt.wikipedia.org/wiki/Volkswagen_Fusca', veiculo: 'Wikipédia', texto: FONTE.texto }];
-  const sem = await F.conferirPauta({ fato_central: FONTE.fato, consulta: 'Fusca' }, { deps: { wikipedia: wiki, busca: { provedor: () => null }, conferirNoTexto: async () => null } });
+  const sem = await F.conferirPauta({ fato_central: 'O Fusca foi o carro mais vendido da Argentina em 1940.', consulta: 'Fusca' }, { deps: { wikipedia: wiki, busca: { provedor: () => null }, conferirNoTexto: async () => null } });
+  // o fato que está na fonte passa já na conferência em código (sem IA)
+  const cod = await F.conferirPauta({ fato_central: FONTE.fato, consulta: 'Fusca' }, { deps: { wikipedia: wiki, busca: { provedor: () => null }, conferirNoTexto: async () => { throw new Error('não devia chamar a IA'); } } });
+  assert.ok(cod.ok); assert.match(cod.tentativas[0].resultado, /conferido em código/);
   assert.strictEqual(sem.ok, false); assert.match(sem.motivo, /nenhuma fonte sustenta/);
   const com = await F.conferirPauta({ fato_central: FONTE.fato, consulta: 'Fusca' }, { deps: { wikipedia: wiki, busca: { provedor: () => null }, conferirNoTexto: async (fato, d) => ({ url: d.url, titulo: d.titulo, veiculo: d.veiculo, trecho: FONTE.trecho }) } });
-  assert.ok(com.ok); assert.strictEqual(com.fonte.url, 'https://pt.wikipedia.org/wiki/Volkswagen_Fusca'); assert.strictEqual(com.fonte.trecho, FONTE.trecho);
+  assert.ok(com.ok); assert.strictEqual(com.fonte.url, 'https://pt.wikipedia.org/wiki/Volkswagen_Fusca'); assert.ok(FONTE.texto.includes(com.fonte.trecho), 'trecho literal da fonte');
   assert.strictEqual((await F.conferirPauta({ fato_central: '', consulta: '' })).ok, false);
 });
 
@@ -273,4 +276,31 @@ test('amostra: gera as 15 vagas sem criar conteúdo na fila, sem agendar e sem m
   const s = A.resumo(l);
   assert.strictEqual(s.pecas, 15); assert.ok(s.caidas_por_filtro); assert.strictEqual(s.custo_por_peca.gasto_pago_usd, 0);
   assert.ok(subidos.every((p) => p.startsWith(`curiosidade/amostra/${l.id}/`)));
+});
+
+test('fonte em código: acha a frase da fonte com os números e as palavras do fato (sem IA); fato que não está lá não passa', () => {
+  const F = require('./fonte');
+  const texto = 'A Kombi é uma van. No Brasil, foi fabricada ininterruptamente entre 2 de setembro de 1957 e 18 de dezembro de 2013, sendo praticamente o automóvel mais antigo do país. A última saiu às 22h.';
+  assert.match(F.acharTrecho('No Brasil, a Kombi foi fabricada sem parar entre 1957 e 2013.', texto).trecho, /^No Brasil,/);
+  assert.strictEqual(F.acharTrecho('A Kombi foi fabricada entre 1960 e 2013.', texto), null, 'número que não está na fonte');
+  assert.strictEqual(F.acharTrecho('O Fusca voou até a Lua.', texto), null);
+  assert.match(F.fraseConcreta(F.frasesDe(texto)), /1957/);
+});
+
+test('pauta semente: o fato é uma frase REAL do artigo da Wikipédia (a fonte passa sempre); sem artigo, tenta outra', async () => {
+  const A = require('./amostra');
+  const l = A.novoLote(AGORA, { plano: [{ linha: 'A', nicho: 'carros_motos' }] }); l.fila = [];
+  const texto = 'O Romi-Isetta foi um automóvel produzido no Brasil entre 1956 e 1961, pelas Indústrias Romi S.A., com sede em Santa Bárbara d\'Oeste. Era pequeno e tinha a porta na frente do carro.';
+  let n = 0;
+  const deps = {
+    wikipedia: async (q) => (n++ === 0 ? [] : [{ titulo: 'Romi-Isetta', url: 'https://pt.wikipedia.org/wiki/Romi-Isetta', veiculo: 'Wikipédia', texto }]),
+    pedirJson: async (o) => (o.etapa === 'fato_semente' ? { dados: { frase: 'O Romi-Isetta foi um automóvel produzido no Brasil entre 1956 e 1961, pelas Indústrias Romi S.A., com sede em Santa Bárbara d\'Oeste.' } } : { dados: { assunto: 'Romi-Isetta', titulo_wikipedia: 'Romi-Isetta' } }),
+  };
+  const v = l.vagas[0];
+  await A.etapaVaga(l, v, deps); // 1ª semente sem artigo
+  assert.strictEqual(v.trabalho.etapa, 'candidato');
+  await A.etapaVaga(l, v, deps); // 2ª com artigo
+  assert.strictEqual(v.trabalho.etapa, 'acervo');
+  assert.match(v.trabalho.fonte.trecho, /^O Romi-Isetta foi um automóvel produzido no Brasil entre 1956 e 1961/);
+  assert.ok(texto.includes(v.trabalho.fonte.trecho), 'trecho literal');
 });

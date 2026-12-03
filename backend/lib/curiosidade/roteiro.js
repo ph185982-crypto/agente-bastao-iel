@@ -86,7 +86,7 @@ function blocoEntrada({ linha, nicho, pauta, fonte, midia }) {
     `LINHA: ${linha === 'B' ? 'B (vídeo de outra página, recortado e com contexto nosso)' : 'A (recriado com imagens de acervo livre)'} · NICHO: ${R.NICHOS[nicho]?.rotulo || nicho}`,
     `PAUTA: ${pauta.assunto} · gancho: ${pauta.gancho} · tipo: ${pauta.tipo} · por que é enviado: ${pauta.por_que_enviado}`,
     `FATO CENTRAL (conferido): ${fonte.fato}`,
-    llmJson.dado('FONTE', `${fonte.veiculo}: ${fonte.titulo}\nTrecho que sustenta: ${fonte.trecho}\n\n${String(fonte.texto || '').slice(0, 3500)}`, 4500).bloco,
+    llmJson.dado('FONTE', `${fonte.veiculo}: ${fonte.titulo}\nTrecho que sustenta: ${fonte.trecho}\n\n${String(fonte.texto || '').slice(0, 2000)}`, 3000).bloco,
     llmJson.dado('MIDIA', `Descrição do que aparece: ${midia?.descricao || ''}\nTranscrição: ${String(midia?.transcricao || '').slice(0, 1500) || '(sem fala)'}`, 2500).bloco,
   ].join('\n');
 }
