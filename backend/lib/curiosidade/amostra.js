@@ -39,7 +39,8 @@ function novoLote(agora = Date.now(), { plano = PLANO, destino = 'amostra', id =
   };
 }
 const conta1 = (obj, k, n = 1) => { obj[k] = (obj[k] || 0) + n; };
-const log = (l, msg) => { l.log = [...(l.log || []).slice(-79), { em: iso(), msg: String(msg).slice(0, 240) }]; };
+// Vai para o lote (tela) e para os logs do servidor (Vercel), para acompanhar a produção de fora.
+const log = (l, msg) => { l.log = [...(l.log || []).slice(-79), { em: iso(), msg: String(msg).slice(0, 240) }]; if (l.destino === 'fila') console.log(`[curiosidade ${l.id}] ${String(msg).slice(0, 300)}`); };
 
 // ── Persistência ───────────────────────────────────────────────────────────────────────────────────────────────────
 function db() { const a = armazem(); if (!a?.duravel || !a.radar) throw Object.assign(new Error('A amostra precisa do banco de dados no servidor.'), { status: 503, code: 'SEM_BANCO' }); return a; }
@@ -83,10 +84,13 @@ async function montarFila(l, deps = {}) {
 }
 
 // Lê a mídia de um candidato (quadros + transcrição + visão) e guarda a leitura (sem os arquivos). Conta o custo.
-async function lerCandidato(l, c, deps = {}) {
+// leve = true (Linha A): só a capa e a legenda (não baixa o vídeo). A Linha B relê completo quando precisar.
+async function lerCandidato(l, c, deps = {}, { leve = false } = {}) {
   const Md = deps.midia || require('./midia');
   let imagens = []; let transcricao = null; let info = null; let original_url = null;
-  if (c.video_url) {
+  if (leve && c.imagem_url) {
+    imagens = [await baixar(c.imagem_url, { maxBytes: 15 * 1024 * 1024, tipos: [/^image\//, /octet-stream/] }, deps)];
+  } else if (c.video_url) {
     const mp4 = await baixar(c.video_url, {}, deps);
     const q = await Md.quadros(mp4); info = { duracao: q.duracao, tem_audio: q.tem_audio };
     imagens = q.quadros.map((x) => x.jpg);
@@ -97,14 +101,14 @@ async function lerCandidato(l, c, deps = {}) {
   const r = await Md.ler({ imagens, legenda: c.legenda, transcricao: transcricao?.texto || '', handle: c.handle });
   l.relatorio.custo.chamadas_visao += 1; conta1(l.relatorio.custo.provedores, `visão:${r.provedor}`);
   l.relatorio.radar.lidos += 1; conta1(l.relatorio.radar.por_nicho, r.leitura.nicho);
-  const leitura = { ...r.leitura, transcricao: transcricao?.texto || '', segmentos: transcricao?.segmentos || [], info, original_url, quadro_url: null };
+  const leitura = { ...r.leitura, transcricao: transcricao?.texto || '', segmentos: transcricao?.segmentos || [], info, original_url, quadro_url: null, leve: !!(leve && c.imagem_url) };
   if (imagens[1] || imagens[0]) { const up = await subir(`curiosidade/amostra/${l.id}/quadro_${c.id}.jpg`, imagens[1] || imagens[0], 'image/jpeg', deps); leitura.quadro_url = up.url; }
   // Filtro por conteúdo (imagem + transcrição + legenda) e, para vídeo, marca d'água e duração mínima.
   const f = R.filtrarConteudo({ descricao: leitura.descricao, transcricao: leitura.transcricao, legenda: c.legenda, flags: leitura.sinais, idioma: leitura.idioma, depende_fala: leitura.depende_fala, nicho: leitura.nicho === 'fora' ? null : leitura.nicho });
   const motivos = f.motivos.map((m) => m.rotulo);
   if (leitura.nicho === 'fora' && !motivos.includes(R.ROTULO_SENSIVEL.nicho)) motivos.push(R.ROTULO_SENSIVEL.nicho);
   leitura.nicho_final = leitura.nicho !== 'fora' ? leitura.nicho : f.nicho;
-  leitura.apto_b = !!c.video_url && !require('./midia').descartaPorMarca(leitura.marca_dagua) && (info?.duracao || 0) >= R.DURACAO.original_min_s;
+  leitura.apto_b = !leitura.leve && !!c.video_url && !require('./midia').descartaPorMarca(leitura.marca_dagua) && (info?.duracao || 0) >= R.DURACAO.original_min_s;
   if (c.video_url && require('./midia').descartaPorMarca(leitura.marca_dagua)) conta1(l.relatorio.filtros, `marca d'água de ${leitura.marca_dagua.de_quem === 'outra_rede' ? 'outra rede' : 'outra conta'} (só Linha B)`);
   if (c.video_url && (info?.duracao || 0) < R.DURACAO.original_min_s) conta1(l.relatorio.filtros, 'vídeo com menos de 8 s (só Linha B)');
   for (const m of motivos) conta1(l.relatorio.filtros, m);
@@ -119,9 +123,12 @@ async function proximoCandidato(l, vaga, deps = {}) {
   const pronto = (l.fila || []).find(serve);
   if (pronto) return pronto;
   if (Object.keys(l.leituras).length >= MAX_LEITURAS) return null;
+  // Linha B: o que já foi lido "leve" (capa) no nicho certo é relido completo (vídeo, quadros, fala) antes dos não lidos.
+  const releitura = vaga.linha === 'B' ? (l.fila || []).find((c) => { const x = l.leituras[c.id]; return x?.leve && x.ok && x.nicho_final === vaga.nicho && c.video_url && !l.usados.includes(c.id); }) : null;
+  if (releitura) { try { await lerCandidato(l, releitura, deps); } catch (e) { l.leituras[releitura.id] = { ok: false, motivos: [`leitura falhou: ${String(e.message).slice(0, 80)}`], nicho_final: null }; } return serve(releitura) ? releitura : 'lendo'; }
   const naoLido = (l.fila || []).find((c) => !l.leituras[c.id] && !l.usados.includes(c.id) && (vaga.linha !== 'B' || c.video_url));
   if (!naoLido) return null;
-  try { await lerCandidato(l, naoLido, deps); } catch (e) { l.leituras[naoLido.id] = { ok: false, motivos: [`leitura falhou: ${String(e.message).slice(0, 80)}`], nicho_final: null }; conta1(l.relatorio.filtros, 'leitura da mídia falhou'); log(l, `Leitura falhou (${naoLido.id}): ${String(e.message).slice(0, 100)}`); }
+  try { await lerCandidato(l, naoLido, deps, { leve: vaga.linha === 'A' }); } catch (e) { l.leituras[naoLido.id] = { ok: false, motivos: [`leitura falhou: ${String(e.message).slice(0, 80)}`], nicho_final: null }; conta1(l.relatorio.filtros, 'leitura da mídia falhou'); log(l, `Leitura falhou (${naoLido.id}): ${String(e.message).slice(0, 100)}`); }
   return serve(naoLido) ? naoLido : 'lendo';
 }
 
