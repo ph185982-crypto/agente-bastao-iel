@@ -118,30 +118,66 @@ async function lerCandidato(l, c, deps = {}, { leve = false } = {}) {
 }
 
 // Próximo candidato para a vaga: primeiro os já lidos que servem; senão lê o próximo da fila.
+// Leitura que FALHOU (download, visão ou cota) não é descarte: volta a ser tentada depois de 2 h e não conta no teto.
+const falhaLeitura = (x) => !!x && x.ok === false && (x.erro_leitura || /^leitura falhou/.test(String(x.motivos?.[0] || '')));
+const podeReler = (x, agora = Date.now()) => falhaLeitura(x) && agora - Date.parse(x.falhou_em || 0) > 2 * 3600000;
+const lidasValidas = (l) => Object.values(l.leituras || {}).filter((x) => !falhaLeitura(x)).length;
+async function tentarLer(l, c, deps, opts) {
+  try { await lerCandidato(l, c, deps, opts); return true; } catch (e) {
+    const msg = String(e.message).slice(0, 160);
+    l.leituras[c.id] = { ok: false, erro_leitura: true, falhou_em: iso(), motivos: [`leitura falhou: ${msg}`], nicho_final: null };
+    conta1(l.relatorio.filtros, 'leitura da mídia falhou (tenta de novo depois)'); log(l, `Leitura falhou (${c.id}, @${c.handle || '?'}): ${msg}`);
+    // Sem IA com visão ou sem cota: para de ler por 30 min (não queima a fila inteira).
+    if (e.code === 'VISAO' || e.status === 429 || /cota|quota|rate|visão indispon|Leitura da mídia indispon/i.test(msg)) l.pausa_leitura_ate = iso(Date.now() + 30 * 60000);
+    return false;
+  }
+}
 async function proximoCandidato(l, vaga, deps = {}) {
   const serve = (c) => { const x = l.leituras[c.id]; return x && x.ok && x.nicho_final === vaga.nicho && !l.usados.includes(c.id) && (vaga.linha !== 'B' || x.apto_b); };
   const pronto = (l.fila || []).find(serve);
   if (pronto) return pronto;
-  if (Object.keys(l.leituras).length >= MAX_LEITURAS) return null;
+  if (l.pausa_leitura_ate && Date.parse(l.pausa_leitura_ate) > Date.now()) return null;
+  if (lidasValidas(l) >= MAX_LEITURAS) return null;
   // Linha B: o que já foi lido "leve" (capa) no nicho certo é relido completo (vídeo, quadros, fala) antes dos não lidos.
   const releitura = vaga.linha === 'B' ? (l.fila || []).find((c) => { const x = l.leituras[c.id]; return x?.leve && x.ok && x.nicho_final === vaga.nicho && c.video_url && !l.usados.includes(c.id); }) : null;
-  if (releitura) { try { await lerCandidato(l, releitura, deps); } catch (e) { l.leituras[releitura.id] = { ok: false, motivos: [`leitura falhou: ${String(e.message).slice(0, 80)}`], nicho_final: null }; } return serve(releitura) ? releitura : 'lendo'; }
-  const naoLido = (l.fila || []).find((c) => !l.leituras[c.id] && !l.usados.includes(c.id) && (vaga.linha !== 'B' || c.video_url));
+  if (releitura) { await tentarLer(l, releitura, deps); return serve(releitura) ? releitura : 'lendo'; }
+  const naoLido = (l.fila || []).find((c) => (!l.leituras[c.id] || podeReler(l.leituras[c.id])) && !l.usados.includes(c.id) && (vaga.linha !== 'B' || c.video_url));
   if (!naoLido) return null;
-  try { await lerCandidato(l, naoLido, deps, { leve: vaga.linha === 'A' }); } catch (e) { l.leituras[naoLido.id] = { ok: false, motivos: [`leitura falhou: ${String(e.message).slice(0, 80)}`], nicho_final: null }; conta1(l.relatorio.filtros, 'leitura da mídia falhou'); log(l, `Leitura falhou (${naoLido.id}): ${String(e.message).slice(0, 100)}`); }
+  await tentarLer(l, naoLido, deps, { leve: vaga.linha === 'A' });
   return serve(naoLido) ? naoLido : 'lendo';
 }
 
-// Pauta semente (Linha A sem viral do nicho): a IA propõe; a fonte decide se segue.
+// Pauta semente (Linha A sem viral do nicho), 03/12: a IA só propõe o ASSUNTO; o motor abre o artigo da Wikipédia e o
+// fato central é uma FRASE REAL do artigo (escolhida pela IA, conferida literalmente em código; sem IA, a frase mais
+// concreta: com ano ou número). Antes a IA escrevia o fato e a conferência reprovava quase tudo ("sem fonte").
 async function pautaSemente(l, vaga, deps = {}) {
   const pedir = deps.pedirJson || require('../llmJson').pedirJson;
-  const ja = (l.vagas || []).map((v) => v.trabalho?.pauta?.assunto).filter(Boolean);
-  const { dados } = await pedir({ pago: 'nunca', etapa: 'pauta_semente', temperatura: 0.9, maxTokens: 600,
-    sistema: 'Você sugere UMA curiosidade real e verificável numa enciclopédia, para Reels de um perfil brasileiro (público: homens de 25 a 44 anos). Nada de política, religião, saúde ou morte. Responda APENAS JSON: {"assunto":"","gancho":"","tipo":"","por_que_enviado":"","fato_central":"","consulta":"","consultas_imagem":["",""]}',
-    usuario: `NICHO: ${R.NICHOS[vaga.nicho]?.rotulo}. Evite estes assuntos já usados: ${ja.join('; ') || 'nenhum'}. "consulta": 2 a 5 palavras para achar o fato na Wikipédia em português. "consultas_imagem": 2 buscas curtas (podem ser em inglês) para achar FOTOS reais do assunto no Wikimedia Commons.` });
+  const F = deps.fonte || require('./fonte');
+  const ja = [...(l.vagas || []).map((v) => v.trabalho?.pauta?.assunto), ...(l.sementes_tentadas || [])].filter(Boolean);
+  const { dados } = await pedir({ pago: 'nunca', etapa: 'pauta_semente', temperatura: 0.9, maxTokens: 500,
+    sistema: 'Você sugere UM assunto de curiosidade que tenha artigo próprio na Wikipédia em português, para Reels de um perfil brasileiro (público: homens de 25 a 44 anos, que gostam de carros antigos, nostalgia dos anos 80/90, engenharia e marcas). Nada de política, religião, saúde ou morte. Responda APENAS JSON: {"assunto":"","titulo_wikipedia":"","gancho":"","tipo":"","por_que_enviado":"","consultas_imagem":["",""]}',
+    usuario: `NICHO: ${R.NICHOS[vaga.nicho]?.rotulo}. Evite: ${ja.slice(-20).join('; ') || 'nada'}. "titulo_wikipedia": o título exato do artigo na Wikipédia em português. "consultas_imagem": 2 buscas curtas (podem ser em inglês) para achar FOTOS reais do assunto no Wikimedia Commons.` });
   l.relatorio.custo.chamadas_texto += 1;
-  const c = (s, n) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, n);
-  return { assunto: c(dados?.assunto, 120), gancho: c(dados?.gancho, 160), tipo: c(dados?.tipo, 30), por_que_enviado: c(dados?.por_que_enviado, 200), fato_central: c(dados?.fato_central, 280), consulta: c(dados?.consulta, 80), consultas_imagem: (Array.isArray(dados?.consultas_imagem) ? dados.consultas_imagem : []).map((x) => c(x, 60)).filter(Boolean).slice(0, 3) };
+  const c = (x, n) => String(x || '').replace(/\s+/g, ' ').trim().slice(0, n);
+  const pauta = { assunto: c(dados?.assunto, 120), gancho: c(dados?.gancho, 160), tipo: c(dados?.tipo, 30), por_que_enviado: c(dados?.por_que_enviado, 200), consulta: c(dados?.titulo_wikipedia || dados?.assunto, 80), consultas_imagem: (Array.isArray(dados?.consultas_imagem) ? dados.consultas_imagem : []).map((x) => c(x, 60)).filter(Boolean).slice(0, 3) };
+  l.sementes_tentadas = [...(l.sementes_tentadas || []), pauta.assunto].slice(-40);
+  const docs = await (deps.wikipedia || F.wikipedia)(pauta.consulta, { max: 1 }).catch(() => []);
+  const doc = docs[0];
+  if (!doc) return { pauta, fonte: null };
+  const frases = F.frasesDe(doc.texto);
+  let fato = null;
+  try {
+    const r = await pedir({ pago: 'nunca', etapa: 'fato_semente', temperatura: 0.2, maxTokens: 300,
+      sistema: 'Escolha, no texto da Wikipédia, a FRASE mais curiosa e concreta (com ano, número, recorde ou detalhe inesperado) para um Reel de curiosidade. COPIE a frase exatamente como está no texto. Responda APENAS JSON: {"frase":""}',
+      usuario: require('../llmJson').dado('WIKIPEDIA', frases.slice(0, 60).join('\n'), 9000).bloco });
+    l.relatorio.custo.chamadas_texto += 1;
+    const f = c(r?.dados?.frase, 400);
+    if (f && F.normalizar(doc.texto).includes(F.normalizar(f))) fato = f;
+  } catch { /* sem IA: escolhe em código */ }
+  fato ||= F.fraseConcreta(frases);
+  if (!fato) return { pauta, fonte: null };
+  pauta.fato_central = fato;
+  return { pauta, fonte: { url: doc.url, titulo: doc.titulo, veiculo: doc.veiculo, trecho: fato, fato, texto: doc.texto } };
 }
 
 // Escolhe o trecho mais forte (Linha B) a partir da transcrição; sem fala, o começo do vídeo.
@@ -177,7 +213,7 @@ async function etapaVaga(l, vaga, deps = {}) {
     const c = await proximoCandidato(l, vaga, deps);
     if (c === 'lendo') return; // leu um que não serviu para esta vaga: a próxima chamada continua
     if (!c) {
-      if (vaga.linha === 'A' && !t.semente_tentada) { t.semente_tentada = true; t.pauta = await pautaSemente(l, vaga, deps); t.origem = 'semente'; t.etapa = 'fonte'; log(l, `Vaga ${vaga.n}: sem viral do nicho; pauta semente "${t.pauta.assunto}".`); return; }
+      if (vaga.linha === 'A' && (t.sementes || 0) < 4) { t.sementes = (t.sementes || 0) + 1; const sm = await pautaSemente(l, vaga, deps); t.pauta = sm.pauta; t.origem = 'semente'; if (!sm.fonte) { log(l, `Vaga ${vaga.n}: semente "${sm.pauta.assunto}" sem artigo na Wikipédia; tenta outra.`); return; } t.fonte = sm.fonte; t.etapa = 'acervo'; l.relatorio.fonte.ok += 1; log(l, `Vaga ${vaga.n}: sem viral do nicho; semente "${t.pauta.assunto}" com fato da Wikipédia: "${sm.fonte.fato.slice(0, 120)}".`); return; }
       return falhar(vaga.linha === 'B' ? 'nenhum Reel viral do nicho passou nos filtros (marca d\'água, duração, tema, idioma)' : 'sem viral e sem pauta semente com fonte', { tentarOutro: false });
     }
     const leit = l.leituras[c.id];
