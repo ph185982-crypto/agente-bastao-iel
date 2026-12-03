@@ -304,3 +304,9 @@ test('pauta semente: o fato é uma frase REAL do artigo da Wikipédia (a fonte p
   assert.match(v.trabalho.fonte.trecho, /^O Romi-Isetta foi um automóvel produzido no Brasil entre 1956 e 1961/);
   assert.ok(texto.includes(v.trabalho.fonte.trecho), 'trecho literal');
 });
+
+test('fiscal: "anos 80", "década de 90" e "anos 80 e 90" são época, não número sem fonte', () => {
+  const Ro2 = require('./roteiro');
+  assert.deepStrictEqual(Ro2.numerosForaDaFonte(['Se você cresceu nos anos 80 e 90, lembra disso.', 'Na década de 70 era assim.', 'Nos anos 80/90 todo mundo tinha.'], 'texto sem números'), []);
+  assert.deepStrictEqual(Ro2.numerosForaDaFonte(['Foram 300 mil unidades nos anos 80.'], 'texto sem números'), ['300 mil']);
+});
