@@ -31,7 +31,7 @@ COMO ESCREVER (igual ao exemplo):
 - "capa": UMA frase de 8 a 14 palavras com o nome da marca e o fato do começo que quase ninguém sabe (o que ela vendia, fazia ou era antes de ser o que é). O trecho surpreendente vai entre **asteriscos**. Sem pergunta e sem dois-pontos.
 - "telas": exatamente 5, nesta ordem de "papel", cada uma com 18 a 40 palavras (CONTE as palavras: tela com mais de 40 fica apertada no celular):
   1. "origem": começa com "Pois é." e diz quando e onde a marca começou (em **negrito**) e o que ela era no começo.
-  2. "fundador": começa com "Quem começou tudo foi" e o nome (em **negrito**); depois, o que essa pessoa fazia ou buscava, só o que a fonte conta.
+  2. "fundador": começa com "Quem começou tudo foi" e o nome (em **negrito**); depois, o que essa pessoa fazia ou buscava, só o que a fonte conta. Se a FONTE não diz quem fundou, NÃO escreva esta tela (as outras 4 continuam).
   3. "virada": começa com "Mas" e conta como o negócio foi mudando com os anos. Três parágrafos curtos.
   4. "marco": começa com o ano e o acontecimento em **negrito** ("**Em 1969, nasceu a …**"): o momento que aproximou a marca do que ela é hoje.
   5. "hoje": liga o começo ao que a marca virou ("A empresa que começou … acabou …") e fecha com uma frase curta sobre o tempo que isso levou.
@@ -43,7 +43,7 @@ COMO ESCREVER (igual ao exemplo):
 FATOS (regra mais importante):
 - Use SÓ o que está no texto da FONTE. Não complete com o que você sabe. Número, ano, nome e lugar: exatamente como estão na FONTE.
 - NÃO FAÇA CONTA. Nada de "há mais de 130 anos", "mais de 60 países", "quase um século" com número que você calculou ou arredondou. Só entra número que está ESCRITO na FONTE, do mesmo jeito. Na dúvida, escreva sem número ("há muito tempo", "décadas depois").
-- Se a FONTE não diz quem fundou, a tela "fundador" conta quem tocava o negócio no começo segundo a FONTE; nunca invente um nome.
+- Se a FONTE não diz quem fundou, pule a tela "fundador"; nunca invente um nome.
 - Não invente intenção, sentimento nem bastidor ("ele sonhava", "ninguém acreditava") se a FONTE não diz.
 - Para a capa e para cada tela, copie em "trechos" de 1 a 3 frases da FONTE, palavra por palavra, que provam o que a tela diz.
 - "foto": o que a foto ideal daquela tela mostra, em português (ex.: "a primeira loja", "o fundador", "a fábrica nos anos 70"). "busca": 2 a 4 palavras em INGLÊS para procurar essa foto num acervo (ex.: "Nintendo hanafuda cards").
@@ -83,6 +83,14 @@ function sustentar(texto, trechos, fonteTexto) {
   return a ? { trecho: a.trecho, via: 'codigo' } : null;
 }
 
+// Quanto das palavras importantes do texto aparece em algum lugar do artigo (0 a 1). Compara pelo radical (6 letras).
+const PARADAS_R = new Set('esse essa isso este esta pela pelo mais muito quando como depois antes ainda sempre nunca anos tempo coisa coisas gente empresa marca pois acabou virou foram foi era eram tinha teve fazer feito noite decadas mudancas decisoes comecou comecar acabou entrando entrou'.split(' '));
+function palavrasNaFonte(texto, fonteTexto) {
+  const radicais = (t) => Fonte.normalizar(t).replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter((w) => w.length >= 5 && !PARADAS_R.has(w)).map((w) => w.slice(0, 6));
+  const ps = [...new Set(radicais(semMarca(texto)))]; if (!ps.length) return 1;
+  const f = new Set(radicais(fonteTexto));
+  return ps.filter((w) => f.has(w)).length / ps.length;
+}
 const PROPAGANDA = /\b(ic[oô]nic[ao]s?|revolucion[aá]ri[ao]s?|gigante global|l[ií]der absolut[ao]|imp[eé]rio bilion[aá]rio)\b/i;
 // Fiscal em código. Devolve { motivos, evidencias }: motivos vazio = aprovado; evidencias = trecho literal por tela.
 function fiscal(r, { marca, fonteTexto }) {
@@ -94,7 +102,9 @@ function fiscal(r, { marca, fonteTexto }) {
   if (!/\*\*[^*]{3,}\*\*/.test(r.capa)) m.push('a capa precisa de um trecho entre **asteriscos**');
   if (/[?:]/.test(semMarca(r.capa))) m.push('a capa é uma afirmação, sem pergunta e sem dois-pontos');
   const ordem = r.telas.map((t) => t.papel).join(',');
-  if (ordem !== PAPEIS.join(',')) m.push(`as telas têm de ser exatamente estas, nesta ordem: ${PAPEIS.join(', ')} (vieram: ${ordem || 'nenhuma'})`);
+  // Sem fundador na fonte (Netflix, 04/12), o carrossel sai com 6 telas: a ordem das outras continua obrigatória.
+  const semFundador = PAPEIS.filter((p) => p !== 'fundador').join(',');
+  if (ordem !== PAPEIS.join(',') && ordem !== semFundador) m.push(`as telas têm de ser exatamente estas, nesta ordem: ${PAPEIS.join(', ')} (vieram: ${ordem || 'nenhuma'})`);
   for (const t of r.telas) {
     const n = nPalavras(t.texto);
     // Até 60 passa (04/12: o Guaraná caiu 3 vezes com 50 a 66 palavras). A arte confere se cabe; tela longa demais para
@@ -119,7 +129,12 @@ function fiscal(r, { marca, fonteTexto }) {
   if (s0) ev.capa = s0; else m.push('a capa não tem uma frase da FONTE que a sustente (copie o trecho palavra por palavra)');
   for (const t of r.telas) {
     const s = sustentar(t.texto, t.trechos, fonteTexto);
-    if (s) ev[t.papel] = s; else m.push(`a tela "${t.papel}" não tem uma frase da FONTE que a sustente (copie o trecho palavra por palavra)`);
+    // "virada" e "hoje" costumam resumir várias frases do artigo: sem número nem ano, passam sem trecho literal (o texto
+    // não afirma dado novo; os números das outras telas continuam presos à fonte).
+    // Ainda assim, as palavras importantes da tela têm de estar no artigo (pelo menos metade): bastidor inventado ("ele sonhava
+    // desde criança") não passa.
+    const resumo = ['virada', 'hoje'].includes(t.papel) && !M.extrairNumeros(semMarca(t.texto)).filter(M.exigeOrigem).length && palavrasNaFonte(t.texto, fonteTexto) >= 0.5;
+    if (s) ev[t.papel] = s; else if (!resumo) m.push(`a tela "${t.papel}" não tem uma frase da FONTE que a sustente (copie o trecho palavra por palavra)`);
   }
   return { motivos: m, evidencias: ev };
 }

@@ -48,6 +48,9 @@ test('roteiro: o modelo do Pedro passa; ano trocado, trecho inventado, pedido de
   assert.match(com((d) => { d.fecho = 'Siga para ver **mais histórias** assim.'; }), /não peça para seguir/);
   assert.match(com((d) => { d.capa = 'Ela **já vendeu peixe seco** antes de fabricar celular no mundo.'; }), /nome da marca/);
   assert.match(com((d) => { d.telas.pop(); }), /nesta ordem/);
+  assert.doesNotMatch(com((d) => { d.telas.splice(1, 1); }), /nesta ordem/, 'sem fundador na fonte: 6 telas valem');
+  assert.doesNotMatch(com((d) => { d.telas[4].trechos = []; d.telas[4].texto = 'A empresa que começou vendendo alimentos virou uma gigante da tecnologia.\n\nNão foi do dia pra noite. Foram décadas de mudanças e decisões.'; }), /"hoje" não tem/, 'tela-resumo sem número passa');
+  assert.match(com((d) => { d.telas[4].trechos = []; d.telas[4].texto = 'A empresa que começou vendendo alimentos hoje atua em 74 países.\n\nNão foi do dia pra noite. Foram décadas de mudanças e decisões.'; }), /"hoje" não tem|número que não está/, 'com número, continua precisando da fonte');
   assert.match(com((d) => { d.capa = 'A **icônica Samsung já vendeu peixe seco** antes de fabricar celular.'; }), /propaganda/);
   const telas = R.telasDe(R.normalizar(ROTEIRO()), 'Samsung');
   assert.strictEqual(telas.length, 7);
