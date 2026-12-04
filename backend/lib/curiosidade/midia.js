@@ -120,11 +120,15 @@ async function ler({ imagens = [], legenda = '', transcricao = '', handle = '' }
     for (const modelo of await VT.modelosDe(m, f)) {
       if (Date.now() - t0 > prazoMs * 2) break;
       try {
-        const r = await f(`${m.base}/chat/completions`, { method: 'POST', signal: AbortSignal.timeout(prazoMs), headers: { Authorization: `Bearer ${process.env[m.env]}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify(m.provedor === 'openai' ? { model: modelo, messages: msgs, max_completion_tokens: 1600, reasoning_effort: 'low', response_format: { type: 'json_object' } } : { model: modelo, messages: msgs, temperature: 0.2, max_tokens: 1400, response_format: { type: 'json_object' }, ...(/^gemini-3/.test(modelo) ? { reasoning_effort: 'low' } : {}) }) });
-        const corpo = await r.text();
+        const pedir = (json) => f(`${m.base}/chat/completions`, { method: 'POST', signal: AbortSignal.timeout(prazoMs), headers: { Authorization: `Bearer ${process.env[m.env]}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify(m.provedor === 'openai' ? { model: modelo, messages: msgs, max_completion_tokens: 1600, reasoning_effort: 'low', ...(json ? { response_format: { type: 'json_object' } } : {}) } : { model: modelo, messages: msgs, temperature: 0.2, max_tokens: 1400, ...(json ? { response_format: { type: 'json_object' } } : {}), ...(/^gemini-3/.test(modelo) ? { reasoning_effort: 'low' } : {}) }) });
+        let r = await pedir(true); let corpo = await r.text();
+        // 400: vários modelos de visão não aceitam response_format junto com imagem. Tenta de novo sem (o JSON é extraído do texto).
+        if (r.status === 400) { r = await pedir(false); corpo = await r.text(); }
+        const motivo = () => { try { const j = JSON.parse(corpo); return String(j.error?.code || j.error?.type || j.error?.message || '').slice(0, 40); } catch { return ''; } };
         if (!r.ok && [401, 403].includes(r.status)) { erros.push(`${m.provedor} ${r.status}`); break; }
-        if (!r.ok) { erros.push(`${m.provedor}/${modelo} ${r.status}`); continue; }
+        if (!r.ok && r.status === 429 && m.pago) { erros.push(`${m.provedor}/${modelo} 429 ${motivo()}`); break; }
+        if (!r.ok) { erros.push(`${m.provedor}/${modelo} ${r.status}${r.status === 404 ? '' : ` ${motivo()}`}`); continue; }
         const txt = JSON.parse(corpo)?.choices?.[0]?.message?.content || '';
         const dados = JSON.parse(txt.slice(txt.indexOf('{'), txt.lastIndexOf('}') + 1));
         if (m.pago) { try { await require('../gastoIa').registrar(modelo, JSON.parse(corpo)?.usage, { etapa: 'visao_curiosidade' }); } catch { /* registro não derruba */ } }
@@ -134,7 +138,7 @@ async function ler({ imagens = [], legenda = '', transcricao = '', handle = '' }
   }
   // Resumo por provedor (4 modelos do Groq em 404 não escondem o que houve com os outros).
   const porProv = {}; for (const e of erros) { const k = e.split(/[/:\s]/)[0]; (porProv[k] ||= []).push(e.slice(k.length).replace(/^[/:\s]+/, '')); }
-  const resumo = Object.entries(porProv).map(([k, v]) => `${k}: ${[...new Set(v.map((x) => x.replace(/^[^ ]+ (\d{3})$/, '$1')))].join(', ').slice(0, 90)}`).join(' | ');
+  const resumo = Object.entries(porProv).map(([k, v]) => `${k}: ${[...new Set(v.map((x) => x.replace(/^[^ ]+ (404)$/, '$1')))].join(', ').slice(0, 160)}`).join(' | ');
   throw Object.assign(new Error(`Leitura da mídia indisponível: ${resumo.slice(0, 500) || 'nenhuma IA com visão configurada'}`), { code: 'VISAO', status: 503 });
 }
 
