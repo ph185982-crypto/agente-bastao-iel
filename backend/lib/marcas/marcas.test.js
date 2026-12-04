@@ -124,3 +124,29 @@ test('passo do piloto: uma marca por rodada até a meta; marca que não rende fi
   assert.strictEqual((await Mc.passo({ mix: { historia: 0 } }, est, {}, { agora, dia, deps })), null);
   const r2 = { avisos: [] }; await Mc.passo(cfg, { criados: [] }, r2, { agora, dia, deps, restante: () => 90000 }); assert.match(r2.marcas.parado, /sem tempo/);
 });
+
+test('posts pedidos pelo Pedro: o modelo da Samsung entra com as 7 artes dele inteiras e a Lamborghini com o roteiro fixo; os dois aprováveis e criados uma vez', async () => {
+  const a = Object.assign(arm.memoria(), { duravel: true }); arm._definir(a);
+  const G = require('../../../static/qualityGates'); const Mo = require('../../../static/contentModel'); const conta = require('../account').ACCOUNT.ig_id;
+  const Se = require('./sementes');
+  const artigoLambo = { titulo: 'Lamborghini', url: 'https://pt.wikipedia.org/wiki/Lamborghini', veiculo: 'Wikipédia', texto: `A Automobili Lamborghini é uma fabricante italiana de automóveis esportivos de luxo e de alto desempenho, criada originalmente para competir com a Ferrari. ${'Abertura. '.repeat(300)}\n\n== História ==\nFundada em 1963 por Ferruccio Lamborghini (1916–1993) como uma filial da sua bem-sucedida fábrica de tratores Lamborghini Trattori, que produzia tratores com motores de tanques da Segunda Guerra Mundial. Instalou-se em Sant’Agata Bolognese e contratou uma série de engenheiros de renome para construir os seus carros, como foi o caso de Giotto Bizzarrini (responsável pela criação da Ferrari 250 GTO), Giampaolo Dallara e Paolo Stanzani.\n\nEm 1964, foi produzido o primeiro carro Lamborghini, o modelo 350 GT, que combinava um chassi desenhado por Dallara com um motor V12 concebido por Bizzarrini. Ainda em 1966, foi lançado o mítico Lamborghini Miura. No entanto, a empresa estava há muito tempo em dificuldades financeiras e em 1981 tinha sido vendida aos irmãos Mimram, que revitalizaram a marca.` };
+  const cands = [cand('Lamborghini Reventón'), cand('Ferruccio lamborghini', 'artigo', { descricao: "anni '70 Ferruccio Lamborghini fotografato tra un trattore e una vettura" }), cand('1968ish Bertone Lamborghini', 'fundador'), cand('Lamborghini 22PS 1951', 'fundador'), cand('Lamborghini 350 GT - Concorso', 'busca')];
+  const deps = { marcas: { artigo: async () => artigoLambo, candidatas: async () => ({ candidatas: cands, erros: [] }), baixar: async () => foto('#556677') } };
+  const est = {}; const r = { avisos: [] };
+  const out = await Se.passo(est, r, { deps });
+  assert.strictEqual(out.length, 2); assert.ok(out.every((x) => /em Aprovar/.test(x)), out.join(' | '));
+  const sam = (await a.conteudos.obter(conta, est.sementes_marca.samsung.id)).doc; const lam = (await a.conteudos.obter(conta, est.sementes_marca.lamborghini.id)).doc;
+  for (const c of [sam, lam]) { assert.strictEqual(c.status, 'em_revisao'); assert.deepStrictEqual(G.avaliar(c, { conta: Mo.ACCOUNT_PIN }).bloqueios.map((b) => `${b.id}: ${b.detalhe || b.titulo}`), []); assert.strictEqual(Mo.versaoAtiva(c).slides.length, 7); }
+  assert.ok(Mo.versaoAtiva(sam).slides.every((s) => s.layout === 'foto_inteira' && s.imagem_id), 'as artes do Pedro vão inteiras');
+  const d = (await a.arquivos.obter(conta, `img:${Mo.versaoAtiva(sam).slides[0].imagem_id}`)).dados; const meta = await sharp(Buffer.from(d)).metadata();
+  assert.deepStrictEqual([meta.width, meta.height], [1080, 1350]);
+  assert.match(Mo.versaoAtiva(lam).slides[0].texto, /Lamborghini nasceu de uma fábrica de tratores/); assert.strictEqual(lam.imagens.length, 5);
+  assert.deepStrictEqual(est.marcas_hist.map((h) => h.marca), ['Samsung', 'Lamborghini'], 'as duas marcas não se repetem no motor');
+  // segunda rodada: nada novo
+  const antes = (await a.conteudos.listar(conta)).length;
+  assert.deepStrictEqual(await Se.passo(est, { avisos: [] }, { deps }), []);
+  assert.strictEqual((await a.conteudos.listar(conta)).length, antes);
+  // falha: tenta até 3 vezes e para
+  const est2 = {}; for (let i = 0; i < 5; i++) await Se.passo(est2, { avisos: [] }, { deps: { samsung: async () => { throw new Error('x'); }, lamborghini: async () => ({ id: 'c_l', titulo: 'L' }) } });
+  assert.strictEqual(est2.sementes_marca.samsung.tentativas, 3); assert.strictEqual(est2.sementes_marca.lamborghini.id, 'c_l');
+});
