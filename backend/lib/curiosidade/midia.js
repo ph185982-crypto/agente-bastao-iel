@@ -114,6 +114,8 @@ async function ler({ imagens = [], legenda = '', transcricao = '', handle = '' }
   // Gratuitos primeiro. Reserva PAGA (OpenAI) por último: autorizada pelo Pedro em 04/12 ("as duas coisas"), só com
   // IA_OPENAI=1 e dentro do teto mensal (gastoIa: US$ 5/mês, ritmo diário). Cada leitura custa uma fração de centavo.
   let pagoOk = false; try { pagoOk = process.env.IA_OPENAI === '1' && await require('../gastoIa').podeGastar(); } catch { pagoOk = false; }
+  // Diz no erro quem nem foi tentado (sem chave, ou a reserva paga desligada/sem teto): é o que falta para a leitura voltar.
+  for (const x of VT.MODELOS) { if (!process.env[x.env]) erros.push(`${x.provedor}: sem chave`); else if (x.pago && !pagoOk) erros.push(`${x.provedor}: reserva paga ${process.env.IA_OPENAI === '1' ? 'sem teto hoje' : 'desligada (IA_OPENAI)'}`); }
   for (const m of VT.MODELOS.filter((x) => process.env[x.env] && (!x.pago || pagoOk))) {
     for (const modelo of await VT.modelosDe(m, f)) {
       if (Date.now() - t0 > prazoMs * 2) break;
@@ -130,7 +132,10 @@ async function ler({ imagens = [], legenda = '', transcricao = '', handle = '' }
       } catch (e) { erros.push(`${m.provedor}/${modelo}: ${String(e.message).slice(0, 80)}`); }
     }
   }
-  throw Object.assign(new Error(`Leitura da mídia indisponível: ${erros.join(' | ').slice(0, 400) || 'nenhuma IA com visão configurada'}`), { code: 'VISAO', status: 503 });
+  // Resumo por provedor (4 modelos do Groq em 404 não escondem o que houve com os outros).
+  const porProv = {}; for (const e of erros) { const k = e.split(/[/:\s]/)[0]; (porProv[k] ||= []).push(e.slice(k.length).replace(/^[/:\s]+/, '')); }
+  const resumo = Object.entries(porProv).map(([k, v]) => `${k}: ${[...new Set(v.map((x) => x.replace(/^[^ ]+ (\d{3})$/, '$1')))].join(', ').slice(0, 90)}`).join(' | ');
+  throw Object.assign(new Error(`Leitura da mídia indisponível: ${resumo.slice(0, 500) || 'nenhuma IA com visão configurada'}`), { code: 'VISAO', status: 503 });
 }
 
 module.exports = { ffmpeg, sondar, comPasta, quadros, transcrever, ler, normalizarLeitura, descartaPorMarca, SISTEMA };

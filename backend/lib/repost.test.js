@@ -214,3 +214,20 @@ test('legenda do repost: a chamada "Segue o @pedro_destrava pra" sai UMA vez, me
     assert.match(r.legenda, /Segue o @pedro_destrava pra ver mais curiosidades\.$/);
   }
 });
+
+test('visão fora do ar: o viral não é queimado (não entra no histórico) e a rodada para no primeiro erro', async () => {
+  const handles = require('./reciclagem/paginasRepost').PAGINAS.slice(0, 3).map((p) => p.handle);
+  const itens = handles.map((h, i) => it({ id: `vz${i}`, legenda: ['Fusca azul restaurado depois de trinta anos parado na garagem', 'Ponte gigante construída sobre o rio em tempo recorde', 'Fábrica antiga de brinquedos de lata no interior paulista'][i], conta: { handle: h, idioma: 'pt' }, publicado_em: new Date(Date.now() - 5 * 86400000).toISOString() }));
+  const P = new Set(handles.map((h) => h.toLowerCase()));
+  assert.ok(Rp.fila(itens, { paginasRepost: P, precisa: 10 }).length >= 2, 'os itens do teste são candidatos');
+  let tentou = 0; let cfg = {};
+  const a = { duravel: true, config: { obter: async () => cfg, salvar: async (_c, d) => { cfg = { ...cfg, ...d }; } } };
+  const deps = { armazem: a, coletar: { listar: async () => itens }, baixarImagem: async () => Buffer.alloc(2000), ler: async () => { tentou += 1; throw Object.assign(new Error('Leitura da mídia indisponível: groq: 404'), { code: 'VISAO' }); } };
+  const p = await Rp.passo({ n: 3, deps, restanteMs: () => 200000 });
+  assert.strictEqual(tentou, 1, 'para no primeiro erro de visão');
+  assert.strictEqual(p.criados.length, 0); assert.ok(p.barrados[0].visao);
+  assert.ok(!(cfg.repost_historico || []).some((h) => h.falhou), 'não grava falha de visão no histórico');
+  // falha antiga de 04/12 sem motivo (era visão) não bloqueia o viral
+  const hist = [{ em: new Date().toISOString(), dia: '2026-12-04', permalink: itens[0].permalink, falhou: true }];
+  assert.ok(Rp.fila(itens, { paginasRepost: P, historico: hist, precisa: 10 }).some((x) => x.item.id === 'vz0'));
+});
