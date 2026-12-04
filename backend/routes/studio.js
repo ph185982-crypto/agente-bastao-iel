@@ -43,7 +43,8 @@ async function publicarEmSegundoPlano(c){
     st.polls=(st.polls||0)+1;
     const reg=await studio.ler(c.id);if(reg.doc.studio?.job!==st.job)return;
     if(st.polls>120){await require('../lib/top/relogio').agendarEm(Date.now()+120000).catch(()=>{});return;} // o relógio retoma em 2 min
-    const espera=st.polls<=10?4000:st.polls<=40?8000:15000;
+    // Limite de chamadas da Meta: cada consulta gasta cota. Espera 5 min em vez de insistir a cada 15 s.
+    const espera=p.limite?300000:st.polls<=10?4000:st.polls<=40?8000:15000;
     reg.doc.studio.polls=st.polls;
     if(require('../lib/nuvem/tarefas').comFila())reg.doc.studio.adiar_ate=new Date(Date.now()+espera).toISOString();
     await armazem().conteudos.salvar(ACCOUNT.ig_id,c.id,reg.doc,reg.rev);

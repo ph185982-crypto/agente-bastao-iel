@@ -308,7 +308,7 @@ async function avancar(id) {
     // Rede, limite e token NÃO viram erro do item: o container vale por 24 h. Fica no log (04/12: um "Postar agora"
     // ficou 25 min em laço sem nenhuma pista do motivo).
     console.warn(`[publicador] ${id}: consulta do container falhou (${m.tipo}, código ${m.code ?? '-'}/${m.subcode ?? '-'}): ${String(m.mensagem_original || m.amigavel).slice(0, 240)}`);
-    return resposta({ ...p, dados: { ...p.dados, aviso_temporario: m.amigavel, reconectar: m.tipo === 'token' } });
+    return { ...resposta({ ...p, dados: { ...p.dados, aviso_temporario: m.amigavel, reconectar: m.tipo === 'token' } }), limite: m.tipo === 'limite' };
   }
   if (st.status_code !== 'FINISHED' && st.status_code !== 'PUBLISHED') console.warn(`[publicador] ${id}: container ${st.status_code} (${String(st.status || '').slice(0, 160)}); criado há ${Math.round((Date.now() - Date.parse(p.dados.containers_em || p.iniciada_em)) / 1000)} s`);
   if (st.status_code === 'IN_PROGRESS') return resposta(p);

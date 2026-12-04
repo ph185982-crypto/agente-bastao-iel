@@ -374,10 +374,15 @@ async function varrerSePreciso(est, r, { agora, deps, restante }) {
       if (Co.disponivel()) {
         const ec = await Co.lerEstado();
         const ultima = Math.max(Date.parse(ec.ultima_coleta?.em || 0) || 0, Date.parse(ec.varredura_piloto_em || 0) || 0);
+        // Publicação em andamento tem prioridade na cota da Meta: com post esperando para sair, a varredura fica para depois.
+        let publicando = 0; try { publicando = (await (deps.listarPublicacoes || require('../publicador').listarPublicacoes)()).filter((p) => ['iniciada', 'aguardando_processamento', 'publicando_final'].includes(p.estado)).length; } catch { publicando = 0; }
+        if (publicando) { r.varredura = { adiada: `${publicando} publicação(ões) em andamento` }; return; }
         if (agora - ultima >= VARREDURA_MS) {
           await Co.salvarEstado({ varredura_piloto_em: new Date(agora).toISOString() });
-          const v = await Co.coletar({ origem: 'piloto', deps: { orcamentoMs: 35000, maxClassificar: 30 } });
-          r.varredura = { contas: v.instagram?.contas_lidas ?? null, novos: v.novos ?? 0, recusadas: (v.instagram?.recusadas || []).length };
+          // 30 páginas por varredura (rodízio: as lidas há mais tempo primeiro), não 90: a cada 2 h, as 90 são cobertas em 6 h
+          // e a cota de chamadas da Meta não estoura.
+          const v = await Co.coletar({ origem: 'piloto', deps: { orcamentoMs: 35000, maxClassificar: 30, maxContas: 30 } });
+          r.varredura = { contas: v.instagram?.contas_lidas ?? null, novos: v.novos ?? 0, recusadas: (v.instagram?.recusadas || []).length, ...(v.instagram?.freada_em_pct != null ? { freada_cota_meta_pct: v.instagram.freada_em_pct } : {}) };
           est.reposts_espera_ate = null; // itens novos: tenta já
         }
       }

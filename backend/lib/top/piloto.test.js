@@ -446,6 +446,17 @@ test('passo dos reposts: completa o mix + reserva do dia, registra a linha e var
   assert.strictEqual(co2.chamadas.length, 0);
 });
 
+test('varredura cede a vez: com publicação em andamento ela é adiada, e lê 30 páginas por vez', async () => {
+  const cfg = { ...Pi.PADRAO, mix: { repost: 3 }, reserva: 1 }; const pedidos = [];
+  const co = coletarFalso(null); const coletar0 = co.coletar; co.coletar = async (o) => { pedidos.push(o.deps); return coletar0(o); };
+  const base = { coletar: co, reposts: async () => ({ criados: [], barrados: [], candidatos: 0 }) };
+  const o = { agora: SP('2026-12-04', '12:00'), dia: '2026-12-04', restante: () => 200000 };
+  const r1 = { avisos: [] }; await Pi.passoReposts(cfg, { criados: [] }, r1, { ...o, deps: { ...base, listarPublicacoes: async () => [{ estado: 'aguardando_processamento' }] } });
+  assert.match(r1.varredura.adiada, /1 publicação/); assert.strictEqual(pedidos.length, 0);
+  const r2 = { avisos: [] }; await Pi.passoReposts(cfg, { criados: [] }, r2, { ...o, deps: { ...base, listarPublicacoes: async () => [{ estado: 'publicada' }] } });
+  assert.strictEqual(pedidos.length, 1); assert.strictEqual(pedidos[0].maxContas, 30);
+});
+
 test('passo dos reposts: sem viral, espera a próxima varredura em vez de gastar as rodadas do dia', async () => {
   const cfg = { ...Pi.PADRAO, mix: { repost: 34 }, reserva: 4 };
   const est = { criados: [] }; const r = { avisos: [] }; let pedidos = 0;
