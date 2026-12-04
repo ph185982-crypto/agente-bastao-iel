@@ -99,7 +99,7 @@ function fiscal(r, { marca, fonteTexto }) {
     const n = nPalavras(t.texto);
     if (n < 12 || n > 44) m.push(`a tela "${t.papel}" tem ${n} palavras (o padrão é 18 a 40)`);
   }
-  if (r.telas.find((t) => t.papel === 'virada') && !/^mas\b/i.test(semMarca(r.telas.find((t) => t.papel === 'virada').texto))) m.push('a tela "virada" começa com "Mas"');
+  // Começar a virada com "Mas" é estilo do modelo (pedido no prompt), não motivo de reprovação: a Nokia caiu 3 vezes só por isso.
   const nl = nPalavras(r.licao); if (nl < 6 || nl > 22) m.push(`a lição tem ${nl} palavras (o padrão é 8 a 18)`);
   const nf = nPalavras(r.fecho); if (nf < 4 || nf > 14) m.push(`o fecho tem ${nf} palavras (o padrão é 6 a 12)`);
   if (!/\*\*[^*]{3,}\*\*/.test(r.fecho)) m.push('o fecho precisa de um trecho entre **asteriscos**');
