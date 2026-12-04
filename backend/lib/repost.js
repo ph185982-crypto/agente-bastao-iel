@@ -100,7 +100,7 @@ async function montar(item, { fundo: fundoPedido = 'auto', deps = {}, moldesHoje
   let capa = null; let leitura = null;
   if (capaUrl && !deps.semVisao) {
     try { capa = await baixarImagem(capaUrl, deps); } catch { /* sem capa: lê só a legenda */ }
-    if (capa) { try { leitura = (await (deps.ler || require('./curiosidade/midia').ler)({ imagens: [capa], legenda: item.legenda || '', handle: item.conta?.handle || '' })).leitura; } catch (e) { throw Object.assign(new Error(`não consegui ver a imagem: ${String(e.message).replace(/^Leitura da mídia indisponível: /, '').slice(0, 300)}`), { code: 'VISAO', status: 503 }); } }
+    if (capa) { try { leitura = (await (deps.ler || require('./curiosidade/midia').ler)({ imagens: [capa], legenda: item.legenda || '', handle: item.conta?.handle || '' })).leitura; } catch (e) { throw Object.assign(new Error(`não consegui ver a imagem: ${String(e.message).replace(/^Leitura da mídia indisponível: /, '').slice(0, 420)}`), { code: 'VISAO', status: 503 }); } }
   }
   if (leitura) {
     const f = Rg.filtrarConteudo({ descricao: leitura.descricao, legenda: item.legenda || '', flags: leitura.sinais, idioma: leitura.idioma, depende_fala: leitura.depende_fala, nicho: leitura.nicho === 'fora' ? null : leitura.nicho });
@@ -175,7 +175,7 @@ async function passo({ n, max = 4, agora = Date.now(), restanteMs = () => 60000,
     } catch (e) {
       // Visão fora do ar é passageiro: o post NÃO entra no histórico (volta a ser candidato) e a rodada para aqui
       // (os próximos dariam o mesmo erro). Antes ele virava "falhou" e o viral se perdia.
-      if (e.code === 'VISAO') { barrados.push({ item_id: x.item.id, motivo: String(e.message).slice(0, 320), visao: true }); break; }
+      if (e.code === 'VISAO') { barrados.push({ item_id: x.item.id, motivo: String(e.message).slice(0, 440), visao: true }); break; }
       barrados.push({ item_id: x.item.id, motivo: String(e.message).slice(0, 120) });
       novos.push({ em: new Date(agora).toISOString(), dia: hoje, permalink: x.item.permalink, pagina: null, assunto: null, falhou: true, motivo: String(e.code || e.message).slice(0, 60) });
     }
