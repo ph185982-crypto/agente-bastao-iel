@@ -19,6 +19,7 @@ import { SecaoPublico } from "@/components/canais/Publico";
 import { PERIODOS, ROTULO_PERIODO, ddmm, parsePeriodo, resolverPeriodo } from "@/lib/dashboards/periodo";
 import { atualizarAnunciosAgora, atualizarGoogleAgoraAcao, atualizarInstagramAgora, desconectarAnuncios, desconectarGoogleAcao, desconectarInstagram, reiniciarContagemAcao, salvarAlertaGastoAcao, salvarTetoMetaAcao } from "../canais-actions";
 import { credencialGestaoDisponivel } from "@/lib/channels/meta-gestao";
+import { mensagemAmigavel } from "@/lib/erros/amigavel";
 
 type Estado = { rotulo: string; cls: string };
 const ST: Record<string, Estado> = {
@@ -73,7 +74,7 @@ export async function AbaCanais({ client, owner, periodo: periodoTxt }: { client
               <li><span>Fonte</span><b>{adsWin ? "Windsor.ai (conector Facebook Ads)" : "Meta Ads com token"}</b></li>
               {adsWin ? <li><span>Chave</span><b>{chaveAds === "anuncios" ? "da agência (WINDSOR_ADS_API_KEY)" : chaveAds === "canal" ? `do canal · termina em ${canal.chaveWindsorHint ?? "····"} (WINDSOR_ADS_API_KEY ausente)` : chaveAds === "plataforma" ? "da plataforma (WINDSOR_API_KEY; WINDSOR_ADS_API_KEY ausente)" : "nenhuma — WINDSOR_ADS_API_KEY ausente neste ambiente"}</b></li> : <li><span>Token</span><b>{canal.temToken ? `do cliente · termina em ${canal.tokenHint ?? "····"}` : canal.usarTokenPlataforma ? `da plataforma (META_ACCESS_TOKEN${tokenDaPlataforma() ? "" : ", ausente neste ambiente"})` : "nenhum — pendente"}</b></li>}
               <li><span>Última coleta</span><b>{canal.lastSyncAt ? ago(canal.lastSyncAt) : "ainda não coletou"}</b></li>
-              {canal.lastError && <li className="late"><span>Último erro</span><b style={{ overflowWrap: "anywhere" }}>{canal.lastError}</b></li>}
+              {canal.lastError && <li className="late"><span>Último erro</span><b style={{ overflowWrap: "anywhere" }} title={canal.lastError}>{mensagemAmigavel(canal.lastError)}</b></li>}
             </ul>
           )}
           {owner && ligado && adsCfg && (

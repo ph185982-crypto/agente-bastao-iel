@@ -49,7 +49,9 @@ const server = http.createServer(async (req, res) => {
   }
   if (p === `/users/${SELLER}`) return send(res, 200, { id: Number(SELLER), nickname: "LOJA_SIMULADA", site_id: "MLB", seller_reputation: { level_id: "4_light_green", power_seller_status: "gold", metrics: { claims: { rate: 0.012 }, delayed_handling_time: { rate: 0.03 }, cancellations: { rate: 0.004 } } } });
   if (p === `/users/${SELLER}/items/search`) return send(res, 200, u.searchParams.get("scroll_id") ? { results: [] } : { results: Object.keys(state.items), scroll_id: "S1" });
-  if (p === "/items") return send(res, 200, u.searchParams.get("ids")!.split(",").map((id) => ({ code: 200, body: state.items[id] })));
+  // /items?ids= foi descontinuado pelo ML (403 ResourceDeprecated): o simulador recusa igual e responde /items/bulk.
+  if (p === "/items" && u.searchParams.get("ids")) return send(res, 403, { message: "Resource deprecated - client no longer allowed to consume this resource", error: "forbidden", status: 403 });
+  if (p === "/items/bulk") return send(res, 200, u.searchParams.get("ids")!.split(",").map((id) => ({ id, status_code: state.items[id] ? 200 : 404, body: state.items[id] ?? { message: "Item not found" } })));
   if (p.startsWith("/items/") && req.method === "GET" && p !== "/items/visits") return send(res, 200, state.items[p.split("/")[2]]);
   if (p === "/items/visits") return send(res, 200, [{ item_id: u.searchParams.get("ids"), total_visits: 1500 }]);
   if (p === `/users/${SELLER}/items_visits`) return send(res, 200, { total_visits: 820 });

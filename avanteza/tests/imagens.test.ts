@@ -34,7 +34,7 @@ function stubFetch(handler: (url: string) => unknown) {
   return { urls, restore: () => { globalThis.fetch = real; } };
 }
 
-test("Mercado Livre: multiget pede thumbnail/secure_thumbnail/pictures numa única chamada e mapeia a foto", async () => {
+test("Mercado Livre: leitura em lote (/items/bulk) pede thumbnail/secure_thumbnail/pictures numa única chamada e mapeia a foto", async () => {
   const f = stubFetch(() => [
     { code: 200, body: { id: "MLB1", title: "A", status: "active", thumbnail: "http://http2.mlstatic.com/D_1-I.jpg", secure_thumbnail: "https://http2.mlstatic.com/D_1-I.jpg", pictures: [{ secure_url: "https://http2.mlstatic.com/D_1-O.jpg" }, { url: "http://http2.mlstatic.com/D_1b-O.jpg" }, { secure_url: "javascript:1" }] } },
     { code: 200, body: { id: "MLB2", title: "B", status: "active", thumbnail: "http://http2.mlstatic.com/D_2-I.jpg" } },
@@ -44,7 +44,8 @@ test("Mercado Livre: multiget pede thumbnail/secure_thumbnail/pictures numa úni
   try {
     const l = await new MercadoLivreAdapter().getListings("t", ["MLB1", "MLB2", "MLB3", "MLB4"]);
     assert.equal(f.urls.length, 1, "sem chamada extra por foto");
-    assert.match(decodeURIComponent(f.urls[0]), /attributes=.*secure_thumbnail,pictures/);
+    // 04/12: o multiget /items?ids= foi descontinuado pelo ML; a leitura em lote é /items/bulk com campos body.*
+    assert.match(decodeURIComponent(f.urls[0]), /\/items\/bulk\?ids=.*attributes=.*body\.secure_thumbnail,body\.pictures/);
     assert.equal(l[0].thumbnail, "https://http2.mlstatic.com/D_1-I.jpg");
     assert.deepEqual(l[0].imageUrls, ["https://http2.mlstatic.com/D_1-O.jpg", "https://http2.mlstatic.com/D_1b-O.jpg"]);
     assert.equal(l[1].thumbnail, "https://http2.mlstatic.com/D_2-I.jpg", "http vira https");

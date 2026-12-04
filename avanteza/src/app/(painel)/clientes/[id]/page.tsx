@@ -20,6 +20,7 @@ import { AbaCanais } from "./AbaCanais";
 import { AbaEntregas } from "./AbaEntregas";
 import { AbaComunicacao } from "./AbaComunicacao";
 import { verComoCliente } from "../mapa-actions";
+import { mensagemAmigavel } from "@/lib/erros/amigavel";
 
 // “Atualizar agora” (aba Canais) coleta 90 dias na Meta dentro da própria ação do servidor.
 export const maxDuration = 120;
@@ -158,7 +159,7 @@ export default async function Cliente({
                   <strong>{a.nickname ?? a.external_user_id}</strong>{" "}
                   <span className={`pill ${a.status === "active" ? "pill-ok" : "pill-danger"}`}>{a.status === "active" ? "Ativa" : a.status === "disabled" ? "Desconectada" : "Reautorizar"}</span>
                   <div className="small muted">{MARKETPLACE_LABEL[a.marketplace as "mercadolivre" | "shopee" | "tiktok"] ?? a.marketplace} · ID {a.external_user_id} · token até {dt(a.token_expires_at)} · coleta {ago(a.last_collected_at)}</div>
-                  {a.last_error && <div className="small down">{a.last_error}</div>}
+                  {a.last_error && <div className="small down" title={a.last_error}>{mensagemAmigavel(a.last_error)}</div>}
                 </div>
                 {a.status === "active" && (
                   <div className="btn-row">
@@ -212,7 +213,7 @@ export default async function Cliente({
               <CopyButton text={report.data.report_text ?? ""} label="Copiar relatório" />
             </div>
             {report.data.summary && <p style={{ marginTop: 8 }}>{report.data.summary}</p>}
-            {report.data.error && <p className="small muted">{report.data.error}</p>}
+            {report.data.error && <p className="small muted">{mensagemAmigavel(report.data.error)}</p>}
             <Link href="/relatorios" className="small">Ver relatório completo ›</Link>
           </>
         ) : (
@@ -323,7 +324,7 @@ export default async function Cliente({
                   <div><strong>{ACTION_LABEL[a.action_type as keyof typeof ACTION_LABEL] ?? a.action_type}</strong> <span className="mono">{a.target_id}</span></div>
                   <span className="pill pill-outline">{STATUS_LABEL[a.status] ?? a.status}</span>
                 </div>
-                <div className="small muted">{dt(a.created_at)} · {a.source}{a.error ? ` · ${a.error}` : ""}</div>
+                <div className="small muted">{dt(a.created_at)} · {a.source}{a.error ? ` · ${mensagemAmigavel(a.error)}` : ""}</div>
               </li>
             ))}
           </ul>

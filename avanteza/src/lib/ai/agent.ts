@@ -249,7 +249,7 @@ export async function runAgentForClient(clientId: string, opts: { force?: boolea
       provider: meta.provider ?? null,
       model: meta.model ?? null,
       usage: (meta.usage as object) ?? null,
-      error: error ?? (useAi ? null : "IA desligada ou sem ANTHROPIC_API_KEY: relatório só com números."),
+      error: error ?? (useAi ? null : "A inteligência artificial está desligada: o relatório saiu só com os números."),
       created_at: new Date().toISOString(),
     },
     { onConflict: "client_id,report_date" },

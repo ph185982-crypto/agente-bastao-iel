@@ -3,6 +3,7 @@ import { userDb } from "@/lib/db";
 import { spDate } from "@/lib/dates";
 import { CopyButton } from "@/components/CopyButton";
 import { dt } from "@/lib/format";
+import { mensagemAmigavel } from "@/lib/erros/amigavel";
 
 export default async function Relatorios({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const sp = await searchParams;
@@ -35,7 +36,7 @@ export default async function Relatorios({ searchParams }: { searchParams: Promi
                 <span className={`pill ${r.status === "ok" ? "pill-ok" : "pill-danger"}`}>{r.status === "ok" ? (r.summary ? "com IA" : "só números") : "erro na IA"}</span>
               </div>
             </div>
-            {r.error && <div className="small muted" style={{ marginTop: 4 }}>{r.error}</div>}
+            {r.error && <div className="small muted" style={{ marginTop: 4 }}>{mensagemAmigavel(r.error)}</div>}
             <pre className="small" style={{ whiteSpace: "pre-wrap", fontFamily: "var(--font)", background: "rgb(var(--tint) / 0.06)", border: "1px solid var(--hairline)", borderRadius: 6, padding: 12, marginTop: 10 }}>{r.report_text}</pre>
             <div className="btn-row" style={{ marginTop: 10 }}>
               <CopyButton text={r.report_text ?? ""} label="Copiar relatório" />

@@ -208,15 +208,21 @@ export class MercadoLivreAdapter implements MarketplaceAdapter {
     return ids.slice(0, max);
   }
 
-  /** Multiget: até 20 IDs por chamada. */
+  /**
+   * Leitura em lote dos anúncios, até 20 IDs por chamada. Desde ~19/11/2026 o Mercado Livre recusa o multiget antigo
+   * `GET /items?ids=` com 403 "Resource deprecated - client no longer allowed to consume this resource" (derrubava a
+   * coleta da Nicoletti e da Ladies). O substituto é `GET /items/bulk?ids=`: os campos vão como `body.<campo>` e a
+   * resposta é uma lista de `{ id, status_code, body }` (o antigo devolvia `{ code, body }`; os dois são aceitos).
+   */
   async getListings(token: string, ids: string[]): Promise<Listing[]> {
     const out: Listing[] = [];
+    const campos = ["status_code", ...ITEM_ATTRIBUTES.split(",").map((c) => `body.${c}`)].join(",");
     for (const group of chunk(ids, 20)) {
-      const r = await fetchJson<Json[]>(
-        `${ML_API}/items?ids=${group.join(",")}&attributes=${ITEM_ATTRIBUTES}`,
-        auth(token),
-      );
-      for (const entry of r) if (entry.code === 200 && entry.body) out.push(mapListing(entry.body));
+      const r = await fetchJson<Json[]>(`${ML_API}/items/bulk?ids=${group.join(",")}&attributes=${campos}`, auth(token));
+      for (const entry of Array.isArray(r) ? r : []) {
+        const status = Number(entry?.status_code ?? entry?.code);
+        if (status === 200 && entry.body) out.push(mapListing(entry.body));
+      }
     }
     return out;
   }
