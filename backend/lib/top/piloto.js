@@ -399,6 +399,7 @@ async function passoReposts(cfg, est, r, { agora, dia, deps, restante }) {
       (r.novos_prontos ||= []).push(`Repost: ${c.headline}`);
     }
     r.reposts = { criados: p.criados.length, barrados: p.barrados.length, candidatos: p.candidatos };
+    if (p.barrados.length) r.reposts_barrados = p.barrados.slice(0, 4).map((b) => b.motivo);
     // Nada saiu: sem candidato, espera 30 min (a próxima varredura libera antes); com candidato barrado, 10 min.
     est.reposts_espera_ate = p.criados.length ? null : new Date(agora + (p.candidatos ? 10 : 30) * 60000).toISOString();
     if (!p.criados.length && !p.candidatos) r.avisos.push('Repost: nenhum post viral novo nas páginas vigiadas agora; tento de novo depois da próxima varredura.');
@@ -666,7 +667,7 @@ async function rodada({ agora = Date.now(), orcamentoMs = ORCAMENTO_MS(), deps =
   est.ultima_rodada = { ...r, avisos: r.avisos.slice(0, 6) };
   await gravarRodada(est, removidos);
   // Resumo nos logs do servidor (a produção é acompanhada de fora pelos logs da Vercel).
-  if (process.env.VERCEL) console.log(`[piloto] rodada ${hora}: ${JSON.stringify({ limpeza: r.limpeza_fila || null, varredura: r.varredura || null, curiosidade: r.curiosidade || null, avisos: (r.avisos || []).slice(0, 4), proxima: r.proxima_em ? new Date(r.proxima_em).toISOString() : null })}`.slice(0, 1500));
+  if (process.env.VERCEL) console.log(`[piloto] rodada ${hora}: ${JSON.stringify({ limpeza: r.limpeza_fila || null, varredura: r.varredura || null, curiosidade: r.curiosidade || null, reposts: r.reposts || null, reposts_barrados: r.reposts_barrados || null, avisos: (r.avisos || []).slice(0, 4), proxima: r.proxima_em ? new Date(r.proxima_em).toISOString() : null })}`.slice(0, 1500));
   return { executou: true, ...r };
 }
 
