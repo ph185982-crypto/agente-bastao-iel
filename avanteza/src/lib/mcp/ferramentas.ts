@@ -19,6 +19,7 @@ import { ordenarPorRisco } from "@/lib/motor/saude";
 import { podeTrabalharMotor, podeVerMotor } from "@/lib/motor/acesso";
 import { ingestCaptura } from "@/lib/motor/capturas";
 import { notificarCaptura } from "@/lib/motor/capturas-api";
+import { ErroSemResponsavel, responsavelObrigatorio } from "@/lib/motor/responsavel";
 import { buscar as buscarGlobal } from "@/lib/busca";
 import { normalizar } from "@/lib/busca/texto";
 import { provedorComercialDoAmbiente, TIPOS_COMERCIAL, type ProvedorComercial } from "@/lib/busca/comercial";
@@ -392,7 +393,7 @@ export const FERRAMENTAS: Ferramenta[] = [
   // ─────────────── Ação (sem exclusão; tudo auditado com via "claude") ───────────────
   def({
     nome: "criar_tarefa", titulo: "Criar tarefa", escrita: true,
-    descricao: "Cria uma ação manual no plano do cliente (aparece em Hoje e no Mapa). Responsável da equipe opcional (e-mail).",
+    descricao: "Cria uma ação manual no plano do cliente (aparece em Hoje e no Mapa). Responsável da equipe por e-mail; sem ele, vai para o responsável pela conta (se o cliente não tiver, o e-mail é obrigatório).",
     entrada: {
       cliente, titulo: z.string().trim().min(1).max(200), descricao: z.string().trim().max(2000).optional(), prazo: data.optional(),
       de_quem: z.enum(["avanteza", "cliente"]).default("avanteza").describe("Quem executa: avanteza (a equipe) ou cliente."),
@@ -407,7 +408,11 @@ export const FERRAMENTAS: Ferramenta[] = [
         const { data: ph } = await db.from("plan_phases").select("id").eq("id", a.fase_id).eq("client_id", c.id).maybeSingle();
         if (!ph) throw new ErroFerramenta("Fase de outro cliente.");
       }
-      const assignee = a.responsavel_email ? await pessoaPorEmail(a.responsavel_email) : null;
+      const escolhido = a.responsavel_email ? await pessoaPorEmail(a.responsavel_email) : null;
+      // Tarefa nunca nasce sem responsável: o escolhido ou o responsável pela conta; sem nenhum, pede a escolha.
+      const assignee = await responsavelObrigatorio(c.id, escolhido).catch((e) => {
+        throw new ErroFerramenta(e instanceof ErroSemResponsavel ? "Informe responsavel_email: este cliente ainda não tem responsável pela conta." : "Não foi possível definir o responsável.");
+      });
       const { data: row, error } = await db.from("plan_actions").insert({
         client_id: c.id, title: a.titulo, description: a.descricao || null, status: "planejada", owner: a.de_quem, due_date: a.prazo ?? null, phase_id: a.fase_id ?? null,
         origin: "manual", priority: a.prioridade, assignee_id: assignee, visible_to_client: a.visivel_ao_cliente, client_dependent: a.de_quem === "cliente", updated_at: new Date().toISOString(),

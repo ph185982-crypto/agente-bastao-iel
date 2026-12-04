@@ -5,6 +5,7 @@ import { z } from "zod";
 import { adminDb } from "../db";
 import { getAiProvider, type AiProvider } from "../ai/provider";
 import { isDateStr } from "./plan";
+import { avisarSemResponsavel, responsavelAutomatico } from "../motor/responsavel";
 
 export const MeetingAnalysisSchema = z.object({
   resumo: z.string().min(1).max(4000).describe("Resumo objetivo da reunião em 3 a 8 frases"),
@@ -80,6 +81,8 @@ export async function saveMeetingActions(clientId: string, meetingId: string, he
   const seen = new Set((existing ?? []).map((a: any) => String(a.title).trim().toLowerCase()));
   let created = 0;
   let position = (existing ?? []).length;
+  // Tarefa nunca nasce sem responsável: responsável pela conta, senão o dono (com aviso no sino).
+  const resp = actions.length ? await responsavelAutomatico(clientId) : { id: null, caiuNoDono: false };
   for (const a of actions) {
     const key = a.titulo.trim().toLowerCase();
     if (seen.has(key)) continue;
@@ -95,11 +98,13 @@ export async function saveMeetingActions(clientId: string, meetingId: string, he
       due_date: due,
       origin: "reuniao",
       meeting_id: meetingId,
+      assignee_id: resp.id,
       position: ++position,
     });
     if (error) throw new Error(error.message);
     created++;
   }
+  if (resp.caiuNoDono) await avisarSemResponsavel(clientId, created, "reunião");
   return created;
 }
 

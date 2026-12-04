@@ -4,6 +4,7 @@ import { dt } from "@/lib/format";
 import { Submit } from "@/components/Submit";
 import { CreateAccess, ResetAccess, WelcomeEmail } from "@/components/mapa/AccessForms";
 import { listClientUsers } from "@/lib/mapa/admin";
+import { listarEquipe } from "@/lib/motor/repo";
 import { OWNER_LABEL, STATUS_LABEL, fmtDate, isOverdue, planSummary } from "@/lib/mapa/progress";
 import {
   alternarAcesso, alternarArquivo, excluirAcao, excluirArquivo, excluirReuniao, gerarPlano, preencherReuniao,
@@ -13,7 +14,11 @@ import {
 type Client = Record<string, any>;
 const KIND_LABEL: Record<string, string> = { marketplace: "Marketplaces", midia: "Tráfego e mídias", ambos: "Marketplaces e mídias" };
 
-function ActionForm({ a, clientId, phases }: { a?: any; clientId: string; phases: any[] }) {
+type Pessoa = { id: string; name: string | null; email: string };
+
+/** Responsável da equipe: já vem o responsável pela conta; sem ele, a escolha é obrigatória (tarefa nunca nasce sem responsável). */
+function ActionForm({ a, clientId, phases, equipe, gerente }: { a?: any; clientId: string; phases: any[]; equipe: Pessoa[]; gerente: string | null }) {
+  const padrao = a?.assignee_id ?? gerente ?? "";
   return (
     <form action={salvarAcao} className="stack">
       <input type="hidden" name="client_id" value={clientId} />
@@ -22,7 +27,8 @@ function ActionForm({ a, clientId, phases }: { a?: any; clientId: string; phases
       <div className="field"><label>Descrição</label><textarea name="description" defaultValue={a?.description ?? ""} style={{ minHeight: 60 }} /></div>
       <div className="grid two">
         <div className="field"><label>Situação</label><select name="status" defaultValue={a?.status ?? "planejada"}>{Object.entries(STATUS_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>
-        <div className="field"><label>Responsável</label><select name="owner" defaultValue={a?.owner ?? "avanteza"}><option value="avanteza">Avanteza</option><option value="cliente">Cliente</option></select></div>
+        <div className="field"><label>Quem executa</label><select name="owner" defaultValue={a?.owner ?? "avanteza"}><option value="avanteza">Avanteza</option><option value="cliente">Cliente</option></select></div>
+        <div className="field"><label>Responsável da equipe</label><select name="assignee_id" defaultValue={padrao} required><option value="" disabled>Escolha quem cuida</option>{equipe.map((p) => <option key={p.id} value={p.id}>{p.name || p.email}</option>)}</select></div>
         <div className="field"><label>Prazo</label><input name="due_date" type="date" defaultValue={a?.due_date ?? ""} /></div>
         <div className="field"><label>Fase</label><select name="phase_id" defaultValue={a?.phase_id ?? ""}><option value="">Sem fase</option>{phases.map((p) => <option key={p.id} value={p.id}>Fase {p.position} · {p.name}</option>)}</select></div>
       </div>
@@ -37,10 +43,12 @@ export async function AbaMapa({ client, aba, owner }: { client: Client; aba: str
   const today = spDate();
 
   if (aba === "plano") {
-    const [{ data: phases }, { data: actions }] = await Promise.all([
+    const [{ data: phases }, { data: actions }, equipe] = await Promise.all([
       db.from("plan_phases").select("*").eq("client_id", id).order("position"),
       db.from("plan_actions").select("*").eq("client_id", id).order("due_date", { ascending: true, nullsFirst: false }).order("position"),
+      listarEquipe(),
     ]);
+    const gerente: string | null = client.manager_id ?? null;
     const P = phases ?? [], A = actions ?? [];
     const s = planSummary(A, today);
     return (
@@ -72,13 +80,13 @@ export async function AbaMapa({ client, aba, owner }: { client: Client; aba: str
                 </form>
               </details>
             )}
-            {A.filter((a: any) => a.phase_id === p.id).map((a: any) => <Row key={a.id} a={a} id={id} P={P} owner={owner} today={today} />)}
+            {A.filter((a: any) => a.phase_id === p.id).map((a: any) => <Row key={a.id} a={a} id={id} P={P} owner={owner} today={today} equipe={equipe} gerente={gerente} />)}
           </section>
         ))}
         {A.some((a: any) => !a.phase_id) && (
-          <section className="phase" style={{ marginTop: 12 }}><h3>Sem fase</h3>{A.filter((a: any) => !a.phase_id).map((a: any) => <Row key={a.id} a={a} id={id} P={P} owner={owner} today={today} />)}</section>
+          <section className="phase" style={{ marginTop: 12 }}><h3>Sem fase</h3>{A.filter((a: any) => !a.phase_id).map((a: any) => <Row key={a.id} a={a} id={id} P={P} owner={owner} today={today} equipe={equipe} gerente={gerente} />)}</section>
         )}
-        {owner && <><h2 id="nova-acao">Nova ação</h2><div className="card"><ActionForm clientId={id} phases={P} /></div></>}
+        {owner && <><h2 id="nova-acao">Nova ação</h2><div className="card"><ActionForm clientId={id} phases={P} equipe={equipe} gerente={gerente} /></div></>}
       </>
     );
   }
@@ -245,7 +253,7 @@ export async function AbaMapa({ client, aba, owner }: { client: Client; aba: str
   );
 }
 
-function Row({ a, id, P, owner, today }: { a: any; id: string; P: any[]; owner: boolean; today: string }) {
+function Row({ a, id, P, owner, today, equipe, gerente }: { a: any; id: string; P: any[]; owner: boolean; today: string; equipe: Pessoa[]; gerente: string | null }) {
   return (
     <div className="act">
       <div className="row"><strong>{a.title}</strong><span className={`pill ${a.status === "concluida" ? "pill-ok" : a.status === "bloqueada" ? "pill-danger" : a.status === "em_execucao" ? "pill-orange" : "pill-sand"}`}>{STATUS_LABEL[a.status as keyof typeof STATUS_LABEL]}</span></div>
@@ -253,7 +261,7 @@ function Row({ a, id, P, owner, today }: { a: any; id: string; P: any[]; owner: 
       {owner && (
         <details style={{ marginTop: 6 }}><summary className="small">Editar</summary>
           <div style={{ marginTop: 8 }}>
-            <ActionForm a={a} clientId={id} phases={P} />
+            <ActionForm a={a} clientId={id} phases={P} equipe={equipe} gerente={gerente} />
             <form action={excluirAcao} style={{ marginTop: 6 }}><input type="hidden" name="client_id" value={id} /><input type="hidden" name="action_id" value={a.id} /><Submit className="btn btn-sm btn-danger" confirm="Excluir esta ação?">Excluir</Submit></form>
           </div>
         </details>

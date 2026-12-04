@@ -36,11 +36,22 @@ const dia = (s: string) => s.slice(0, 10);
 const dias = (a: string, b: string) => Math.round((Date.parse(`${dia(b)}T00:00:00Z`) - Date.parse(`${dia(a)}T00:00:00Z`)) / 86_400_000);
 const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
 
+// Critérios v2 (etapa 2.4, 04/12/2026). O v1 deixava os 8 clientes vermelhos: um item grave já bastava e o atraso do
+// CLIENTE (tarefa que depende dele) pesava como atraso da equipe. Agora:
+//  - Atraso da equipe: 1–2 atrasadas e a mais antiga até 7 dias = 1 ponto; 3–5 ou até 14 dias = 2; 6+ ou mais de 14 dias = 3.
+//  - Esperando o cliente (depende dele, atrasada ou parada): só avisa (1 ponto a partir de 3; nunca vermelho sozinho).
+//  - Sem entrega concluída: mais de 10 dias = 1; mais de 21 = 3 (cobra só depois da 1ª semana).
+//  - Sem reunião: mais de 30 dias = 1; mais de 45 = 2 (cobra só depois de 30 dias de relacionamento).
+//  - Conta/canal desconectado = 3; com erro na última coleta = 1.
+//  - Vermelho: algum item de peso 3 ou 5+ pontos. Amarelo: 2 a 4 pontos. Verde: até 1 ponto (o motivo continua listado).
 export function calcularSaude(e: EntradaSaude): Saude {
   const abertas = e.acoes.filter((a) => a.status !== "concluida");
   const concluidas = e.acoes.filter((a) => a.status === "concluida");
-  const atrasadas = abertas.filter((a) => a.due_date && dia(a.due_date) < e.hoje);
+  const doCliente = (a: EntradaSaude["acoes"][number]) => Boolean(a.client_dependent) || a.owner === "cliente";
+  const atrasadasTodas = abertas.filter((a) => a.due_date && dia(a.due_date) < e.hoje);
+  const atrasadas = atrasadasTodas.filter((a) => !doCliente(a));
   const atrasoMax = atrasadas.reduce((m, a) => Math.max(m, dias(a.due_date!, e.hoje)), 0);
+  const esperandoCliente = abertas.filter((a) => a.status === "bloqueada" || (doCliente(a) && a.due_date && dia(a.due_date) < e.hoje));
   const bloqueadas = abertas.filter((a) => a.status === "bloqueada");
   const ultimaEntrega = concluidas.map((a) => a.completed_at).filter(Boolean).map((s) => dia(s!)).sort().pop() ?? null;
   const ultimaReuniao = e.reunioes.map(dia).filter((d) => d <= e.hoje).sort().pop() ?? null;
@@ -53,20 +64,23 @@ export function calcularSaude(e: EntradaSaude): Saude {
   const motivos: { peso: number; texto: string }[] = [];
   const add = (peso: number, texto: string) => motivos.push({ peso, texto });
 
-  if (atrasadas.length >= 3 || atrasoMax > 7) add(3, `${plural(atrasadas.length, "ação atrasada", "ações atrasadas")} (a mais antiga há ${plural(atrasoMax, "dia", "dias")})`);
-  else if (atrasadas.length > 0) add(1, `${plural(atrasadas.length, "ação atrasada", "ações atrasadas")}`);
-
-  if (bloqueadas.length >= 3) add(3, `${plural(bloqueadas.length, "ação parada", "ações paradas")} esperando o cliente`);
-  else if (bloqueadas.length > 0) add(1, `${plural(bloqueadas.length, "ação parada", "ações paradas")} esperando o cliente`);
+  if (atrasadas.length) {
+    const texto = `${plural(atrasadas.length, "ação da equipe atrasada", "ações da equipe atrasadas")} (a mais antiga há ${plural(atrasoMax, "dia", "dias")})`;
+    if (atrasadas.length >= 6 || atrasoMax > 14) add(3, texto);
+    else if (atrasadas.length >= 3 || atrasoMax > 7) add(2, texto);
+    else add(1, texto);
+  }
+  if (esperandoCliente.length >= 3) add(1, `${plural(esperandoCliente.length, "ação esperando", "ações esperando")} o cliente`);
+  else if (esperandoCliente.length > 0) add(0, `${plural(esperandoCliente.length, "ação esperando", "ações esperando")} o cliente`);
 
   // só cobra ritmo depois da primeira semana de relacionamento
   if (decorridos !== null && decorridos >= 7 && e.acoes.length > 0) {
-    if (diasSemEntrega !== null && diasSemEntrega > 14) add(3, ultimaEntrega ? `${diasSemEntrega} dias sem entrega concluída` : "nenhuma entrega concluída ainda");
-    else if (diasSemEntrega !== null && diasSemEntrega > 7) add(1, `${diasSemEntrega} dias sem entrega concluída`);
+    if (diasSemEntrega !== null && diasSemEntrega > 21) add(3, ultimaEntrega ? `${diasSemEntrega} dias sem entrega concluída` : "nenhuma entrega concluída ainda");
+    else if (diasSemEntrega !== null && diasSemEntrega > 10) add(1, ultimaEntrega ? `${diasSemEntrega} dias sem entrega concluída` : "nenhuma entrega concluída ainda");
   }
-  if (decorridos !== null && decorridos >= 15) {
-    if (diasSemReuniao !== null && diasSemReuniao > 30) add(3, ultimaReuniao ? `${diasSemReuniao} dias sem reunião` : "nenhuma reunião registrada");
-    else if (diasSemReuniao !== null && diasSemReuniao > 15) add(1, ultimaReuniao ? `${diasSemReuniao} dias sem reunião` : "nenhuma reunião registrada");
+  if (decorridos !== null && decorridos >= 30) {
+    if (diasSemReuniao !== null && diasSemReuniao > 45) add(2, ultimaReuniao ? `${diasSemReuniao} dias sem reunião` : "nenhuma reunião registrada");
+    else if (diasSemReuniao !== null && diasSemReuniao > 30) add(1, ultimaReuniao ? `${diasSemReuniao} dias sem reunião` : "nenhuma reunião registrada");
   }
 
   const desconectados = canaisErro.filter((c) => c.status === "desconectado").length + contasErro.filter((c) => c.status === "reauth_required" || c.status === "disabled").length;
@@ -77,7 +91,7 @@ export function calcularSaude(e: EntradaSaude): Saude {
   const total = e.acoes.length;
   const pct = total ? Math.round((concluidas.length / total) * 100) : 0;
   const pontos = motivos.reduce((s, m) => s + m.peso, 0);
-  const nivel: Nivel = motivos.some((m) => m.peso >= 3) || pontos >= 4 ? "vermelho" : pontos > 0 ? "amarelo" : "verde";
+  const nivel: Nivel = motivos.some((m) => m.peso >= 3) || pontos >= 5 ? "vermelho" : pontos >= 2 ? "amarelo" : "verde";
   return {
     nivel,
     motivos: motivos.sort((a, b) => b.peso - a.peso).map((m) => m.texto),

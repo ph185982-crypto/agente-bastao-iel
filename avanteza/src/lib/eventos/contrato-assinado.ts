@@ -14,6 +14,7 @@ import { aplicarPlaybooks } from "../motor/repo";
 import { notificar } from "../notificacoes";
 import { mensagemDoErro, provedorFinanceiroDoAmbiente, type FinanceiroProvider } from "../financeiro/vendedoria";
 import type { DepsEvento, ResultadoHandler, TipoEvento } from "./registro";
+import { responsavelAutomatico } from "../motor/responsavel";
 
 const dataStr = z.string().refine(isDateStr, "data AAAA-MM-DD");
 const txt = (max: number) => z.string().trim().min(1).max(max);
@@ -169,13 +170,13 @@ async function criarKickoff(clientId: string, devido: string): Promise<string> {
     return primeira.id;
   }
   const [fase] = await rawQuery<{ id: string }>("select id from avanteza.plan_phases where client_id = $1 order by position limit 1", [clientId]);
-  const [cli] = await rawQuery<{ manager_id: string | null }>("select manager_id from avanteza.clients where id = $1", [clientId]);
+  const resp = await responsavelAutomatico(clientId); // nunca sem responsável: gerente da conta, senão o dono
   // Mesmo título da tarefa do playbook de Onboarding: o gerador VINCULA esta ação à tarefa (não cria outra).
   const [a] = await rawQuery<{ id: string }>(
     `insert into avanteza.plan_actions (client_id, phase_id, title, description, owner, due_date, sla_due, origin, priority, assignee_id, visible_to_client, role)
      values ($1,$2,'${TITULO_KICKOFF}','Apresentar a Avanteza, o plano de 12 meses, a rotina de reuniões e combinar as metas. Agendada automaticamente pelo contrato assinado.',
              'avanteza',$3,$3,'manual',1,$4,true,'gestor_conta') returning id`,
-    [clientId, fase?.id ?? null, devido, cli?.manager_id ?? null],
+    [clientId, fase?.id ?? null, devido, resp.id],
   );
   return a.id;
 }

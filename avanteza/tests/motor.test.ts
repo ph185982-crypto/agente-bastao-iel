@@ -148,32 +148,48 @@ test("playbooks padrão: coerentes (slugs únicos, papéis válidos, dias de rec
   assert.deepEqual(servicosPadraoDoTipo("midia"), ["onboarding", "trafego", "midias-sociais"]);
 });
 
-test("saúde: verde sem pendências; amarelo com 1 atraso; vermelho com atraso longo, canal desconectado ou sem reunião", () => {
+test("saúde v2: pesos graduais; atraso do cliente não conta como da equipe; vermelho só com item grave ou 5+ pontos", () => {
   const base = { hoje: "2026-11-16", inicio: "2026-10-01", reunioes: ["2026-11-10"], canais: [], contas: [] };
-  const ok = calcularSaude({ ...base, acoes: [{ status: "concluida", due_date: "2026-11-14", completed_at: "2026-11-14T15:00:00Z" }, { status: "planejada", due_date: "2026-11-20", completed_at: null }] });
+  const feita = { status: "concluida", due_date: "2026-11-14", completed_at: "2026-11-14T15:00:00Z" };
+  const ok = calcularSaude({ ...base, acoes: [feita, { status: "planejada", due_date: "2026-11-20", completed_at: null }] });
   assert.equal(ok.nivel, "verde");
   assert.deepEqual(ok.motivos, []);
   assert.equal(ok.metricas.pctPlano, 50);
 
-  const am = calcularSaude({ ...base, acoes: [{ status: "concluida", due_date: "2026-11-14", completed_at: "2026-11-14T15:00:00Z" }, { status: "planejada", due_date: "2026-11-15", completed_at: null }] });
-  assert.equal(am.nivel, "amarelo");
-  assert.deepEqual(am.motivos, ["1 ação atrasada"]);
+  const um = calcularSaude({ ...base, acoes: [feita, { status: "planejada", due_date: "2026-11-15", completed_at: null }] });
+  assert.equal(um.nivel, "verde", "1 atraso de 1 dia: 1 ponto, motivo listado, ainda verde");
+  assert.deepEqual(um.motivos, ["1 ação da equipe atrasada (a mais antiga há 1 dia)"]);
 
-  const vm = calcularSaude({ ...base, acoes: [{ status: "concluida", due_date: "2026-11-14", completed_at: "2026-11-14T15:00:00Z" }, { status: "planejada", due_date: "2026-11-01", completed_at: null }] });
-  assert.equal(vm.nivel, "vermelho");
-  assert.match(vm.motivos[0], /há 15 dias/);
+  const tres = calcularSaude({ ...base, acoes: [feita, ...["2026-11-12", "2026-11-13", "2026-11-14"].map((d) => ({ status: "planejada", due_date: d, completed_at: null }))] });
+  assert.equal(tres.nivel, "amarelo");
+
+  const longo = calcularSaude({ ...base, acoes: [feita, { status: "planejada", due_date: "2026-11-01", completed_at: null }] });
+  assert.equal(longo.nivel, "vermelho", "mais de 14 dias de atraso");
+  assert.match(longo.motivos[0], /há 15 dias/);
+
+  const doCliente = calcularSaude({ ...base, acoes: [feita, ...["2026-11-01", "2026-11-02", "2026-11-03", "2026-11-04"].map((d) => ({ status: "planejada", due_date: d, completed_at: null, client_dependent: true, owner: "cliente" }))] });
+  assert.equal(doCliente.nivel, "verde", "atraso do cliente só avisa");
+  assert.deepEqual(doCliente.motivos, ["4 ações esperando o cliente"]);
+  assert.equal(doCliente.metricas.atrasadas, 0);
 
   const canal = calcularSaude({ ...base, acoes: [], canais: [{ status: "desconectado" }], contas: [{ marketplace: "mercadolivre", status: "reauth_required" }] });
   assert.equal(canal.nivel, "vermelho");
   assert.match(canal.motivos.join(), /2 canais ou contas desconectados/);
 
   const semReuniao = calcularSaude({ ...base, reunioes: [], acoes: [{ status: "concluida", due_date: "2026-11-14", completed_at: "2026-11-15T15:00:00Z" }] });
-  assert.equal(semReuniao.nivel, "vermelho");
+  assert.equal(semReuniao.nivel, "amarelo", "46 dias sem reunião = 2 pontos");
   assert.deepEqual(semReuniao.motivos, ["nenhuma reunião registrada"]);
 
+  const recente = calcularSaude({ ...base, inicio: "2026-10-25", reunioes: [], acoes: [feita] });
+  assert.deepEqual(recente.motivos, [], "reunião só é cobrada depois de 30 dias de relacionamento");
+
   const bloq = calcularSaude({ ...base, acoes: [{ status: "bloqueada", due_date: "2026-11-20", completed_at: null }, { status: "concluida", due_date: null, completed_at: "2026-11-15T10:00:00Z" }] });
-  assert.equal(bloq.nivel, "amarelo");
-  assert.deepEqual(bloq.motivos, ["1 ação parada esperando o cliente"]);
+  assert.equal(bloq.nivel, "verde");
+  assert.deepEqual(bloq.motivos, ["1 ação esperando o cliente"]);
+
+  const semEntrega = calcularSaude({ ...base, acoes: [{ status: "planejada", due_date: "2026-11-30", completed_at: null }] });
+  assert.equal(semEntrega.nivel, "vermelho", "46 dias sem nenhuma entrega");
+  assert.deepEqual(semEntrega.motivos, ["nenhuma entrega concluída ainda"]);
 
   const novo = calcularSaude({ ...base, inicio: "2026-11-14", reunioes: [], acoes: [{ status: "planejada", due_date: "2026-11-20", completed_at: null }] });
   assert.equal(novo.nivel, "verde", "cliente da semana: não cobra ritmo nem reunião");

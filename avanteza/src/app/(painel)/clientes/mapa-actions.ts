@@ -9,6 +9,8 @@ import { canPreviewClients, canUseApp, VIEW_COOKIE, VIEW_TTL_S, signViewToken } 
 import { generatePlanFor, createClientUser, resetClientUserPassword, setClientUserActive, setCompanyLink } from "@/lib/mapa/admin";
 import { ingestMeeting, saveMeetingManual, type NewAction } from "@/lib/mapa/meetings";
 import { isDateStr } from "@/lib/mapa/plan";
+import { isUuid } from "@/lib/motor/repo";
+import { responsavelObrigatorio } from "@/lib/motor/responsavel";
 import { enviarBoasVindas } from "@/lib/mapa/boas-vindas";
 import { obterCanal } from "@/lib/channels/store";
 
@@ -63,7 +65,7 @@ export async function gerarPlano(fd: FormData) {
   const id = needId(fd);
   let msg: string, ok = true;
   try {
-    const r = await generatePlanFor(id, { regenerate: fd.get("regenerate") === "on", startDate: str(fd, "start_date") || undefined });
+    const r = await generatePlanFor(id, { regenerate: fd.get("regenerate") === "on", startDate: str(fd, "start_date") || undefined, exigirResponsavel: true });
     await audit(actor, "plan_generated", id, r);
     msg = `Plano gerado: ${r.phases} fases e ${r.actions} ações.`;
   } catch (e) {
@@ -91,10 +93,25 @@ export async function salvarAcao(fd: FormData) {
     const { data: ph } = await db.from("plan_phases").select("id").eq("id", phase).eq("client_id", clientId).maybeSingle();
     if (!ph) back(clientId, "plano", "Fase de outro cliente.", "erro");
   }
-  const row = { title, description: str(fd, "description") || null, status, owner, due_date: due || null, phase_id: phase || null, completed_at: status === "concluida" ? new Date().toISOString() : null, updated_at: new Date().toISOString() };
+  // Tarefa nunca nasce sem responsável: o escolhido ou o responsável pela conta; sem nenhum, pede a escolha.
+  const escolhido = str(fd, "assignee_id");
+  if (escolhido && !isUuid(escolhido)) back(clientId, "plano", "Responsável inválido.", "erro");
+  let assignee: string | null = escolhido || null;
+  if (!actionId) {
+    try {
+      assignee = await responsavelObrigatorio(clientId, assignee);
+    } catch (e) {
+      back(clientId, "plano", e instanceof Error ? e.message : "Escolha o responsável.", "erro");
+    }
+  }
+  const row = {
+    title, description: str(fd, "description") || null, status, owner, due_date: due || null, phase_id: phase || null,
+    completed_at: status === "concluida" ? new Date().toISOString() : null, updated_at: new Date().toISOString(),
+    ...(assignee ? { assignee_id: assignee } : {}),
+  };
   const { error } = actionId
     ? await db.from("plan_actions").update(row).eq("id", actionId).eq("client_id", clientId)
-    : await db.from("plan_actions").insert({ ...row, client_id: clientId, origin: "manual" });
+    : await db.from("plan_actions").insert({ ...row, assignee_id: assignee, client_id: clientId, origin: "manual" });
   if (error) back(clientId, "plano", error.message, "erro");
   await audit(actor, actionId ? "plan_action_updated" : "plan_action_created", clientId, { title, status });
   back(clientId, "plano", actionId ? "Ação salva." : "Ação criada.");
