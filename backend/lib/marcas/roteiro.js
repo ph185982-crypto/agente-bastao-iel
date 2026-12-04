@@ -42,6 +42,7 @@ COMO ESCREVER (igual ao exemplo):
 
 FATOS (regra mais importante):
 - Use SÓ o que está no texto da FONTE. Não complete com o que você sabe. Número, ano, nome e lugar: exatamente como estão na FONTE.
+- NÃO FAÇA CONTA. Nada de "há mais de 130 anos", "mais de 60 países", "quase um século" com número que você calculou ou arredondou. Só entra número que está ESCRITO na FONTE, do mesmo jeito. Na dúvida, escreva sem número ("há muito tempo", "décadas depois").
 - Se a FONTE não diz quem fundou, a tela "fundador" conta quem tocava o negócio no começo segundo a FONTE; nunca invente um nome.
 - Não invente intenção, sentimento nem bastidor ("ele sonhava", "ninguém acreditava") se a FONTE não diz.
 - Para a capa e para cada tela, copie em "trechos" de 1 a 3 frases da FONTE, palavra por palavra, que provam o que a tela diz.
@@ -106,7 +107,7 @@ function fiscal(r, { marca, fonteTexto }) {
   if (M.extrairNumeros(`${r.licao} ${r.fecho}`).filter(M.exigeOrigem).length) m.push('a lição e o fecho não levam número');
   const todos = [r.capa, ...r.telas.map((t) => t.texto), r.legenda];
   const fora = numerosForaDaFonte(todos.map(semMarca), fonteTexto);
-  if (fora.length) m.push(`número que não está na fonte: ${fora.slice(0, 4).join(', ')}`);
+  if (fora.length) m.push(`número que não está na fonte: ${fora.slice(0, 4).join(', ')} (não calcule nem arredonde: tire esse número da frase ou troque por um que esteja ESCRITO na FONTE)`);
   if (PROPAGANDA.test(todos.join(' '))) m.push('tire os adjetivos de propaganda (icônica, revolucionária, gigante global)');
   let proibidas = []; try { proibidas = require('../../../static/editorial').FRASES_PROIBIDAS || []; } catch { /* sem lista */ }
   for (const f of proibidas) if (f.re.test(Fonte.normalizar(todos.concat(r.licao, r.fecho).join(' ')))) m.push(`expressão que o perfil não usa: "${f.rotulo}"`);
