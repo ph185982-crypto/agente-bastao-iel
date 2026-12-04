@@ -436,7 +436,7 @@ test('passo dos reposts: completa o mix + reserva do dia, registra a linha e var
   assert.deepStrictEqual(pedidos, [4, 2], 'pede o que falta (mix + reserva) e para quando completa');
   assert.strictEqual(est.criados.filter((x) => x.linha === 'repost').length, 4);
   assert.strictEqual(Pi.tipoDe(est.criados[0]), 'repost');
-  assert.strictEqual(r.reposts.criados, 2);
+  assert.match(r.reposts.parado, /meta do dia feita \(4\)/, 'a 3ª rodada registra por que parou');
   assert.strictEqual(co.chamadas.length, 1, 'uma varredura só (a 2ª rodada vê a coleta recente)'); assert.strictEqual(r.varredura.contas, 90);
   // pouco tempo na rodada: não varre (a varredura leva até ~1,5 min)
   const co2 = coletarFalso(null); await Pi.passoReposts(cfg, { criados: [] }, { avisos: [] }, { ...o, deps: { ...deps, coletar: co2 }, restante: () => 60000 });
