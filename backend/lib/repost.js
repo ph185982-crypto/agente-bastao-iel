@@ -110,6 +110,22 @@ async function fundoAuto(buf) {
   } catch { return FUNDO_PADRAO; }
 }
 
+// Sem a IA que enxerga: só página de CURIOSIDADE da lista (motivação fica fora), legenda em português com o nicho escrito
+// nela e nada sensível no texto. Devolve { ok, motivo }.
+function semVisaoPermitido(item, deps = {}) {
+  const Rg = require('./curiosidade/regras');
+  const h = String(item.conta?.handle || '').toLowerCase();
+  let curiosas = deps.paginasCuriosidade;
+  if (!curiosas) { try { curiosas = new Set(require('./reciclagem/paginasRepost').PAGINAS.filter((p) => p.nicho === 'curiosidade').map((p) => p.handle.toLowerCase())); } catch { curiosas = new Set(); } }
+  if (!curiosas.has(h)) return { ok: false, motivo: 'a página não é da lista de curiosidade' };
+  const leg = String(item.legenda || '');
+  if (!ehPortugues(leg)) return { ok: false, motivo: 'legenda sem português suficiente para conferir pelo texto' };
+  if (FORA.test(semAcento(leg))) return { ok: false, motivo: 'tema fora na legenda' };
+  const f = Rg.filtrarConteudo({ legenda: leg });
+  if (!f.ok) return { ok: false, motivo: `legenda: ${f.motivos.map((m) => m.rotulo).join(', ')}` };
+  return { ok: true, nicho: f.nicho };
+}
+
 // Monta UM repost a partir do item (headline + mídia). fundo: 'auto' (padrão) | 'branco' | 'preto'.
 // Devolve { id, formato, headline, fundo } ou lança erro com o motivo.
 async function montar(item, { fundo: fundoPedido = 'auto', deps = {}, moldesHoje = [], headlinesHist = [] } = {}) {
@@ -119,10 +135,20 @@ async function montar(item, { fundo: fundoPedido = 'auto', deps = {}, moldesHoje
   // 1) a IA OLHA a capa antes de tudo; 2) o filtro usa o que ela viu (imagem + legenda), não só a legenda;
   // 3) a headline é escrita com a descrição da imagem e precisa citar algo dela; 4) moldes em rodízio, sem repetir em 30 dias.
   const capaUrl = item.tipo === 'reel' ? item.thumbnail : (item.midias || [])[0] || item.thumbnail;
-  let capa = null; let leitura = null;
+  let capa = null; let leitura = null; let semVisao = false;
   if (capaUrl && !deps.semVisao) {
     try { capa = await baixarImagem(capaUrl, deps); } catch { /* sem capa: lê só a legenda */ }
-    if (capa) { try { leitura = (await (deps.ler || require('./curiosidade/midia').ler)({ imagens: [capa], legenda: item.legenda || '', handle: item.conta?.handle || '' })).leitura; } catch (e) { throw Object.assign(new Error(`não consegui ver a imagem: ${String(e.message).replace(/^Leitura da mídia indisponível: /, '').slice(0, 420)}`), { code: 'VISAO', status: 503 }); } }
+    if (capa) {
+      try { leitura = (await (deps.ler || require('./curiosidade/midia').ler)({ imagens: [capa], legenda: item.legenda || '', handle: item.conta?.handle || '' })).leitura; }
+      catch (e) {
+        // 04/12 (Pedro: "não está tendo vídeos reciclados"): nenhuma IA que enxerga respondia e TODOS os vídeos eram barrados.
+        // Sem visão, segue pelo texto, com regras mais duras: só página de curiosidade da lista, legenda em português que já
+        // diz o nicho e passa no filtro de tema. O post vai marcado "confira a capa" e o Pedro aprova cada um.
+        const sv = semVisaoPermitido(item, deps);
+        if (!sv.ok) throw Object.assign(new Error(`não consegui ver a imagem e sem ela não dá: ${sv.motivo} (${String(e.message).replace(/^Leitura da mídia indisponível: /, '').slice(0, 200)})`), { code: 'VISAO', status: 503 });
+        semVisao = true;
+      }
+    }
   }
   if (leitura) {
     const f = Rg.filtrarConteudo({ descricao: leitura.descricao, legenda: item.legenda || '', flags: leitura.sinais, idioma: leitura.idioma, depende_fala: leitura.depende_fala, nicho: leitura.nicho === 'fora' ? null : leitura.nicho });
@@ -136,7 +162,7 @@ async function montar(item, { fundo: fundoPedido = 'auto', deps = {}, moldesHoje
   if (!esc.escolhida) throw Object.assign(new Error(`nenhuma headline passou (rodízio, imagem, repetição): ${esc.motivos.slice(0, 2).join(' | ')}`), { code: 'HEADLINE', status: 422 });
   h.headline = esc.escolhida.texto; h.molde = esc.escolhida.molde;
   if (h.depende_da_fala === true && !ehPortugues(item.legenda || '') && item.tipo === 'reel') throw Object.assign(new Error('vídeo estrangeiro que depende da fala'), { code: 'IDIOMA', status: 422 });
-  const origem = { permalink: item.permalink || null, handle: item.conta?.handle || null, legenda: item.legenda || '', item_id: item.id, opcoes: h.opcoes };
+  const origem = { permalink: item.permalink || null, handle: item.conta?.handle || null, legenda: item.legenda || '', item_id: item.id, opcoes: h.opcoes, ...(semVisao ? { conferir_capa: true } : {}) };
   // Crédito ao autor original na legenda (a arte continua só com a headline, como o Pedro decidiu).
   const handle = String(item.conta?.handle || '').replace(/^[@#]/, '');
   if (handle && /^[\w.]{2,30}$/.test(handle)) h.legenda = `${h.legenda}\n\nCréditos: @${handle}`;
@@ -200,7 +226,7 @@ async function passo({ n, max = 4, agora = Date.now(), restanteMs = () => 60000,
     } catch (e) {
       // Visão fora do ar é passageiro: o post NÃO entra no histórico (volta a ser candidato) e a rodada para aqui
       // (os próximos dariam o mesmo erro). Antes ele virava "falhou" e o viral se perdia.
-      if (e.code === 'VISAO') { barrados.push({ item_id: x.item.id, motivo: String(e.message).slice(0, 440), visao: true }); break; }
+      if (e.code === 'VISAO') { barrados.push({ item_id: x.item.id, motivo: String(e.message).slice(0, 440), visao: true }); continue; } // o próximo pode passar pelo texto
       barrados.push({ item_id: x.item.id, motivo: String(e.message).slice(0, 120) });
       novos.push({ em: new Date(agora).toISOString(), dia: hoje, permalink: x.item.permalink, pagina: null, assunto: null, falhou: true, motivo: String(e.code || e.message).slice(0, 60) });
     }
@@ -209,4 +235,4 @@ async function passo({ n, max = 4, agora = Date.now(), restanteMs = () => 60000,
   return { criados, barrados, candidatos: fila0.length, virais, no_radar: lista.length };
 }
 
-module.exports = { viral, VIRAL, fundoAuto, FUNDO_PADRAO, LIMIAR_CLARO, avaliar, fila, montar, passo, ehPortugues, chaveAssunto, VL_MIN, VL_FOLGA, IDADE_MIN_H, IDADE_MAX_D, MAX_POR_PAGINA_DIA, DIAS_SEM_REPETIR, FORA };
+module.exports = { semVisaoPermitido, viral, VIRAL, fundoAuto, FUNDO_PADRAO, LIMIAR_CLARO, avaliar, fila, montar, passo, ehPortugues, chaveAssunto, VL_MIN, VL_FOLGA, IDADE_MIN_H, IDADE_MAX_D, MAX_POR_PAGINA_DIA, DIAS_SEM_REPETIR, FORA };

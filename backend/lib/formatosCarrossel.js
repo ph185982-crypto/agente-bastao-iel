@@ -303,7 +303,7 @@ async function criarRepost({ imagens = [], headline, legenda, fundo = 'branco', 
   const fd = fundo === 'preto' ? 'preto' : 'branco';
   const c = M.novoConteudo({ titulo: h.slice(0, 140), formato: 'carrossel', origem: { tipo: 'repost', url: origem.permalink || null } });
   c.formato_visual = 'repost';
-  c.repost = { headline: h, fundo: fd, permalink: origem.permalink || null, conta: origem.handle || null, item_id: origem.item_id || null, opcoes: origem.opcoes || [] };
+  c.repost = { headline: h, fundo: fd, permalink: origem.permalink || null, conta: origem.handle || null, item_id: origem.item_id || null, opcoes: origem.opcoes || [], ...(origem.conferir_capa ? { conferir_capa: true } : {}) };
   const slides = [];
   for (const [i, b] of bufs.entries()) {
     const id = `rp_${c.id.slice(-10)}_${i}`;
