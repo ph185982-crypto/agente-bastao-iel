@@ -33,12 +33,14 @@ const MARCAS = [
 
 const chave = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '');
 // A próxima marca que não saiu nos últimos `dias` (padrão: 120). `historico`: [{ marca, em, falhou? }].
-// Marca que falhou (artigo fraco, sem foto de capa) só volta depois de 14 dias.
+// Marca que falhou por artigo fraco ou falta de foto só volta depois de 14 dias; por roteiro reprovado, em 2.
 function proxima(historico = [], { agora = Date.now(), dias = 120 } = {}) {
   const bloqueadas = new Set();
   for (const h of historico) {
     const idade = agora - Date.parse(h.em);
-    if (idade <= (h.falhou ? 14 : dias) * 86400000) bloqueadas.add(chave(h.marca));
+    // Roteiro reprovado é falha da escrita, não da marca: volta em 2 dias. Artigo fraco ou sem foto: 14 dias.
+    const fora = h.falhou ? (/roteiro/i.test(h.motivo || '') ? 2 : 14) : dias;
+    if (idade <= fora * 86400000) bloqueadas.add(chave(h.marca));
   }
   return MARCAS.find((m) => !bloqueadas.has(chave(m.marca))) || null;
 }

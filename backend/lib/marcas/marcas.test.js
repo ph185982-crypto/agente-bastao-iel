@@ -33,6 +33,8 @@ test('banco: a próxima marca pula as que saíram em 120 dias; a que falhou volt
   assert.strictEqual(Banco.proxima([{ marca: m1.marca, em: new Date(agora - 30 * dia).toISOString() }, { marca: m2.marca, em: new Date(agora - 5 * dia).toISOString(), falhou: true }], { agora }).marca, m3.marca);
   assert.strictEqual(Banco.proxima([{ marca: m1.marca, em: new Date(agora - 130 * dia).toISOString() }], { agora }).marca, m1.marca, 'passados 120 dias, volta');
   assert.strictEqual(Banco.proxima([{ marca: m1.marca, em: new Date(agora - 20 * dia).toISOString(), falhou: true }], { agora }).marca, m1.marca, 'falha de 20 dias atrás não segura');
+  assert.strictEqual(Banco.proxima([{ marca: m1.marca, em: new Date(agora - 3 * dia).toISOString(), falhou: true, motivo: 'o roteiro foi reprovado 3 vezes: número' }], { agora }).marca, m1.marca, 'roteiro reprovado: a marca volta em 2 dias');
+  assert.strictEqual(Banco.proxima([{ marca: m1.marca, em: new Date(agora - 1 * dia).toISOString(), falhou: true, motivo: 'o roteiro foi reprovado 3 vezes: número' }], { agora }).marca, m2.marca);
 });
 
 test('roteiro: o modelo do Pedro passa; ano trocado, trecho inventado, pedido de seguir e capa sem a marca são reprovados', () => {
@@ -41,7 +43,7 @@ test('roteiro: o modelo do Pedro passa; ano trocado, trecho inventado, pedido de
   assert.deepStrictEqual(Object.keys(ok.evidencias).sort(), ['capa', 'fundador', 'hoje', 'marco', 'origem', 'virada']);
   assert.match(R.normalizar(ROTEIRO()).telas[0].texto, /^Pois é\. \*\*A Samsung/, 'o "Pois é." do modelo entra pelo código');
   const com = (f) => { const d = ROTEIRO(); f(d); return R.fiscal(R.normalizar(d), { marca: 'Samsung', fonteTexto: FONTE.texto }).motivos.join(' | '); };
-  assert.match(com((d) => { d.telas[0].texto = d.telas[0].texto.replace('1938', '1948'); }), /número que não está na fonte: 1948/, 'ano tem de ser exato');
+  assert.match(com((d) => { d.telas[0].texto = d.telas[0].texto.replace('1938', '1948'); }), /número que não está na fonte: 1948 \(não calcule/, 'ano tem de ser exato');
   assert.match(com((d) => { d.telas[2].trechos = ['A empresa sempre sonhou em dominar o mundo.']; d.telas[2].texto = 'Mas o dono sonhava em dominar o mundo desde criança, dizem os amigos da família dele naquela época distante.'; }), /"virada" não tem uma frase da FONTE/);
   assert.match(com((d) => { d.fecho = 'Siga para ver **mais histórias** assim.'; }), /não peça para seguir/);
   assert.match(com((d) => { d.capa = 'Ela **já vendeu peixe seco** antes de fabricar celular no mundo.'; }), /nome da marca/);
