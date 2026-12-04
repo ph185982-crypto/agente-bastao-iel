@@ -62,7 +62,7 @@ async function paraFila(peca, { deps = {} } = {}) {
 async function passo(cfg, est, r, { agora = Date.now(), dia, deps = {}, restante = () => 200000 } = {}) {
   const total = Number(cfg.mix?.curiosidade) || 0;
   if (!(total > 0) || deps.semCuriosidade) return [];
-  if (restante() < 100000) return []; // uma etapa (ler mídia, renderizar) leva até ~1,5 min
+  if (restante() < 100000) { r.curiosidade = { parado: `sem tempo (${Math.round(restante() / 1000)}s)` }; return []; } // uma etapa (ler mídia, renderizar) leva até ~1,5 min
   const a = deps.armazem || armazem();
   if (!a?.duravel || !a.radar) return [];
   const id = `pd_${dia}`;
@@ -88,7 +88,7 @@ async function passo(cfg, est, r, { agora = Date.now(), dia, deps = {}, restante
     else if (v.estado === 'falhou' && !v.falhou_em) v.falhou_em = iso(agora);
   }
   if (reviveu) { l.estado = 'gerando'; await a.radar.salvar(conta(), A.TIPO, l.id, l); console.log(`[curiosidade ${l.id}] ${reviveu} vaga(s) com nova chance`); }
-  if (l.estado !== 'gerando') return [];
+  if (l.estado !== 'gerando') { r.curiosidade = { lote: l.id, parado: l.estado, prontas: l.vagas.filter((v) => v.estado === 'pronta').length, falharam: l.vagas.filter((v) => v.estado === 'falhou').length, vagas: l.vagas.length }; return []; }
   const antes = new Set(l.vagas.filter((v) => v.estado === 'pronta').map((v) => v.n));
   // Várias etapas por rodada enquanto houver tempo (antes era 1 a cada 5 min: o 1º Reel levava horas).
   let depois = l; let etapas = 0;

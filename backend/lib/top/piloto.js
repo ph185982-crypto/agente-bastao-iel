@@ -384,13 +384,15 @@ async function varrerSePreciso(est, r, { agora, deps, restante }) {
 async function passoReposts(cfg, est, r, { agora, dia, deps, restante }) {
   const meta = mixDe(cfg).repost || 0;
   if (!(meta > 0) || deps.semReposts) return;
-  const feitas = est.criados.filter((x) => x.dia === dia && x.linha === 'repost' && x.decidido !== 'descartado').length;
+  // Só conta o repost do formato novo (v5): os do formato antigo foram arquivados pela limpeza da fila e não ocupam vaga.
+  const desde = Date.parse(cfg.repost_v5_aplicada_em || '') || 0;
+  const feitas = est.criados.filter((x) => x.dia === dia && x.linha === 'repost' && x.decidido !== 'descartado' && (Date.parse(x.em) || 0) >= desde).length;
   const rodadas = est.reposts_dia?.dia === dia ? est.reposts_dia.n : 0;
   const falta = meta + (Number(cfg.reserva) || 0) - feitas;
-  if (falta <= 0 || rodadas >= 300 || restante() < 30000) return;
+  if (falta <= 0 || rodadas >= 300 || restante() < 30000) { r.reposts = { parado: falta <= 0 ? `meta do dia feita (${feitas})` : rodadas >= 300 ? 'limite de rodadas' : 'sem tempo' }; return; }
   await varrerSePreciso(est, r, { agora, deps, restante });
-  if (est.reposts_espera_ate && Date.parse(est.reposts_espera_ate) > agora) return;
-  if (restante() < 30000) return;
+  if (est.reposts_espera_ate && Date.parse(est.reposts_espera_ate) > agora) { r.reposts = { parado: `espera até ${horaSP(Date.parse(est.reposts_espera_ate))}` }; return; }
+  if (restante() < 30000) { r.reposts = { parado: 'sem tempo' }; return; }
   est.reposts_dia = { dia, n: rodadas + 1 };
   try {
     const p = await (deps.reposts || ((o) => require('../repost').passo(o)))({ n: falta, max: 4, agora, restanteMs: restante });
