@@ -59,6 +59,16 @@ test('posts com menos de 72 h ficam fora da comparação; reels ganham sinal de 
 });
 
 // ── Coleta ───────────────────────────────────────────────────────────────────────
+test('coleta do Instagram: para quando a cota da Meta passa de 50% (a outra metade é da publicação)', async () => {
+  const g = graphFalsa({ a1: { seguidores: 1e6, posts: [post('x1')] }, a2: { seguidores: 1e6, posts: [post('x2')] }, a3: { seguidores: 1e6, posts: [post('x3')] }, a4: { seguidores: 1e6, posts: [post('x4')] } });
+  let pct = 20; const graph = async (...x) => { const d = await g.graph(...x); pct += 20; return d; };
+  const r = await C.coletarInstagram({ contas: contasTeste(['a1', 'a2', 'a3', 'a4']).instagram, graph, igId: '17841', agora: AGORA, concorrencia: 1, uso: () => ({ pct }) });
+  assert.strictEqual(g.chamadas.length, 2, '20% → 40% → 60%: a 3ª página não é lida');
+  assert.strictEqual(r.parcial, true); assert.strictEqual(r.freada_em_pct, 60); assert.strictEqual(C.RESERVA_PUBLICACAO_PCT, 50);
+  const livre = await C.coletarInstagram({ contas: contasTeste(['a1', 'a2']).instagram, graph: g.graph, igId: '17841', agora: AGORA, uso: () => ({ pct: null }) });
+  assert.strictEqual(livre.contas.length, 2, 'sem leitura de cota, segue normal'); assert.strictEqual(livre.freada_em_pct, null);
+});
+
 test('coleta do Instagram: 1 chamada por conta, conta recusada só registra o erro e as outras seguem', async () => {
   const g = graphFalsa({ hormozi: { seguidores: 5000000, posts: [post('h1'), post('h2', { curtidas: 9000 }), post('h3'), post('h4', { horas: 5, curtidas: 90000 })] }, joeljota: { seguidores: 6500000, posts: [post('j1', { comentarios: 100 }), post('j2', { comentarios: 100 }), post('j3', { comentarios: 900, tipo: 'VIDEO', produto: 'REELS', views: 2000000 })] } });
   const r = await C.coletarInstagram({ contas: contasTeste(['hormozi', 'recusada', 'joeljota']).instagram, graph: g.graph, igId: '17841', agora: AGORA });

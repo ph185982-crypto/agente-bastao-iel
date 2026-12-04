@@ -92,12 +92,18 @@ function normalizarMidiaIg(m) {
   if (!m?.permalink || !m?.timestamp) return null;
   return { permalink: String(m.permalink), publicado_em: String(m.timestamp), tipo: tipoIg(m), curtidas: num(m.like_count), comentarios: num(m.comments_count), visualizacoes: num(m.view_count), n_slides: Array.isArray(m.children?.data) ? m.children.data.length || null : null, midias: (Array.isArray(m.children?.data) && m.children.data.length ? m.children.data : [m]).filter((x) => x.media_type === 'IMAGE' && x.media_url).map((x) => String(x.media_url)).slice(0, 20), legenda: String(m.caption || '').trim().slice(0, 2200) , video_url: m.media_type === 'VIDEO' && /^https:\/\//.test(String(m.media_url || '')) ? String(m.media_url) : null, thumbnail: /^https:\/\//.test(String(m.thumbnail_url || '')) ? String(m.thumbnail_url) : (m.media_type === 'VIDEO' ? null : (m.media_url || null)) };
 }
-async function coletarInstagram({ contas, graph, igId, agora = Date.now(), maxContas = MAX_CONTAS, orcamentoMs = 40000, concorrencia = 7 } = {}) {
-  const lista = (contas || []).slice(0, maxContas); const itens = []; const resumo = []; const inicio = Date.now(); let parcial = false;
+// Reserva da cota da Meta para PUBLICAR (04/12): a varredura lia até 90 páginas a cada 2 h e estourava o limite de
+// chamadas do aplicativo ("(#4) Application request limit reached"); um "Postar agora" ficou 25 min sem sair por isso.
+// A leitura para quando a cota informada pela Meta passa de 50%: a outra metade fica para publicar e conferir.
+const RESERVA_PUBLICACAO_PCT = 50;
+async function coletarInstagram({ contas, graph, igId, agora = Date.now(), maxContas = MAX_CONTAS, orcamentoMs = 40000, concorrencia = 7, uso = null } = {}) {
+  const usoMeta = uso || (() => { try { return require('../meta').uso(); } catch { return {}; } });
+  const lista = (contas || []).slice(0, maxContas); const itens = []; const resumo = []; const inicio = Date.now(); let parcial = false; let freada = null;
   const fila = [...lista];
   const trabalhador = async () => {
     while (fila.length) {
       if (Date.now() - inicio > orcamentoMs) { parcial = true; return; }
+      const pctUso = usoMeta()?.pct; if (pctUso != null && pctUso >= RESERVA_PUBLICACAO_PCT) { parcial = true; freada = pctUso; fila.length = 0; return; }
       const c = fila.shift(); const h = c.handle;
       try {
         const campos = (n) => `business_discovery.username(${h}){username,followers_count,media.limit(${n}){like_count,comments_count,view_count,caption,permalink,media_type,timestamp,media_product_type,media_url,thumbnail_url,children.limit(20){media_type,media_url}}}`;
@@ -121,7 +127,7 @@ async function coletarInstagram({ contas, graph, igId, agora = Date.now(), maxCo
     }
   };
   await Promise.all(Array.from({ length: Math.max(1, Math.min(concorrencia, lista.length)) }, trabalhador));
-  return { itens, contas: resumo, parcial, chamadas: resumo.length };
+  return { itens, contas: resumo, parcial, chamadas: resumo.length, freada_em_pct: freada };
 }
 
 // ── YouTube Data API v3 (só com chave) ──────────────────────────────────────────
@@ -393,7 +399,7 @@ async function coletar({ deps = {}, origem = 'manual', agora = Date.now() } = {}
   const avisos = [];
   let rIg = { itens: [], contas: [], parcial: false, chamadas: 0 };
   if (deps.graph || meta.faltando().filter((k) => k !== 'PUBLISH_SECRET').length === 0) {
-    rIg = await coletarInstagram({ contas: ig, graph: deps.graph || meta.graph, igId: deps.igId || meta.config().igId, agora, orcamentoMs: deps.orcamentoMs ?? 40000 });
+    rIg = await coletarInstagram({ contas: ig, graph: deps.graph || meta.graph, igId: deps.igId || meta.config().igId, agora, orcamentoMs: deps.orcamentoMs ?? 40000, ...(deps.maxContas ? { maxContas: deps.maxContas } : {}), ...(deps.uso ? { uso: deps.uso } : {}) });
   } else avisos.push('Instagram não configurado no servidor (META_PAGE_ACCESS_TOKEN / META_IG_USER_ID): só YouTube e tendências.');
   const rYt = await coletarYoutube({ canais: contasAtuais.youtube || [], chave: deps.youtubeKey ?? process.env.YOUTUBE_API_KEY, fetcher: deps.fetcher, agora, orcamentoMs: deps.orcamentoMs ? Math.round(deps.orcamentoMs / 2) : 25000 });
   if (rYt.pulado) avisos.push('YouTube pulado: sem YOUTUBE_API_KEY.');
@@ -416,7 +422,7 @@ async function coletar({ deps = {}, origem = 'manual', agora = Date.now() } = {}
   }
   for (const c of rIg.contas) if (c.ok) lidasEm[c.handle] = iso(agora);
   const resumo = {
-    em: iso(agora), origem, instagram: { contas_lidas: rIg.contas.filter((c) => c.ok).length, recusadas: rIg.contas.filter((c) => !c.ok), chamadas: rIg.chamadas, parcial: rIg.parcial }, youtube: { canais_lidos: rYt.canais.filter((c) => c.ok).length, recusados: rYt.canais.filter((c) => !c.ok), unidades: rYt.unidades, pulado: rYt.pulado || null, parcial: !!rYt.parcial },
+    em: iso(agora), origem, instagram: { contas_lidas: rIg.contas.filter((c) => c.ok).length, recusadas: rIg.contas.filter((c) => !c.ok), chamadas: rIg.chamadas, parcial: rIg.parcial, freada_em_pct: rIg.freada_em_pct ?? null }, youtube: { canais_lidos: rYt.canais.filter((c) => c.ok).length, recusados: rYt.canais.filter((c) => !c.ok), unidades: rYt.unidades, pulado: rYt.pulado || null, parcial: !!rYt.parcial },
     ...guardados, classificados: classificados.itens.filter((i) => i.classificado_em).length, chamadas_ia: classificados.chamadas, erros_ia: classificados.erros, em_alta: emAlta.length, avisos,
   };
   await salvarEstado({ ultima_coleta: resumo, tendencias: { em: iso(agora), itens: trends }, lidas_em: lidasEm, ...(notificacao ? { notificado_dia: hoje, notificacao } : {}) });
@@ -427,10 +433,10 @@ async function coletar({ deps = {}, origem = 'manual', agora = Date.now() } = {}
 const visao = (d) => ({ ...d, vl: d.vl ?? null, em_alta: (d.vl ?? 0) >= VL_ALTA });
 async function listar({ dias = 7, min_vl = 0, mecanismo = null, idioma = null, rede = null, limite = 100, soImagens = false, pendentes = false, agora = Date.now() } = {}) {
   if (!disponivel()) return { itens: [], total: 0, sem_banco: true };
-  const d = Math.min(30, Math.max(1, Number(dias) || 7)); const minVl = Math.max(0, Number(min_vl) || 0); const limiteMs = agora - d * 86400000;
+  const d = Math.min(60, Math.max(1, Number(dias) || 7)); const minVl = Math.max(0, Number(min_vl) || 0); const limiteMs = agora - d * 86400000;
   const todos = (await listarDocs()).filter((x) => Date.parse(x.publicado_em || x.coletado_em) >= limiteMs && (x.vl ?? 0) >= minVl && (!mecanismo || x.mecanismo === mecanismo) && (!idioma || x.conta?.idioma === idioma) && (!rede || x.rede === rede) && (!soImagens || (x.rede === 'instagram' && ['carrossel', 'imagem'].includes(x.tipo))) && (!pendentes || (!x.descartado_em && !(x.reciclado || []).length)));
   todos.sort((a, b) => (b.vl ?? 0) - (a.vl ?? 0) || Date.parse(b.publicado_em) - Date.parse(a.publicado_em));
-  return { itens: todos.slice(0, Math.min(300, Math.max(1, Number(limite) || 100))).map(visao), total: todos.length };
+  return { itens: todos.slice(0, Math.min(600, Math.max(1, Number(limite) || 100))).map(visao), total: todos.length };
 }
 async function tendenciasGuardadas() {
   const estado = await lerEstado(); const t = estado.tendencias || { em: null, itens: [] };
@@ -438,7 +444,7 @@ async function tendenciasGuardadas() {
   return { em: t.em, tendencias: cruzar(t.itens || [], itens) };
 }
 
-module.exports = {
+module.exports = { RESERVA_PUBLICACAO_PCT,
   normalizarAnalise,
   descartar, coletarAlgumas, lerHashtag, HASHTAGS,
   TIPO, TIPO_ESTADO, MATURIDADE_H, RETENCAO_DIAS, MAX_CONTAS, LOTE_IA, VL_ALTA, VL_CANDIDATO, VL_CLASSIFICAR, COTA_YOUTUBE, TRENDS_URL,
