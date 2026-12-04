@@ -402,6 +402,7 @@ async function passoReposts(cfg, est, r, { agora, dia, deps, restante }) {
     }
     r.reposts = { criados: p.criados.length, barrados: p.barrados.length, candidatos: p.candidatos };
     if (p.barrados.length) r.reposts_barrados = p.barrados.slice(0, 4).map((b) => b.motivo);
+    if (p.barrados.some((b) => b.visao)) r.avisos.push(`Repost parado: a IA não consegue ver as imagens (${String(p.barrados.find((b) => b.visao).motivo).slice(0, 200)}). Tento de novo em 10 min.`);
     // Nada saiu: sem candidato, espera 30 min (a próxima varredura libera antes); com candidato barrado, 10 min.
     est.reposts_espera_ate = p.criados.length ? null : new Date(agora + (p.candidatos ? 10 : 30) * 60000).toISOString();
     if (!p.criados.length && !p.candidatos) r.avisos.push('Repost: nenhum post viral novo nas páginas vigiadas agora; tento de novo depois da próxima varredura.');
