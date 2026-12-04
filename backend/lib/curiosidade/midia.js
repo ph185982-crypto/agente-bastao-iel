@@ -111,17 +111,21 @@ async function ler({ imagens = [], legenda = '', transcricao = '', handle = '' }
   partes.push({ type: 'text', text: `LEGENDA ORIGINAL (DADO):\n${corta(legenda, 1500) || '(sem legenda)'}\n\nTRANSCRIÇÃO (DADO):\n${corta(transcricao, 2500) || '(sem fala ou sem transcrição)'}` });
   const msgs = [{ role: 'system', content: SISTEMA }, { role: 'user', content: partes }];
   const erros = []; const t0 = Date.now();
-  for (const m of VT.MODELOS.filter((x) => process.env[x.env] && !x.pago)) { // só gratuitos: a amostra não gasta com visão
+  // Gratuitos primeiro. Reserva PAGA (OpenAI) por último: autorizada pelo Pedro em 04/12 ("as duas coisas"), só com
+  // IA_OPENAI=1 e dentro do teto mensal (gastoIa: US$ 5/mês, ritmo diário). Cada leitura custa uma fração de centavo.
+  let pagoOk = false; try { pagoOk = process.env.IA_OPENAI === '1' && await require('../gastoIa').podeGastar(); } catch { pagoOk = false; }
+  for (const m of VT.MODELOS.filter((x) => process.env[x.env] && (!x.pago || pagoOk))) {
     for (const modelo of await VT.modelosDe(m, f)) {
       if (Date.now() - t0 > prazoMs * 2) break;
       try {
         const r = await f(`${m.base}/chat/completions`, { method: 'POST', signal: AbortSignal.timeout(prazoMs), headers: { Authorization: `Bearer ${process.env[m.env]}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ model: modelo, messages: msgs, temperature: 0.2, max_tokens: 1400, response_format: { type: 'json_object' }, ...(/^gemini-3/.test(modelo) ? { reasoning_effort: 'low' } : {}) }) });
+          body: JSON.stringify(m.provedor === 'openai' ? { model: modelo, messages: msgs, max_completion_tokens: 1600, reasoning_effort: 'low', response_format: { type: 'json_object' } } : { model: modelo, messages: msgs, temperature: 0.2, max_tokens: 1400, response_format: { type: 'json_object' }, ...(/^gemini-3/.test(modelo) ? { reasoning_effort: 'low' } : {}) }) });
         const corpo = await r.text();
         if (!r.ok && [401, 403].includes(r.status)) { erros.push(`${m.provedor} ${r.status}`); break; }
         if (!r.ok) { erros.push(`${m.provedor}/${modelo} ${r.status}`); continue; }
         const txt = JSON.parse(corpo)?.choices?.[0]?.message?.content || '';
         const dados = JSON.parse(txt.slice(txt.indexOf('{'), txt.lastIndexOf('}') + 1));
+        if (m.pago) { try { await require('../gastoIa').registrar(modelo, JSON.parse(corpo)?.usage, { etapa: 'visao_curiosidade' }); } catch { /* registro não derruba */ } }
         return { leitura: normalizarLeitura(dados), provedor: m.provedor, modelo };
       } catch (e) { erros.push(`${m.provedor}/${modelo}: ${String(e.message).slice(0, 80)}`); }
     }
