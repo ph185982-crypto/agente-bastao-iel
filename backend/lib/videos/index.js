@@ -447,7 +447,7 @@ async function criarRepostVideo({ video_url, headline, legenda, fundo, origem = 
     const upTopo = await put(`${prefixoDe(c.id)}cabecalho.png`, topo.png, { access: 'public', addRandomSuffix: false, allowOverwrite: true, contentType: 'image/png', token: blobToken() });
     const reg = await ler(c.id); const d = reg.doc;
     d.video.cabecalho = { ...(d.video.cabecalho || {}), png_url: upTopo.url, altura: topo.altura, cor: topo.fundo };
-    d.repost = { headline: h, fundo: fundo === 'preto' ? 'preto' : 'branco', permalink: origem.permalink || null, conta: origem.handle || null, item_id: origem.item_id || null, opcoes: origem.opcoes || [] };
+    d.repost = { headline: h, fundo: fundo === 'preto' ? 'preto' : 'branco', permalink: origem.permalink || null, conta: origem.handle || null, item_id: origem.item_id || null, opcoes: origem.opcoes || [], ...(origem.conferir_capa ? { conferir_capa: true } : {}) };
     d.origem = { ...(d.origem || {}), tipo: 'repost', url: origem.permalink || null };
     log(d, `Repost do Reel${origem.handle ? ` de @${String(origem.handle).replace(/^@/, '')}` : ''}: headline "${h}".`);
     await gravar(d, reg.rev);

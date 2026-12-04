@@ -230,7 +230,7 @@ test('legenda do repost: a chamada "Segue o @pedro_destrava pra" sai UMA vez, me
   }
 });
 
-test('visão fora do ar: o viral não é queimado (não entra no histórico) e a rodada para no primeiro erro', async () => {
+test('visão fora do ar: o viral barrado não é queimado (não entra no histórico) e a rodada tenta os outros', async () => {
   const handles = require('./reciclagem/paginasRepost').PAGINAS.slice(0, 3).map((p) => p.handle);
   const itens = handles.map((h, i) => it({ id: `vz${i}`, legenda: ['Fusca azul restaurado depois de trinta anos parado na garagem', 'Ponte gigante construída sobre o rio em tempo recorde', 'Fábrica antiga de brinquedos de lata no interior paulista'][i], conta: { handle: h, idioma: 'pt' }, publicado_em: new Date(Date.now() - 5 * 86400000).toISOString() }));
   const P = new Set(handles.map((h) => h.toLowerCase()));
@@ -239,10 +239,27 @@ test('visão fora do ar: o viral não é queimado (não entra no histórico) e a
   const a = { duravel: true, config: { obter: async () => cfg, salvar: async (_c, d) => { cfg = { ...cfg, ...d }; } } };
   const deps = { armazem: a, coletar: { listar: async () => itens }, baixarImagem: async () => Buffer.alloc(2000), ler: async () => { tentou += 1; throw Object.assign(new Error('Leitura da mídia indisponível: groq: 404'), { code: 'VISAO' }); } };
   const p = await Rp.passo({ n: 3, deps, restanteMs: () => 200000 });
-  assert.strictEqual(tentou, 1, 'para no primeiro erro de visão');
+  assert.strictEqual(tentou, 3, 'cada vídeo tenta seguir pelo texto (estes têm legenda sem português suficiente e são barrados)');
   assert.strictEqual(p.criados.length, 0); assert.ok(p.barrados[0].visao);
   assert.ok(!(cfg.repost_historico || []).some((h) => h.falhou), 'não grava falha de visão no histórico');
   // falha antiga de 04/12 sem motivo (era visão) não bloqueia o viral
   const hist = [{ em: new Date().toISOString(), dia: '2026-12-04', permalink: itens[0].permalink, falhou: true }];
   assert.ok(Rp.fila(itens, { paginasRepost: P, historico: hist, precisa: 10 }).some((x) => x.item.id === 'vz0'));
+});
+
+test('sem IA que enxerga: vídeo de página de curiosidade com legenda limpa segue pelo texto, marcado para conferir; o resto é barrado', async () => {
+  const P = new Set(['fatosdesconhecidos']);
+  const ok = it({ conta: { handle: 'fatosdesconhecidos', idioma: 'pt' }, legenda: 'Você sabia que esse carro antigo da fábrica tinha um motor escondido embaixo do banco? Muita gente não conhecia essa história' });
+  assert.ok(Rp.semVisaoPermitido(ok, { paginasCuriosidade: P }).ok);
+  assert.match(Rp.semVisaoPermitido({ ...ok, conta: { handle: 'motivapage' } }, { paginasCuriosidade: P }).motivo, /lista de curiosidade/);
+  assert.match(Rp.semVisaoPermitido({ ...ok, legenda: 'Amazing old car engine hidden under the seat' }, { paginasCuriosidade: P }).motivo, /português/);
+  assert.match(Rp.semVisaoPermitido({ ...ok, legenda: 'Você sabia que esse carro antigo era do Bolsonaro? Para que ele usava isso na campanha' }, { paginasCuriosidade: P }).motivo, /tema fora|política/);
+  assert.match(Rp.semVisaoPermitido({ ...ok, legenda: 'Você sabia que essa modelo de biquíni sensual aparece no carro antigo? Que coisa para quem' }, { paginasCuriosidade: P }).motivo, /sensual|tema fora/);
+  // montar: a visão falha e o vídeo segue, com conferir_capa ligado
+  let origem = null;
+  const deps = { paginasCuriosidade: P, ler: async () => { throw Object.assign(new Error('Leitura da mídia indisponível: groq: 404'), { code: 'VISAO' }); }, baixarImagem: async () => png('#3A5A40'),
+    headline: { gerar: async () => ({ headline: 'Esse carro escondia o motor embaixo do banco', opcoes: [], legenda: 'L' }) }, criarRepostVideo: async (o) => { origem = o.origem; return { id: 'c_v' }; } };
+  const r = await Rp.montar(ok, { deps });
+  assert.strictEqual(r.formato, 'reel'); assert.strictEqual(origem.conferir_capa, true);
+  await assert.rejects(Rp.montar({ ...ok, conta: { handle: 'motivapage' } }, { deps }), (e) => e.code === 'VISAO' && /lista de curiosidade/.test(e.message));
 });
