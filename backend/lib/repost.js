@@ -89,10 +89,29 @@ async function fundoAuto(buf) {
 
 // Monta UM repost a partir do item (headline + mídia). fundo: 'auto' (padrão) | 'branco' | 'preto'.
 // Devolve { id, formato, headline, fundo } ou lança erro com o motivo.
-async function montar(item, { fundo: fundoPedido = 'auto', deps = {} } = {}) {
+async function montar(item, { fundo: fundoPedido = 'auto', deps = {}, moldesHoje = [], headlinesHist = [] } = {}) {
   const Hd = deps.headline || require('./headlineRepost');
-  const h = await Hd.gerar(item, { deps: deps.headlineDeps || {} });
+  const Rg = require('./curiosidade/regras');
+  // 04/12 (o Pedro marcou no feed: criança, sensual, política, headline sem relação e "O que acontece quando" em tudo):
+  // 1) a IA OLHA a capa antes de tudo; 2) o filtro usa o que ela viu (imagem + legenda), não só a legenda;
+  // 3) a headline é escrita com a descrição da imagem e precisa citar algo dela; 4) moldes em rodízio, sem repetir em 30 dias.
+  const capaUrl = item.tipo === 'reel' ? item.thumbnail : (item.midias || [])[0] || item.thumbnail;
+  let capa = null; let leitura = null;
+  if (capaUrl && !deps.semVisao) {
+    try { capa = await baixarImagem(capaUrl, deps); } catch { /* sem capa: lê só a legenda */ }
+    if (capa) { try { leitura = (await (deps.ler || require('./curiosidade/midia').ler)({ imagens: [capa], legenda: item.legenda || '', handle: item.conta?.handle || '' })).leitura; } catch (e) { throw Object.assign(new Error(`não consegui ver a imagem: ${String(e.message).slice(0, 80)}`), { code: 'VISAO', status: 503 }); } }
+  }
+  if (leitura) {
+    const f = Rg.filtrarConteudo({ descricao: leitura.descricao, legenda: item.legenda || '', flags: leitura.sinais, idioma: leitura.idioma, depende_fala: leitura.depende_fala, nicho: leitura.nicho === 'fora' ? null : leitura.nicho });
+    if (!f.ok || leitura.nicho === 'fora') throw Object.assign(new Error(`tema fora: ${[...new Set([...f.motivos.map((m) => m.rotulo), ...(leitura.nicho === 'fora' ? ['fora dos nichos'] : [])])].join(', ')}`), { code: 'FILTRO', status: 422 });
+  }
+  const h = await Hd.gerar({ ...item, descricao_midia: leitura?.descricao || null }, { deps: deps.headlineDeps || {} });
   if (!h?.headline) throw Object.assign(new Error('sem headline utilizável'), { code: 'HEADLINE', status: 422 });
+  // Escolha da headline: na ordem da IA, a 1ª que respeita o rodízio de moldes, cita a imagem e não repete os 30 dias.
+  const opcoes = [h.headline, ...(h.opcoes || [])].filter((x, i, a) => x && a.indexOf(x) === i).map((texto, i) => ({ texto, nota: 10 - i }));
+  const esc = Rg.escolherAbertura(opcoes, { usadosHoje: moldesHoje, totalDia: 15, historico: headlinesHist, midia: leitura ? { descricao: leitura.descricao, transcricao: '' } : null });
+  if (!esc.escolhida) throw Object.assign(new Error(`nenhuma headline passou (rodízio, imagem, repetição): ${esc.motivos.slice(0, 2).join(' | ')}`), { code: 'HEADLINE', status: 422 });
+  h.headline = esc.escolhida.texto; h.molde = esc.escolhida.molde;
   if (h.depende_da_fala === true && !ehPortugues(item.legenda || '') && item.tipo === 'reel') throw Object.assign(new Error('vídeo estrangeiro que depende da fala'), { code: 'IDIOMA', status: 422 });
   const origem = { permalink: item.permalink || null, handle: item.conta?.handle || null, legenda: item.legenda || '', item_id: item.id, opcoes: h.opcoes };
   // Crédito ao autor original na legenda (a arte continua só com a headline, como o Pedro decidiu).
@@ -112,14 +131,14 @@ async function montar(item, { fundo: fundoPedido = 'auto', deps = {} } = {}) {
   if (item.tipo === 'reel' && item.video_url) {
     try {
       const c = await (deps.criarRepostVideo || require('./videos').criarRepostVideo)({ video_url: item.video_url, headline: h.headline, legenda: h.legenda, fundo, origem });
-      return { id: c.id, formato: 'reel', headline: h.headline, fundo };
+      return { id: c.id, formato: 'reel', headline: h.headline, molde: h.molde, fundo };
     } catch (e) { if (!item.thumbnail) throw e; /* sem vídeo: cai para o repost da capa */ }
   }
   const imagens = [];
   for (const u of urls) { try { imagens.push(baixadas.get(u) || await baixarImagem(u, deps)); } catch { /* link vencido: segue com as outras */ } }
   if (!imagens.length) throw Object.assign(new Error('não consegui baixar a mídia (link vencido)'), { code: 'DOWNLOAD', status: 422 });
   const r = await (deps.criarRepost || require('./formatosCarrossel').criarRepost)({ imagens, headline: h.headline, legenda: h.legenda, fundo, origem });
-  return { id: r.id, formato: item.tipo === 'reel' ? 'capa_do_reel' : 'imagem', headline: h.headline, fundo };
+  return { id: r.id, formato: item.tipo === 'reel' ? 'capa_do_reel' : 'imagem', headline: h.headline, molde: h.molde, fundo };
 }
 
 async function lerHistorico(a) { return a?.duravel ? ((await a.config.obter(conta())).repost_historico || []) : []; }
@@ -142,12 +161,15 @@ async function passo({ n, max = 4, agora = Date.now(), restanteMs = () => 60000,
   let paginasRepost = new Set(); try { paginasRepost = new Set(require('./reciclagem/paginasRepost').PAGINAS.map((p) => p.handle.toLowerCase())); } catch { /* sem lista */ }
   const fila0 = fila(lista, { agora, historico, porPaginaHoje, paginasRepost, precisa: Math.min(n, max * 3) });
   const criados = []; const barrados = []; const novos = [];
+  const moldesHoje = historico.filter((h) => h.dia === hoje && h.molde).map((h) => h.molde);
+  const headlinesHist = historico.filter((h) => h.headline).map((h) => ({ headline: h.headline, em: h.em }));
   for (const x of fila0) {
     if (criados.length >= Math.min(n, max) || restanteMs() < 25000) break;
     try {
-      const r = await montar(x.item, { fundo: 'auto', deps });
+      const r = await montar(x.item, { fundo: 'auto', deps, moldesHoje, headlinesHist });
+      if (r.molde) moldesHoje.push(r.molde); if (r.headline) headlinesHist.push({ headline: r.headline, em: new Date(agora).toISOString() });
       criados.push({ ...r, item_id: x.item.id, pagina: x.item.conta?.handle || null, folga: x.folga });
-      novos.push({ em: new Date(agora).toISOString(), dia: hoje, permalink: x.item.permalink, pagina: String(x.item.conta?.handle || '').toLowerCase(), assunto: x.assunto, conteudo_id: r.id });
+      novos.push({ em: new Date(agora).toISOString(), dia: hoje, permalink: x.item.permalink, pagina: String(x.item.conta?.handle || '').toLowerCase(), assunto: x.assunto, conteudo_id: r.id, headline: r.headline || null, molde: r.molde || null });
       try { await (Coletar.marcarReciclado || (async () => {}))(x.item.id, { conteudo_id: r.id, formato: 'repost' }); } catch { /* só controle */ }
     } catch (e) {
       barrados.push({ item_id: x.item.id, motivo: String(e.message).slice(0, 120) });

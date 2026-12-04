@@ -46,7 +46,7 @@ Escreva como o MrBeast ensina:
 Proibido: "você não vai acreditar", "chocante", "incrível", "descubra", "confira", "você sabia", nome de político ou partido, emoji, hashtag, aspas.
 Também escreva a LEGENDA do post: 2 frases curtas no mesmo tom (a 2ª puxa a pessoa a comentar ou mandar para alguém) e "cta": complete "Segue o @pedro_destrava pra" com 3 a 7 palavras.
 Diga também se o post SÓ se entende ouvindo a fala (entrevista, palestra, explicação falada): "depende_da_fala": true; se a imagem conta a história sozinha (ação, antes e depois, curiosidade visual): false.
-Responda APENAS JSON: {"headlines":["",""],"legenda":"","cta":"","depende_da_fala":false} com 8 headlines diferentes entre si (tipos variados: pergunta, contraste, número da legenda, "o que acontece quando…", "por que…", desafio, antes e depois, segredo por trás).`;
+Responda APENAS JSON: {"headlines":["",""],"legenda":"","cta":"","depende_da_fala":false} com 8 headlines diferentes entre si. 04/12: comece cada uma por um destes moldes, variando (no máximo 2 de cada): "Todo mundo conhece…" / "Esse/Essa …" (cena ou personagem), "Se você nasceu/cresceu…", "Em 19XX…" (ano que esteja na legenda), "À primeira vista…", ou um número que esteja na legenda. NUNCA comece com "O que acontece quando". Toda headline cita algo que APARECE na imagem (veja O QUE APARECE NA IMAGEM).`;
 
 // Só elimina; a ordem do modelo vale (ele põe a melhor primeiro).
 function eliminar(lista, { legenda = '', dna = null } = {}) {
@@ -78,7 +78,7 @@ function headlineDaLegenda(legenda) {
 
 async function gerar(item, { deps = {} } = {}) {
   const legenda = limpa(item?.legenda, 1500);
-  const contexto = [item?.tema ? `TEMA: ${item.tema}` : '', item?.tese ? `IDEIA CENTRAL: ${item.tese}` : '', `TIPO: ${item?.tipo === 'reel' ? 'vídeo (Reel)' : item?.tipo === 'carrossel' ? 'carrossel de imagens' : 'imagem'}`, item?.analise?.motivo ? `POR QUE VIRALIZOU: ${item.analise.motivo}` : ''].filter(Boolean).join('\n');
+  const contexto = [item?.descricao_midia ? `O QUE APARECE NA IMAGEM (visto pela IA): ${limpa(item.descricao_midia, 400)}` : '', item?.tema ? `TEMA: ${item.tema}` : '', item?.tese ? `IDEIA CENTRAL: ${item.tese}` : '', `TIPO: ${item?.tipo === 'reel' ? 'vídeo (Reel)' : item?.tipo === 'carrossel' ? 'carrossel de imagens' : 'imagem'}`, item?.analise?.motivo ? `POR QUE VIRALIZOU: ${item.analise.motivo}` : ''].filter(Boolean).join('\n');
   const dna = deps.dna !== undefined ? deps.dna : await require('./dnaEditorial').ler().catch(() => null);
   let dados = null; let ia = null;
   try {

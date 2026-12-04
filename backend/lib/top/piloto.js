@@ -77,7 +77,7 @@ function validar(patch = {}) {
 
 // Plano dos 3 motores (30/11): aplicado UMA vez sobre a configuração guardada (o Pedro pode mudar depois em Ajustes).
 // Notícia, marca e "Quem é ele?" vão a zero, frase a no máximo 1, e entram os motores; a nostalgia começa daqui a 7 dias.
-const VERSAO_MOTORES = 4;
+const VERSAO_MOTORES = 5;
 // Fábrica de 40 (01/12, decisão do Pedro): o repost com headline vira a base do volume. 34 reposts + 2 frases + os motores,
 // 40 horários de 06:00 a 23:40 (um a cada ~27 min) e 3 janelas de aprovação. Aplicado uma vez; o Pedro muda em Ajustes.
 const HORARIOS_40 = Array.from({ length: 40 }, (_, i) => { const m = 6 * 60 + Math.round((i * (17 * 60 + 40)) / 39); return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; });
@@ -100,9 +100,13 @@ function comPlanoDosMotores(g, agora = Date.now()) {
   if (!(g.motores_versao >= 3)) out = { ...out, mix: { ...(out.mix || {}), repost: 0, frase: 0 }, curiosidade_v3_aplicada_em: new Date(agora).toISOString() };
   // v4 (02/12, Pedro: "quero as ferramentas de reciclagem funcionando, vídeos sendo reciclados"): o motor de curiosidade
   // entra na produção com 9 Reels por dia (~6 recriados + ~3 reciclados com edição), além da Conta do dono. Sobe depois.
-  const mix = { ...(out.mix || {}), curiosidade: 9 };
+  if (!(g.motores_versao >= 4)) out = { ...out, mix: { ...(out.mix || {}), curiosidade: 9 }, curiosidade_v4_aplicada_em: new Date(agora).toISOString() };
+  // v5 (04/12, Pedro mostrou o feed: "é esse modelo de conteúdo reciclável que eu queria, com conteúdo melhor e design
+  // melhorado"): o repost com headline VOLTA (15/dia), agora com a IA olhando a capa, filtro por imagem, headline que cita
+  // a imagem em rodízio de moldes, e o design novo (arteRepost v2).
+  const mix = { ...(out.mix || {}), repost: 15 };
   const meta = Object.values(mix).reduce((x, y) => x + (Number(y) || 0), 0);
-  return { ...out, mix, meta_dia: Math.max(1, Math.min(60, meta)), motores_versao: VERSAO_MOTORES, curiosidade_v4_aplicada_em: new Date(agora).toISOString() };
+  return { ...out, mix, meta_dia: Math.max(1, Math.min(60, meta)), motores_versao: VERSAO_MOTORES, repost_v5_aplicada_em: new Date(agora).toISOString() };
 }
 async function config() {
   const a = armazem(); let g = a?.duravel ? ((await a.config.obter(conta())).piloto || {}) : {};

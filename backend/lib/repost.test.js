@@ -145,11 +145,26 @@ test('varredura: fila com folga 2×, no máximo 3 por página e sem assunto repe
   assert.strictEqual(Rp.fila(itens, { agora: AGORA, paginasRepost: P, porPaginaHoje: { p1: 3 }, precisa: 10 }).filter((x) => x.item.conta.handle === 'p1').length, 0, 'conta o que já saiu hoje');
 });
 
+// A IA que enxerga (falsa): descreve a capa; o filtro e a escolha da headline usam isso.
+const LER = async () => ({ leitura: require('./curiosidade/midia').normalizarLeitura({ descricao: 'trabalhador numa fábrica antiga de carros', nicho: 'carros_motos', sinais: {}, marca_dagua: { tem: false }, idioma: 'pt', depende_fala: false, pauta: {} }) });
+
+test('repost 04/12: a IA vê a capa; tema fora (sensual, criança, política) é barrado e a headline sem molde/sem citar a imagem não passa', async () => {
+  const base = { baixarImagem: async () => Buffer.alloc(2000), criarRepostVideo: async () => ({ id: 'v' }), criarRepost: async () => ({ id: 'i' }) };
+  const lerCom = (x) => async () => ({ leitura: require('./curiosidade/midia').normalizarLeitura({ descricao: 'mulher de biquíni na praia', nicho: 'mundo_lugares', sinais: { sensual: true }, marca_dagua: { tem: false }, idioma: 'pt', ...x }) });
+  await assert.rejects(Rp.montar(it(), { deps: { ...base, ler: lerCom({}), headline: { gerar: async () => ({ headline: 'Todo mundo conhece essa praia', legenda: 'L' }) } } }), /tema fora: conteúdo sensual/);
+  await assert.rejects(Rp.montar(it(), { deps: { ...base, ler: lerCom({ sinais: {}, nicho: 'fora', descricao: 'frase motivacional' }), headline: { gerar: async () => ({ headline: 'Todo mundo conhece essa frase', legenda: 'L' }) } } }), /fora dos nichos/);
+  // "O que acontece quando" já usado hoje e headline que não cita a imagem: nenhuma passa
+  await assert.rejects(Rp.montar(it(), { moldesHoje: ['o_que_acontece'], deps: { ...base, ler: LER, headline: { gerar: async () => ({ headline: 'O que acontece quando a fábrica para?', opcoes: ['Todo mundo conhece essa caixa misteriosa'], legenda: 'L' }) } } }), /nenhuma headline passou/);
+  // a que respeita o rodízio e cita a imagem vence, mesmo vindo depois
+  const r = await Rp.montar(it(), { moldesHoje: ['o_que_acontece'], deps: { ...base, ler: LER, headline: { gerar: async () => ({ headline: 'O que acontece quando a fábrica para?', opcoes: ['À primeira vista, essa fábrica de carros parece comum'], legenda: 'L' }) } } });
+  assert.deepStrictEqual([r.headline, r.molde], ['À primeira vista, essa fábrica de carros parece comum', 'primeira_vista']);
+});
+
 test('montar: Reel com vídeo vai como vídeo; sem vídeo cai para a capa; estrangeiro que depende da fala é barrado', async () => {
-  const h = (extra = {}) => ({ gerar: async () => ({ headline: 'Ele trabalha 12 horas e ainda estuda', opcoes: [], legenda: 'L', ...extra }) });
+  const h = (extra = {}) => ({ gerar: async () => ({ headline: 'Todo mundo conhece esse trabalhador da fábrica', opcoes: [], legenda: 'L', ...extra }) });
   const chamadas = [];
-  const deps = { headline: h(), criarRepostVideo: async (o) => { assert.match(o.legenda, /Créditos: @motivapage$/); chamadas.push(['video', o.fundo, o.origem.handle]); return { id: 'v1' }; }, criarRepost: async (o) => { chamadas.push(['imagem', o.imagens.length]); return { id: 'i1' }; }, baixarImagem: async () => Buffer.alloc(2000) };
-  assert.deepStrictEqual(await Rp.montar(it(), { fundo: 'branco', deps }), { id: 'v1', formato: 'reel', headline: 'Ele trabalha 12 horas e ainda estuda', fundo: 'branco' });
+  const deps = { ler: LER, headline: h(), criarRepostVideo: async (o) => { assert.match(o.legenda, /Créditos: @motivapage$/); chamadas.push(['video', o.fundo, o.origem.handle]); return { id: 'v1' }; }, criarRepost: async (o) => { chamadas.push(['imagem', o.imagens.length]); return { id: 'i1' }; }, baixarImagem: async () => Buffer.alloc(2000) };
+  assert.deepStrictEqual(await Rp.montar(it(), { fundo: 'branco', deps }), { id: 'v1', formato: 'reel', headline: 'Todo mundo conhece esse trabalhador da fábrica', molde: 'cena', fundo: 'branco' });
   const semVideo = await Rp.montar(it(), { deps: { ...deps, criarRepostVideo: async () => { throw new Error('403 do CDN'); } } });
   assert.strictEqual(semVideo.formato, 'capa_do_reel');
   await assert.rejects(Rp.montar(it({ legenda: 'This man works twelve hours a day', conta: { handle: 'x', idioma: 'en' } }), { deps: { ...deps, headline: h({ depende_da_fala: true }) } }), /depende da fala/);
@@ -173,7 +188,7 @@ test('passo: cria até o máximo, fundo branco (preto no original claro), regist
   const m = Object.assign(arm.memoria(), { duravel: true }); arm._definir(m);
   const itens = [1, 2, 3].map((i) => it({ id: `p${i}`, vl: 5 + i, conta: { handle: `pg${i}`, idioma: 'pt' }, legenda: ['Pedreiro constrói casas sozinho trabalhando', 'Padeiro acorda cedinho assando pãezinhos no trabalho', 'Pescador enfrenta tempestade enorme buscando dinheiro'][i - 1] }));
   const fundos = []; const marcados = [];
-  const deps = { armazem: m, coletar: { listar: async () => ({ itens }), marcarReciclado: async (id) => marcados.push(id) }, headline: { gerar: async (x) => ({ headline: `Headline de ${x.id} aqui`, legenda: 'L' }) }, criarRepostVideo: async (o) => { fundos.push(o.fundo); return { id: `c_${o.origem.item_id}` }; },
+  const deps = { armazem: m, coletar: { listar: async () => ({ itens }), marcarReciclado: async (id) => marcados.push(id) }, headline: { gerar: async (x) => ({ headline: { p1: 'Todo mundo conhece esse pedreiro da fábrica', p2: 'À primeira vista, essa fábrica de pães parece comum', p3: 'Se você cresceu perto de fábrica, conhece esse pescador' }[x.id], legenda: 'L' }) }, ler: LER, criarRepostVideo: async (o) => { fundos.push(o.fundo); return { id: `c_${o.origem.item_id}` }; },
     baixarImagem: async (u) => png(/p3/.test(u) ? '#FFFFFF' : '#3A5A40') };
   const r = await Rp.passo({ n: 2, max: 4, agora: AGORA, deps });
   assert.deepStrictEqual(r.criados.map((c) => c.item_id), ['p3', 'p2']);
