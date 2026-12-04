@@ -71,11 +71,17 @@ async function criar(m, { deps = {} } = {}) {
   if (fotos.size < FOTOS_MIN) throw falha(`só ${fotos.size} foto(s) com licença livre (mínimo ${FOTOS_MIN}; ${candidatas} candidatas)`, 'FOTOS');
 
   // A arte tem de caber ANTES de criar o conteúdo: post que não aprova não ocupa o "Para aprovar".
+  // Tela de texto que não cabe ao lado da foto perde a foto e vira só texto (como as telas 4 e 7 do modelo do Pedro).
   const slidesBase = telas.map((t) => ({ id: t.id, funcao: t.papel === 'capa' ? 'capa' : 'explicacao', layout: 'historia', tema_visual: 'historia', titulo: null, texto: t.texto, dados: { pos: fotos.has(t.id) ? R.POS[t.papel] : 'texto', papel: t.papel } }));
   for (const [i, s] of slidesBase.entries()) {
-    const x = await arte.renderizarSlide(s, { indice: i + 1, total: slidesBase.length, imagem: fotos.get(s.id)?.dados || null });
+    let x = await arte.renderizarSlide(s, { indice: i + 1, total: slidesBase.length, imagem: fotos.get(s.id)?.dados || null });
+    if (x.metrics.cabe === false && fotos.has(s.id) && s.dados.papel !== 'capa') {
+      fotos.delete(s.id); s.dados.pos = 'texto';
+      x = await arte.renderizarSlide(s, { indice: i + 1, total: slidesBase.length, imagem: null });
+    }
     if (x.metrics.cabe === false) throw falha(`a tela ${i + 1} não cabe na arte: ${(x.metrics.problemas || [])[0] || 'texto longo'}`, 'ARTE');
   }
+  if (fotos.size < FOTOS_MIN - 1) throw falha(`só ${fotos.size} foto(s) depois de ajustar as telas longas`, 'FOTOS');
 
   const em = iso();
   const titulo = r.capa.replace(/\*\*/g, '');

@@ -29,7 +29,7 @@ ${MODELO}
 COMO ESCREVER (igual ao exemplo):
 - Português do Brasil de conversa: frases curtas, uma ideia por frase, "pra", "a gente", "do dia pra noite". Nada de jargão, nada de adjetivo de propaganda ("icônica", "revolucionária", "gigante global"), nada de travessão.
 - "capa": UMA frase de 8 a 14 palavras com o nome da marca e o fato do começo que quase ninguém sabe (o que ela vendia, fazia ou era antes de ser o que é). O trecho surpreendente vai entre **asteriscos**. Sem pergunta e sem dois-pontos.
-- "telas": exatamente 5, nesta ordem de "papel", cada uma com 18 a 40 palavras:
+- "telas": exatamente 5, nesta ordem de "papel", cada uma com 18 a 40 palavras (CONTE as palavras: tela com mais de 40 fica apertada no celular):
   1. "origem": começa com "Pois é." e diz quando e onde a marca começou (em **negrito**) e o que ela era no começo.
   2. "fundador": começa com "Quem começou tudo foi" e o nome (em **negrito**); depois, o que essa pessoa fazia ou buscava, só o que a fonte conta.
   3. "virada": começa com "Mas" e conta como o negócio foi mudando com os anos. Três parágrafos curtos.
@@ -97,7 +97,9 @@ function fiscal(r, { marca, fonteTexto }) {
   if (ordem !== PAPEIS.join(',')) m.push(`as telas têm de ser exatamente estas, nesta ordem: ${PAPEIS.join(', ')} (vieram: ${ordem || 'nenhuma'})`);
   for (const t of r.telas) {
     const n = nPalavras(t.texto);
-    if (n < 12 || n > 44) m.push(`a tela "${t.papel}" tem ${n} palavras (o padrão é 18 a 40)`);
+    // Até 60 passa (04/12: o Guaraná caiu 3 vezes com 50 a 66 palavras). A arte confere se cabe; tela longa demais para
+    // dividir espaço com a foto vira tela só de texto (index.js), como as telas 4 e 7 do modelo.
+    if (n < 12 || n > 60) m.push(`a tela "${t.papel}" tem ${n} palavras (o padrão é 18 a 40; conte e corte frases até ficar em no máximo 40)`);
   }
   // Começar a virada com "Mas" é estilo do modelo (pedido no prompt), não motivo de reprovação: a Nokia caiu 3 vezes só por isso.
   const nl = nPalavras(r.licao); if (nl < 6 || nl > 22) m.push(`a lição tem ${nl} palavras (o padrão é 8 a 18)`);
