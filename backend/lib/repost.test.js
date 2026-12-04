@@ -175,17 +175,17 @@ test('repost 04/12: a IA vê a capa; tema fora (sensual, criança, política) é
   assert.deepStrictEqual([r.headline, r.molde], ['À primeira vista, essa fábrica de carros parece comum', 'primeira_vista']);
 });
 
-test('montar: Reel com vídeo vai como vídeo; sem vídeo cai para a capa; estrangeiro que depende da fala é barrado', async () => {
+test('montar: Reel com vídeo vai como vídeo; sem vídeo é barrado (não vira imagem); estrangeiro que depende da fala é barrado', async () => {
   const h = (extra = {}) => ({ gerar: async () => ({ headline: 'Todo mundo conhece esse trabalhador da fábrica', opcoes: [], legenda: 'L', ...extra }) });
   const chamadas = [];
   const deps = { ler: LER, headline: h(), criarRepostVideo: async (o) => { assert.match(o.legenda, /Créditos: @motivapage$/); chamadas.push(['video', o.fundo, o.origem.handle]); return { id: 'v1' }; }, criarRepost: async (o) => { chamadas.push(['imagem', o.imagens.length]); return { id: 'i1' }; }, baixarImagem: async () => Buffer.alloc(2000) };
   assert.deepStrictEqual(await Rp.montar(it(), { fundo: 'branco', deps }), { id: 'v1', formato: 'reel', headline: 'Todo mundo conhece esse trabalhador da fábrica', molde: 'cena', fundo: 'branco' });
-  const semVideo = await Rp.montar(it(), { deps: { ...deps, criarRepostVideo: async () => { throw new Error('403 do CDN'); } } });
-  assert.strictEqual(semVideo.formato, 'capa_do_reel');
+  await assert.rejects(Rp.montar(it(), { deps: { ...deps, criarRepostVideo: async () => { throw new Error('403 do CDN'); } } }), (e) => e.code === 'VIDEO' && /o vídeo não baixou: 403/.test(e.message), 'Reel não vira imagem sem avisar');
+  await assert.rejects(Rp.montar(it({ video_url: null }), { deps }), (e) => e.code === 'VIDEO');
   await assert.rejects(Rp.montar(it({ legenda: 'This man works twelve hours a day', conta: { handle: 'x', idioma: 'en' } }), { deps: { ...deps, headline: h({ depende_da_fala: true }) } }), /depende da fala/);
   const carrossel = await Rp.montar(it({ tipo: 'carrossel', midias: ['https://a/1.jpg', 'https://a/2.jpg'] }), { deps });
   assert.strictEqual(carrossel.formato, 'imagem');
-  assert.deepStrictEqual(chamadas, [['video', 'branco', 'motivapage'], ['imagem', 1], ['imagem', 2]]);
+  assert.deepStrictEqual(chamadas, [['video', 'branco', 'motivapage'], ['imagem', 2]]);
   assert.strictEqual((await Rp.montar(it(), { fundo: 'preto', deps })).fundo, 'preto', 'o botão Preto é respeitado');
 });
 
@@ -263,4 +263,22 @@ test('sem IA que enxerga: vídeo de página de curiosidade com legenda limpa seg
   const r = await Rp.montar(ok, { deps });
   assert.strictEqual(r.formato, 'reel'); assert.strictEqual(origem.conferir_capa, true);
   await assert.rejects(Rp.montar({ ...ok, conta: { handle: 'motivapage' } }, { deps }), (e) => e.code === 'VISAO' && /lista de curiosidade/.test(e.message));
+});
+
+test('renovar a mídia: pega o link novo do vídeo e da capa na página de origem, pelo permalink', async () => {
+  const pedidos = [];
+  const graph = async (_m, _id, p) => { pedidos.push(p.fields); return { business_discovery: { media: { data: [
+    { permalink: 'https://www.instagram.com/reel/OUTRO/', media_type: 'VIDEO', media_url: 'https://cdn/x.mp4' },
+    { permalink: 'https://www.instagram.com/reel/ABC/', media_type: 'VIDEO', media_url: 'https://cdn/novo.mp4', thumbnail_url: 'https://cdn/novo.jpg' },
+  ] } } }; };
+  const item = it({ permalink: 'https://instagram.com/reel/ABC', video_url: 'https://cdn/velho.mp4', conta: { handle: 'fatosdesconhecidos' } });
+  const r = await Rp.renovarMidia(item, { graph, igId: '178' });
+  assert.deepStrictEqual([r.renovado, r.video_url, r.thumbnail], [true, 'https://cdn/novo.mp4', 'https://cdn/novo.jpg']);
+  assert.match(pedidos[0], /business_discovery\.username\(fatosdesconhecidos\)/);
+  const nao = await Rp.renovarMidia({ ...item, permalink: 'https://instagram.com/reel/ZZZ' }, { graph, igId: '178' });
+  assert.strictEqual(nao.renovado, false); assert.strictEqual(nao.video_url, 'https://cdn/velho.mp4');
+  // montar usa o link novo
+  let url = null;
+  await Rp.montar(item, { fundo: 'branco', deps: { graph, igId: '178', ler: LER, baixarImagem: async () => Buffer.alloc(2000), headline: { gerar: async () => ({ headline: 'Todo mundo conhece esse trabalhador da fábrica', opcoes: [], legenda: 'L' }) }, criarRepostVideo: async (o) => { url = o.video_url; return { id: 'v' }; } } });
+  assert.strictEqual(url, 'https://cdn/novo.mp4');
 });

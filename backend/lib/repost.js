@@ -110,6 +110,23 @@ async function fundoAuto(buf) {
   } catch { return FUNDO_PADRAO; }
 }
 
+// Link novo do vídeo e da capa (04/12: os links guardados na coleta vencem em poucos dias e a fila tem posts de até 60 dias;
+// o vídeo não baixava e o repost virava imagem sem avisar). Uma chamada à Meta por repost, pela página de origem.
+async function renovarMidia(item, deps = {}) {
+  const h = String(item.conta?.handle || '').replace(/^@/, '');
+  if (!h || !item.permalink) return item;
+  const meta = deps.meta || require('./meta');
+  if (!deps.graph && meta.faltando && meta.faltando().filter((k) => k !== 'PUBLISH_SECRET').length) return item;
+  const graph = deps.graph || meta.graph;
+  const igId = deps.igId || meta.config().igId;
+  const d = await graph('GET', igId, { fields: `business_discovery.username(${h}){media.limit(50){permalink,media_type,media_url,thumbnail_url,children.limit(20){media_type,media_url}}}` });
+  const alvo = String(item.permalink).replace(/\/+$/, '').replace(/^https?:\/\/(www\.)?/, '');
+  const m = (d?.business_discovery?.media?.data || []).find((x) => String(x.permalink || '').replace(/\/+$/, '').replace(/^https?:\/\/(www\.)?/, '') === alvo);
+  if (!m) return { ...item, renovado: false };
+  const filhos = (m.children?.data || []).map((c) => c.media_url).filter(Boolean);
+  return { ...item, renovado: true, video_url: m.media_type === 'VIDEO' ? (m.media_url || item.video_url) : item.video_url, thumbnail: m.thumbnail_url || item.thumbnail, midias: m.media_type === 'CAROUSEL_ALBUM' ? (filhos.length ? filhos : item.midias) : m.media_type === 'IMAGE' && m.media_url ? [m.media_url] : item.midias };
+}
+
 // Sem a IA que enxerga: só página de CURIOSIDADE da lista (motivação fica fora), legenda em português com o nicho escrito
 // nela e nada sensível no texto. Devolve { ok, motivo }.
 function semVisaoPermitido(item, deps = {}) {
@@ -129,6 +146,7 @@ function semVisaoPermitido(item, deps = {}) {
 // Monta UM repost a partir do item (headline + mídia). fundo: 'auto' (padrão) | 'branco' | 'preto'.
 // Devolve { id, formato, headline, fundo } ou lança erro com o motivo.
 async function montar(item, { fundo: fundoPedido = 'auto', deps = {}, moldesHoje = [], headlinesHist = [] } = {}) {
+  if (!deps.semRenovar) { try { item = await renovarMidia(item, deps); } catch (e) { if (e?.meta?.tipo === 'limite') throw Object.assign(new Error('a Meta limitou as chamadas agora; tento depois'), { code: 'LIMITE', status: 429 }); /* sem renovar: usa o link guardado */ } }
   const Hd = deps.headline || require('./headlineRepost');
   const Rg = require('./curiosidade/regras');
   // 04/12 (o Pedro marcou no feed: criança, sensual, política, headline sem relação e "O que acontece quando" em tudo):
@@ -181,8 +199,12 @@ async function montar(item, { fundo: fundoPedido = 'auto', deps = {}, moldesHoje
     try {
       const c = await (deps.criarRepostVideo || require('./videos').criarRepostVideo)({ video_url: item.video_url, headline: h.headline, legenda: h.legenda, fundo, origem });
       return { id: c.id, formato: 'reel', headline: h.headline, molde: h.molde, fundo };
-    } catch (e) { if (!item.thumbnail) throw e; /* sem vídeo: cai para o repost da capa */ }
+    } catch (e) {
+      // Reel não vira imagem sem avisar (04/12): o Pedro quer vídeo reciclado. O motivo vai para o log da rodada.
+      throw Object.assign(new Error(`o vídeo não baixou${item.renovado === false ? ' (o post não está entre os 50 últimos da página)' : ''}: ${String(e.message).slice(0, 160)}`), { code: 'VIDEO', status: 422 });
+    }
   }
+  if (item.tipo === 'reel') throw Object.assign(new Error('o Reel não tem link de vídeo na Meta'), { code: 'VIDEO', status: 422 });
   const imagens = [];
   for (const u of urls) { try { imagens.push(baixadas.get(u) || await baixarImagem(u, deps)); } catch { /* link vencido: segue com as outras */ } }
   if (!imagens.length) throw Object.assign(new Error('não consegui baixar a mídia (link vencido)'), { code: 'DOWNLOAD', status: 422 });
@@ -226,6 +248,7 @@ async function passo({ n, max = 4, agora = Date.now(), restanteMs = () => 60000,
     } catch (e) {
       // Visão fora do ar é passageiro: o post NÃO entra no histórico (volta a ser candidato) e a rodada para aqui
       // (os próximos dariam o mesmo erro). Antes ele virava "falhou" e o viral se perdia.
+      if (e.code === 'LIMITE') { barrados.push({ item_id: x.item.id, motivo: String(e.message).slice(0, 200) }); break; }
       if (e.code === 'VISAO') {
         barrados.push({ item_id: x.item.id, motivo: String(e.message).slice(0, 440), visao: true });
         // Barrado pelo TEXTO (página fora da lista, legenda sem português, tema fora): decisão fixa, sai da fila para os
@@ -238,7 +261,7 @@ async function passo({ n, max = 4, agora = Date.now(), restanteMs = () => 60000,
     }
   }
   await registrar(a, novos);
-  return { criados, barrados, candidatos: fila0.length, virais, no_radar: lista.length };
+  return { criados, barrados, candidatos: fila0.length, virais, no_radar: lista.length, formatos: criados.map((c) => c.formato) };
 }
 
-module.exports = { semVisaoPermitido, viral, VIRAL, fundoAuto, FUNDO_PADRAO, LIMIAR_CLARO, avaliar, fila, montar, passo, ehPortugues, chaveAssunto, VL_MIN, VL_FOLGA, IDADE_MIN_H, IDADE_MAX_D, MAX_POR_PAGINA_DIA, DIAS_SEM_REPETIR, FORA };
+module.exports = { renovarMidia, semVisaoPermitido, viral, VIRAL, fundoAuto, FUNDO_PADRAO, LIMIAR_CLARO, avaliar, fila, montar, passo, ehPortugues, chaveAssunto, VL_MIN, VL_FOLGA, IDADE_MIN_H, IDADE_MAX_D, MAX_POR_PAGINA_DIA, DIAS_SEM_REPETIR, FORA };
