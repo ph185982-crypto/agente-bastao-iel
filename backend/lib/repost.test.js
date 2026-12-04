@@ -257,7 +257,8 @@ test('sem IA que enxerga: vídeo de página de curiosidade com legenda limpa seg
   const P = new Set(['fatosdesconhecidos']);
   const ok = it({ conta: { handle: 'fatosdesconhecidos', idioma: 'pt' }, legenda: 'Você sabia que esse carro antigo da fábrica tinha um motor escondido embaixo do banco? Muita gente não conhecia essa história' });
   assert.ok(Rp.semVisaoPermitido(ok, { paginasCuriosidade: P }).ok);
-  assert.match(Rp.semVisaoPermitido({ ...ok, conta: { handle: 'motivapage' } }, { paginasCuriosidade: P }).motivo, /lista de curiosidade/);
+  assert.ok(Rp.semVisaoPermitido({ ...ok, conta: { handle: 'motivapage' } }, { paginasCuriosidade: P }).ok, 'qualquer página do radar vale se a legenda é de curiosidade');
+  assert.match(Rp.semVisaoPermitido({ ...ok, conta: { handle: 'motivapage' }, legenda: 'Acorde cedo e vença o dia com disciplina, porque ninguém vai fazer isso por você' }, {}).motivo, /legenda/);
   assert.match(Rp.semVisaoPermitido({ ...ok, legenda: 'Amazing old car engine hidden under the seat' }, { paginasCuriosidade: P }).motivo, /português/);
   assert.match(Rp.semVisaoPermitido({ ...ok, legenda: 'Você sabia que esse carro antigo era do Bolsonaro? Para que ele usava isso na campanha' }, { paginasCuriosidade: P }).motivo, /tema fora|política/);
   assert.match(Rp.semVisaoPermitido({ ...ok, legenda: 'Você sabia que essa modelo de biquíni sensual aparece no carro antigo? Que coisa para quem' }, { paginasCuriosidade: P }).motivo, /sensual|tema fora/);
@@ -267,7 +268,7 @@ test('sem IA que enxerga: vídeo de página de curiosidade com legenda limpa seg
     headline: { gerar: async () => ({ headline: 'Esse carro escondia o motor embaixo do banco', opcoes: [], legenda: 'L' }) }, criarRepostVideo: async (o) => { origem = o.origem; return { id: 'c_v' }; } };
   const r = await Rp.montar(ok, { deps });
   assert.strictEqual(r.formato, 'reel'); assert.strictEqual(origem.conferir_capa, true);
-  await assert.rejects(Rp.montar({ ...ok, conta: { handle: 'motivapage' } }, { deps }), (e) => e.code === 'VISAO' && /lista de curiosidade/.test(e.message));
+  await assert.rejects(Rp.montar({ ...ok, legenda: 'Acorde cedo e vença o dia com disciplina, porque ninguém vai fazer isso por você' }, { deps }), (e) => e.code === 'VISAO' && /sem ela não dá: legenda/.test(e.message));
 });
 
 test('renovar a mídia: pega o link novo do vídeo e da capa na página de origem, pelo permalink', async () => {
