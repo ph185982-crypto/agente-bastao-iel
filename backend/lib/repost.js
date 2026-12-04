@@ -226,7 +226,13 @@ async function passo({ n, max = 4, agora = Date.now(), restanteMs = () => 60000,
     } catch (e) {
       // Visão fora do ar é passageiro: o post NÃO entra no histórico (volta a ser candidato) e a rodada para aqui
       // (os próximos dariam o mesmo erro). Antes ele virava "falhou" e o viral se perdia.
-      if (e.code === 'VISAO') { barrados.push({ item_id: x.item.id, motivo: String(e.message).slice(0, 440), visao: true }); continue; } // o próximo pode passar pelo texto
+      if (e.code === 'VISAO') {
+        barrados.push({ item_id: x.item.id, motivo: String(e.message).slice(0, 440), visao: true });
+        // Barrado pelo TEXTO (página fora da lista, legenda sem português, tema fora): decisão fixa, sai da fila para os
+        // próximos virais terem vez. Só a falha da visão em si (sem decisão) deixaria o item voltar.
+        if (/sem ela não dá/.test(e.message)) novos.push({ em: new Date(agora).toISOString(), dia: hoje, permalink: x.item.permalink, pagina: null, assunto: null, falhou: true, motivo: 'barrado pelo texto sem visao' });
+        continue;
+      }
       barrados.push({ item_id: x.item.id, motivo: String(e.message).slice(0, 120) });
       novos.push({ em: new Date(agora).toISOString(), dia: hoje, permalink: x.item.permalink, pagina: null, assunto: null, falhou: true, motivo: String(e.code || e.message).slice(0, 60) });
     }
