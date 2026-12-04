@@ -288,7 +288,7 @@ async function avancar(id) {
   if (p.estado === 'erro') return resposta(p);
 
   if (p.estado === 'publicando_final') {
-    if (idade < RECONCILIAR_APOS_MS) return resposta(p);
+    if (idade < RECONCILIAR_APOS_MS) { console.warn(`[publicador] ${id}: publicando_final há ${Math.round(idade / 1000)} s; aguardo para conferir se saiu`); return resposta(p); }
     try {
       const achado = await reconciliar(p);
       if (achado) {
@@ -305,9 +305,12 @@ async function avancar(id) {
   try { st = await meta.graph('GET', p.dados.creation_id, { fields: 'status_code,status' }); }
   catch (e) {
     const m = e.meta || meta.interpretarErro(e);
-    // Rede, limite e token NÃO viram erro do item: o container vale por 24 h.
+    // Rede, limite e token NÃO viram erro do item: o container vale por 24 h. Fica no log (04/12: um "Postar agora"
+    // ficou 25 min em laço sem nenhuma pista do motivo).
+    console.warn(`[publicador] ${id}: consulta do container falhou (${m.tipo}, código ${m.code ?? '-'}/${m.subcode ?? '-'}): ${String(m.mensagem_original || m.amigavel).slice(0, 240)}`);
     return resposta({ ...p, dados: { ...p.dados, aviso_temporario: m.amigavel, reconectar: m.tipo === 'token' } });
   }
+  if (st.status_code !== 'FINISHED' && st.status_code !== 'PUBLISHED') console.warn(`[publicador] ${id}: container ${st.status_code} (${String(st.status || '').slice(0, 160)}); criado há ${Math.round((Date.now() - Date.parse(p.dados.containers_em || p.iniciada_em)) / 1000)} s`);
   if (st.status_code === 'IN_PROGRESS') return resposta(p);
   if (st.status_code === 'ERROR' || st.status_code === 'EXPIRED') {
     const erro = { tipo: 'container', code: null, subcode: null, mensagem_original: String(st.status || st.status_code).slice(0, 300), amigavel: st.status_code === 'EXPIRED' ? 'O container expirou (24 h). Toque em Tentar de novo.' : 'A Meta não conseguiu processar a mídia. Toque em Tentar de novo.' };
@@ -333,6 +336,7 @@ async function avancar(id) {
     return resposta(atual);
   } catch (e) {
     const m = e.meta || meta.interpretarErro(e);
+    console.warn(`[publicador] ${id}: media_publish falhou (${m.tipo}, código ${m.code ?? '-'}/${m.subcode ?? '-'}): ${String(m.mensagem_original || m.amigavel).slice(0, 240)}`);
     if (m.tipo === 'rede') return resposta(await a.publicacoes.obter(conta(), id, REDE));   // fica em publicando_final; reconcilia depois
     if (['token', 'limite', 'nao_pronto'].includes(m.tipo)) {
       const volta = await a.publicacoes.atualizar(conta(), id, REDE, ['publicando_final'], 'aguardando_processamento', { aviso_temporario: m.amigavel });
