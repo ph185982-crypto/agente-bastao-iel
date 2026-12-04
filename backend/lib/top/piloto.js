@@ -413,7 +413,7 @@ async function passoReposts(cfg, est, r, { agora, dia, deps, restante }) {
       est.criados.push({ id: c.id, dia, em: new Date(agora).toISOString(), titulo: c.headline.slice(0, 120), estado: 'concluida', formato: c.formato, linha: 'repost', origem: c.pagina || null });
       (r.novos_prontos ||= []).push(`Repost: ${c.headline}`);
     }
-    r.reposts = { criados: p.criados.length, ...(p.formatos?.length ? { formatos: p.formatos } : {}), barrados: p.barrados.length, candidatos: p.candidatos, virais: p.virais ?? null, no_radar: p.no_radar ?? null };
+    r.reposts = { criados: p.criados.length, ...(p.formatos?.length ? { formatos: p.formatos } : {}), barrados: p.barrados.length, candidatos: p.candidatos, virais: p.virais ?? null, no_radar: p.no_radar ?? null, ...(p.reels ? { reels: p.reels } : {}) };
     // Mostra primeiro os motivos que não são a visão (que se repete em todos e esconderia o resto).
     if (p.barrados.length) r.reposts_barrados = [...p.barrados.filter((b) => !b.visao), ...p.barrados.filter((b) => b.visao)].slice(0, 5).map((b) => String(b.motivo).slice(0, 220));
     if (p.barrados.some((b) => b.visao)) r.avisos.push(`Repost parado: a IA não consegue ver as imagens (${String(p.barrados.find((b) => b.visao).motivo).slice(0, 420)}). Tento de novo em 10 min.`);

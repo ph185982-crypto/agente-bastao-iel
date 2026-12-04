@@ -74,9 +74,12 @@ function avaliar(item, { agora = Date.now(), paginasRepost = new Set(), paginasM
 // Fila do dia: aplica os critérios, a régua de folga, o teto por página e a não repetição de assunto.
 function fila(itens, { agora = Date.now(), historico = [], porPaginaHoje = {}, paginasRepost = new Set(), paginasMotivacao = new Set(), precisa = 34 } = {}) {
   // Falhas de 04/12 sem motivo gravado foram todas de visão fora do ar (logs da rodada): o viral volta a ser candidato.
-  const recentes = historico.filter((h) => agora - Date.parse(h.em) <= DIAS_SEM_REPETIR * DIA && !(h.falhou && !h.motivo && h.dia === '2026-12-04'));
+  // Falhas de 04/12 sem motivo gravado foram de visão fora do ar, e as "barrado pelo texto" sem regra 2 foram pela regra
+  // antiga (só páginas da lista): todas voltam a ser candidatas.
+  const recentes = historico.filter((h) => agora - Date.parse(h.em) <= DIAS_SEM_REPETIR * DIA && !(h.falhou && !h.motivo && h.dia === '2026-12-04') && !(h.motivo === 'barrado pelo texto sem visao' && !(h.regra >= 2)));
   // Sem régua de folga (04/12): abaixo de 1 milhão não entra, mesmo que falte post no dia.
-  const cand = itens.map((i) => ({ i, a: avaliar(i, { agora, paginasRepost, paginasMotivacao }) })).filter((x) => x.a.ok).sort((p, q) => q.a.nota - p.a.nota);
+  // Vídeo primeiro (04/12, Pedro: "o conteúdo que a gente precisa agora é vídeo"); dentro de cada grupo, pela nota.
+  const cand = itens.map((i) => ({ i, a: avaliar(i, { agora, paginasRepost, paginasMotivacao }) })).filter((x) => x.a.ok).sort((p, q) => ((q.i.tipo === 'reel') - (p.i.tipo === 'reel')) || q.a.nota - p.a.nota);
   const out = []; const conta = { ...porPaginaHoje }; const assuntos = recentes.map((h) => h.assunto).filter(Boolean);
   for (const x of cand) {
     const h = String(x.i.conta?.handle || '').toLowerCase();
@@ -131,10 +134,8 @@ async function renovarMidia(item, deps = {}) {
 // nela e nada sensível no texto. Devolve { ok, motivo }.
 function semVisaoPermitido(item, deps = {}) {
   const Rg = require('./curiosidade/regras');
-  const h = String(item.conta?.handle || '').toLowerCase();
-  let curiosas = deps.paginasCuriosidade;
-  if (!curiosas) { try { curiosas = new Set(require('./reciclagem/paginasRepost').PAGINAS.filter((p) => p.nicho === 'curiosidade').map((p) => p.handle.toLowerCase())); } catch { curiosas = new Set(); } }
-  if (!curiosas.has(h)) return { ok: false, motivo: 'a página não é da lista de curiosidade' };
+  // 04/12 (Pedro: "não veio nenhum vídeo"): qualquer página do radar vale, desde que a LEGENDA seja de curiosidade (o
+  // filtro abaixo exige o nicho escrito nela). Antes só as 72 páginas de curiosidade da lista, e quase nada passava.
   const leg = String(item.legenda || '');
   if (!ehPortugues(leg)) return { ok: false, motivo: 'legenda sem português suficiente para conferir pelo texto' };
   if (FORA.test(semAcento(leg))) return { ok: false, motivo: 'tema fora na legenda' };
@@ -240,6 +241,10 @@ async function passo({ n, max = 4, agora = Date.now(), restanteMs = () => 60000,
   const fila0 = fila(lista, { agora, historico, porPaginaHoje, paginasRepost, paginasMotivacao, precisa: Math.min(n, max * 3) });
   // Quantos posts do radar passam na régua de 1 milhão (para o log: se for sempre perto de zero, faltam páginas maiores).
   const virais = lista.filter((i) => viral(i).ok).length;
+  // Diagnóstico dos vídeos (o que o Pedro quer agora): quantos Reels virais há no radar e por que ficam fora da fila.
+  const reelsVirais = lista.filter((i) => i.tipo === 'reel' && viral(i).ok);
+  const porque = {}; for (const i of reelsVirais) { const av = avaliar(i, { agora, paginasRepost, paginasMotivacao }); if (!av.ok) { const k = String(av.motivo).replace(/\d[\d.,]*/g, 'N').slice(0, 60); porque[k] = (porque[k] || 0) + 1; } }
+  const reels = { virais: reelsVirais.length, na_fila: fila0.filter((x) => x.item.tipo === 'reel').length, fora_da_fila: porque };
   const criados = []; const barrados = []; const novos = [];
   const moldesHoje = historico.filter((h) => h.dia === hoje && h.molde).map((h) => h.molde);
   const headlinesHist = historico.filter((h) => h.headline).map((h) => ({ headline: h.headline, em: h.em }));
@@ -259,7 +264,7 @@ async function passo({ n, max = 4, agora = Date.now(), restanteMs = () => 60000,
         barrados.push({ item_id: x.item.id, motivo: String(e.message).slice(0, 440), visao: true });
         // Barrado pelo TEXTO (página fora da lista, legenda sem português, tema fora): decisão fixa, sai da fila para os
         // próximos virais terem vez. Só a falha da visão em si (sem decisão) deixaria o item voltar.
-        if (/sem ela não dá/.test(e.message)) novos.push({ em: new Date(agora).toISOString(), dia: hoje, permalink: x.item.permalink, pagina: null, assunto: null, falhou: true, motivo: 'barrado pelo texto sem visao' });
+        if (/sem ela não dá/.test(e.message)) novos.push({ em: new Date(agora).toISOString(), dia: hoje, permalink: x.item.permalink, pagina: null, assunto: null, falhou: true, motivo: 'barrado pelo texto sem visao', regra: 2 });
         continue;
       }
       barrados.push({ item_id: x.item.id, motivo: String(e.message).slice(0, 120) });
@@ -267,7 +272,7 @@ async function passo({ n, max = 4, agora = Date.now(), restanteMs = () => 60000,
     }
   }
   await registrar(a, novos);
-  return { criados, barrados, candidatos: fila0.length, virais, no_radar: lista.length, formatos: criados.map((c) => c.formato) };
+  return { criados, barrados, candidatos: fila0.length, virais, no_radar: lista.length, formatos: criados.map((c) => c.formato), reels };
 }
 
 module.exports = { renovarMidia, semVisaoPermitido, viral, VIRAL, fundoAuto, FUNDO_PADRAO, LIMIAR_CLARO, avaliar, fila, montar, passo, ehPortugues, chaveAssunto, VL_MIN, VL_FOLGA, IDADE_MIN_H, IDADE_MAX_D, MAX_POR_PAGINA_DIA, DIAS_SEM_REPETIR, FORA };
