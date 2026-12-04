@@ -288,3 +288,22 @@ test('renovar a mídia: pega o link novo do vídeo e da capa na página de orige
   await Rp.montar(item, { fundo: 'branco', deps: { graph, igId: '178', ler: LER, baixarImagem: async () => Buffer.alloc(2000), headline: { gerar: async () => ({ headline: 'Todo mundo conhece esse trabalhador da fábrica', opcoes: [], legenda: 'L' }) }, criarRepostVideo: async (o) => { url = o.video_url; return { id: 'v' }; } } });
   assert.strictEqual(url, 'https://cdn/novo.mp4');
 });
+
+test('página internacional: legenda em inglês de curiosidade entra (marcada para conferir a fala); sensível em inglês fica fora', () => {
+  const P = new Set();
+  const en = it({ conta: { handle: 'oddly.engineering', idioma: 'en' }, legenda: 'How this old factory machine made engines for cars in the 1950s. The mechanism is still working today' });
+  assert.ok(Rp.avaliar(en, { agora: AGORA, paginasRepost: P }).ok);
+  const sv = Rp.semVisaoPermitido(en, {}); assert.ok(sv.ok); assert.strictEqual(sv.estrangeiro, true);
+  assert.ok(!Rp.semVisaoPermitido(it({ legenda: 'This sexy model shows the old car engine and the mechanism from the factory' }), {}).ok);
+  assert.ok(!Rp.semVisaoPermitido(it({ legenda: 'The kids love this old car engine and how it works in the factory' }), {}).ok);
+  assert.match(Rp.avaliar(it({ conta: { handle: 'x', idioma: 'en' }, legenda: 'Best makeup tutorial for the summer with the new palette you have to try' }), { agora: AGORA, paginasRepost: P }).motivo, /nichos/);
+});
+
+test('falha passageira (vídeo que não baixou) segura o post só por 6 h; tema fora continua 30 dias', () => {
+  const P = new Set(['p1']);
+  const a = it({ id: 'v1', conta: { handle: 'p1', idioma: 'pt' }, legenda: 'Você sabia que essa fábrica antiga de carros fazia motores à mão para o mundo todo' });
+  const h = (motivo, horas) => [{ em: new Date(AGORA - horas * 3600000).toISOString(), dia: '2026-12-02', permalink: a.permalink, falhou: true, motivo, regra: 3 }];
+  assert.strictEqual(Rp.fila([a], { agora: AGORA, paginasRepost: P, historico: h('VIDEO', 2), precisa: 5 }).length, 0);
+  assert.strictEqual(Rp.fila([a], { agora: AGORA, paginasRepost: P, historico: h('VIDEO', 7), precisa: 5 }).length, 1);
+  assert.strictEqual(Rp.fila([a], { agora: AGORA, paginasRepost: P, historico: h('FILTRO', 7 * 24), precisa: 5 }).length, 0);
+});
