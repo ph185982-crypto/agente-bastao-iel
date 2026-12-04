@@ -154,7 +154,7 @@ async function pautaSemente(l, vaga, deps = {}) {
   const pedir = deps.pedirJson || require('../llmJson').pedirJson;
   const F = deps.fonte || require('./fonte');
   const ja = [...(l.vagas || []).map((v) => v.trabalho?.pauta?.assunto), ...(l.sementes_tentadas || [])].filter(Boolean);
-  const { dados } = await pedir({ pago: 'nunca', etapa: 'pauta_semente', temperatura: 0.9, maxTokens: 500,
+  const { dados } = await pedir({ etapa: 'pauta_semente', temperatura: 0.9, maxTokens: 500,
     sistema: 'Você sugere UM assunto de curiosidade que tenha artigo próprio na Wikipédia em português, para Reels de um perfil brasileiro (público: homens de 25 a 44 anos, que gostam de carros antigos, nostalgia dos anos 80/90, engenharia e marcas). PRIORIDADE para o que o brasileiro reconhece: carros e motos fabricados ou vendidos no Brasil (Fusca, Kombi, Opala, Chevette, Gol, Uno, Brasília, Gurgel, CG 125), marcas brasileiras ou populares no Brasil, objetos e programas dos anos 80/90 no Brasil, obras e lugares do Brasil. Nada de política, religião, saúde ou morte. Responda APENAS JSON: {"assunto":"","titulo_wikipedia":"","gancho":"","tipo":"","por_que_enviado":"","consultas_imagem":["",""]}',
     usuario: `NICHO: ${R.NICHOS[vaga.nicho]?.rotulo}. Evite: ${ja.slice(-20).join('; ') || 'nada'}. "titulo_wikipedia": o título exato do artigo na Wikipédia em português. "consultas_imagem": 2 buscas curtas (podem ser em inglês) para achar FOTOS reais do assunto no Wikimedia Commons.` });
   l.relatorio.custo.chamadas_texto += 1;
@@ -167,7 +167,7 @@ async function pautaSemente(l, vaga, deps = {}) {
   const frases = F.frasesDe(doc.texto);
   let fato = null;
   try {
-    const r = await pedir({ pago: 'nunca', etapa: 'fato_semente', temperatura: 0.2, maxTokens: 300,
+    const r = await pedir({ etapa: 'fato_semente', temperatura: 0.2, maxTokens: 300,
       sistema: 'Escolha, no texto da Wikipédia, a FRASE mais curiosa e concreta (com ano, número, recorde ou detalhe inesperado) para um Reel de curiosidade. COPIE a frase exatamente como está no texto. Responda APENAS JSON: {"frase":""}',
       usuario: require('../llmJson').dado('WIKIPEDIA', frases.slice(0, 60).join('\n'), 9000).bloco });
     l.relatorio.custo.chamadas_texto += 1;
@@ -187,7 +187,7 @@ async function escolherCorte(leitura, roteiro, deps = {}) {
   if (segs.length >= 3) {
     try {
       const pedir = deps.pedirJson || require('../llmJson').pedirJson;
-      const { dados } = await pedir({ pago: 'nunca', etapa: 'corte_curiosidade', temperatura: 0.1, maxTokens: 300,
+      const { dados } = await pedir({ etapa: 'corte_curiosidade', temperatura: 0.1, maxTokens: 300,
         sistema: 'Você escolhe o TRECHO mais forte de um vídeo (entre 15 e 40 segundos) para um Reel de curiosidade: começa no momento que prende e termina numa frase completa. Responda APENAS JSON: {"ini":0,"fim":0,"motivo":""}',
         usuario: `FATO DO REEL: ${roteiro.fatos.join(' ')}\nDURAÇÃO: ${dur.toFixed(1)} s\nFALAS (segundos):\n${segs.map((s) => `[${s.ini}-${s.fim}] ${s.texto}`).join('\n').slice(0, 5000)}` });
       if (Number.isFinite(Number(dados?.ini)) && Number.isFinite(Number(dados?.fim))) { ini = Number(dados.ini); fim = Number(dados.fim); }

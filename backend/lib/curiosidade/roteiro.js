@@ -97,7 +97,7 @@ function blocoEntrada({ linha, nicho, pauta, fonte, midia }) {
 async function julgar(aberturas, { midia, fato, pedir }) {
   try {
     const usuario = `FATO: ${fato}\nMÍDIA: ${midia?.descricao || ''}\nABERTURAS:\n${aberturas.map((a, i) => `${i}. ${a.texto}`).join('\n')}`;
-    const { dados } = await pedir({ sistema: JURI, usuario, maxTokens: 900, temperatura: 0.1, pago: 'nunca', etapa: 'juri_curiosidade' });
+    const { dados } = await pedir({ sistema: JURI, usuario, maxTokens: 900, temperatura: 0.1, etapa: 'juri_curiosidade' });
     const notas = new Map((dados?.notas || []).map((n) => [Number(n.i), Math.max(0, Math.min(10, Number(n.nota) || 0))]));
     return aberturas.map((a, i) => ({ ...a, nota: notas.has(i) ? notas.get(i) : 5 - i * 0.1 }));
   } catch { return aberturas.map((a, i) => ({ ...a, nota: 5 - i * 0.1 })); }
@@ -111,7 +111,7 @@ async function escrever({ linha, nicho, pauta, fonte, midia }, { usadosHoje = []
   let feedback = '';
   for (let t = 0; t <= MAX_REESCRITAS; t++) {
     registro.tentativas = t + 1;
-    const { dados } = await pedir({ sistema: SISTEMA, usuario: `${entrada}${feedback ? `\n\nREESCREVA. O fiscal reprovou a versão anterior por:\n- ${feedback}` : ''}`, maxTokens: 2600, temperatura: 0.7, pago: 'nunca', etapa: 'roteiro_curiosidade' });
+    const { dados } = await pedir({ sistema: SISTEMA, usuario: `${entrada}${feedback ? `\n\nREESCREVA. O fiscal reprovou a versão anterior por:\n- ${feedback}` : ''}`, maxTokens: 2600, temperatura: 0.7, etapa: 'roteiro_curiosidade' });
     const r = normalizarRoteiro(dados);
     const motivos = fiscal(r, { linha, fonteTexto: `${fonte.fato}\n${fonte.trecho}\n${fonte.texto || ''}`, midia });
     if (motivos.length) { registro.motivos.push(motivos); feedback = motivos.join('\n- '); continue; }
