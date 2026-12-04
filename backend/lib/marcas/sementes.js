@@ -11,7 +11,19 @@ const { ACCOUNT } = require('../account');
 const R = require('./roteiro');
 
 const conta = () => ACCOUNT.ig_id;
-const PASTA_SAMSUNG = path.join(__dirname, '..', '..', 'assets', 'modelo_samsung');
+// As 7 artes ficam em static/ (servidas como arquivo estático pela Vercel), fora da função: dentro dela o pacote
+// passava do limite de 250 MB e o deploy falhava. Em produção o servidor busca pelo endereço público; local, lê do disco.
+const PASTA_SAMSUNG = path.join(__dirname, '..', '..', '..', 'static');
+const BASE_PUBLICA = () => String(process.env.PUBLIC_BASE_URL || 'https://agente-bastao-iel.vercel.app').replace(/\/$/, '');
+async function arteSamsung(i, { fetch: f = globalThis.fetch } = {}) {
+  const local = path.join(PASTA_SAMSUNG, `modelo-samsung-${i}.jpg`);
+  if (fs.existsSync(local)) return fs.readFileSync(local);
+  const r = await f(`${BASE_PUBLICA()}/modelo-samsung-${i}.jpg`, { signal: AbortSignal.timeout(15000) });
+  if (!r.ok) throw new Error(`arte ${i} do modelo não respondeu (${r.status})`);
+  const b = Buffer.from(await r.arrayBuffer());
+  if (b.length < 20000 || b[0] !== 0xFF || b[1] !== 0xD8) throw new Error(`arte ${i} do modelo veio inválida`);
+  return b;
+}
 const SAMSUNG = {
   titulo: 'A Samsung já vendeu peixe seco antes de fabricar celular.',
   legenda: `Antes dos celulares, a Samsung vendia comida. A história dela mostra que um negócio pode mudar muitas vezes até encontrar o seu caminho.\n\n${R.CTA}`,
@@ -22,9 +34,11 @@ async function criarSamsung({ deps = {} } = {}) {
   const c = M.novoConteudo({ titulo: SAMSUNG.titulo, formato: 'carrossel', origem: { tipo: 'marca_historia', url: null } });
   c.formato_visual = 'historia';
   const slides = [];
+  // Baixa as 7 antes de gravar qualquer coisa: faltando uma, nada é criado.
+  const artes = []; for (let i = 1; i <= 7; i++) artes.push(await (deps.arteSamsung || arteSamsung)(i, { fetch: deps.fetch }));
   for (let i = 1; i <= 7; i++) {
     const id = `ms_${c.id.slice(-10)}_${i}`;
-    await a.arquivos.salvar(conta(), `img:${id}`, fs.readFileSync(path.join(PASTA_SAMSUNG, `${i}.jpg`)), 'image/jpeg');
+    await a.arquivos.salvar(conta(), `img:${id}`, artes[i - 1], 'image/jpeg');
     c.imagens.push({ id, tipo: 'arte_enviada', origem: 'Arte e fotos do Pedro (modelo enviado em 04/12/2026)', autor: 'Pedro Destrava', exige_credito: false, descricao: `Tela ${i} do modelo da Samsung`, relevancia: 'alta' });
     slides.push({ id: `s${i}`, funcao: i === 1 ? 'capa' : 'explicacao', layout: 'foto_inteira', titulo: null, texto: '', imagem_id: id, claim_ids: [] });
   }
@@ -89,4 +103,4 @@ async function passo(est, r, { agora = Date.now(), deps = {}, restante = () => 2
   return out;
 }
 
-module.exports = { passo, criarSamsung, criarLamborghini, casarLamborghini, SAMSUNG, LAMBORGHINI };
+module.exports = { passo, arteSamsung, criarSamsung, criarLamborghini, casarLamborghini, SAMSUNG, LAMBORGHINI };
