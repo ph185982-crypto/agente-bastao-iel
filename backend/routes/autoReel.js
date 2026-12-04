@@ -117,40 +117,8 @@ async function buildBackgroundPng(templateBuf, headline, bgPath) {
 }
 
 async function resolveInstagramUrl(instagramUrl) {
-  // socialkit.dev é o caminho principal: uma chamada só devolve o link direto
-  // do vídeo. A RapidAPI abaixo fica de reserva.
-  if (process.env.SOCIALKIT_API_KEY) {
-    try {
-      const { resolverViaSocialkit } = require('../lib/socialkit');
-      const info = await resolverViaSocialkit(instagramUrl);
-      return info.videoUrl;
-    } catch (e) {
-      if (!process.env.RAPIDAPI_KEY) throw e;
-      console.warn('[autoReel] socialkit.dev falhou, caindo pro RapidAPI:', e.message?.slice(0, 120));
-    }
-  }
-
-  if (!process.env.RAPIDAPI_KEY) throw new Error('Nenhum serviço de download configurado (SOCIALKIT_API_KEY ou RAPIDAPI_KEY)');
-
-  const { data } = await axios.get(
-    'https://instagram-downloader-download-instagram-stories-videos4.p.rapidapi.com/convert',
-    {
-      params: { url: instagramUrl.trim() },
-      headers: {
-        'x-rapidapi-host': 'instagram-downloader-download-instagram-stories-videos4.p.rapidapi.com',
-        'x-rapidapi-key': process.env.RAPIDAPI_KEY,
-      },
-      timeout: 30000,
-    }
-  );
-
-  if (Array.isArray(data?.media)) {
-    const video = data.media.find(m => m.type === 'video' && m.url);
-    if (video) return video.url;
-    const any = data.media.find(m => m.url);
-    if (any) return any.url;
-  }
-  throw new Error('Nenhum vídeo encontrado. Verifique se o post é público.');
+  // socialkit.dev primeiro, RapidAPI de reserva: o mesmo resolvedor do repost de Reel (lib/socialkit.js).
+  return require('../lib/socialkit').resolverVideoInstagram(instagramUrl);
 }
 
 async function extractContent(imageBuf) {

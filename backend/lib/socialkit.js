@@ -97,7 +97,28 @@ async function resolverViaSocialkit(instagramUrl) {
   return interpretarResposta(resp.data);
 }
 
+// Link direto do vídeo de um post público do Instagram: socialkit.dev primeiro, RapidAPI de reserva (o mesmo caminho do
+// Auto Reel). Usado também pelo repost de Reel quando a Meta não manda o link do vídeo (04/12).
+async function resolverVideoInstagram(instagramUrl) {
+  if (process.env.SOCIALKIT_API_KEY) {
+    try { return (await resolverViaSocialkit(instagramUrl)).videoUrl; }
+    catch (e) { if (!process.env.RAPIDAPI_KEY) throw e; console.warn('[socialkit] falhou, caindo pro RapidAPI:', String(e.message || '').slice(0, 120)); }
+  }
+  if (!process.env.RAPIDAPI_KEY) throw erroDownload('Nenhum serviço de download configurado (SOCIALKIT_API_KEY ou RAPIDAPI_KEY)');
+  const { data } = await axios.get('https://instagram-downloader-download-instagram-stories-videos4.p.rapidapi.com/convert', {
+    params: { url: String(instagramUrl).trim() },
+    headers: { 'x-rapidapi-host': 'instagram-downloader-download-instagram-stories-videos4.p.rapidapi.com', 'x-rapidapi-key': process.env.RAPIDAPI_KEY },
+    timeout: 30000,
+  });
+  if (Array.isArray(data?.media)) {
+    const video = data.media.find((m) => m.type === 'video' && m.url);
+    if (video) return video.url;
+  }
+  throw erroDownload('Nenhum vídeo encontrado. Verifique se o post é público.');
+}
+
 module.exports = {
+  resolverVideoInstagram,
   resolverViaSocialkit,
   erroDownload,
   // exportados para teste

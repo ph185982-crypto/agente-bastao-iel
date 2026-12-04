@@ -180,8 +180,13 @@ test('montar: Reel com vídeo vai como vídeo; sem vídeo é barrado (não vira 
   const chamadas = [];
   const deps = { ler: LER, headline: h(), criarRepostVideo: async (o) => { assert.match(o.legenda, /Créditos: @motivapage$/); chamadas.push(['video', o.fundo, o.origem.handle]); return { id: 'v1' }; }, criarRepost: async (o) => { chamadas.push(['imagem', o.imagens.length]); return { id: 'i1' }; }, baixarImagem: async () => Buffer.alloc(2000) };
   assert.deepStrictEqual(await Rp.montar(it(), { fundo: 'branco', deps }), { id: 'v1', formato: 'reel', headline: 'Todo mundo conhece esse trabalhador da fábrica', molde: 'cena', fundo: 'branco' });
-  await assert.rejects(Rp.montar(it(), { deps: { ...deps, criarRepostVideo: async () => { throw new Error('403 do CDN'); } } }), (e) => e.code === 'VIDEO' && /o vídeo não baixou: 403/.test(e.message), 'Reel não vira imagem sem avisar');
-  await assert.rejects(Rp.montar(it({ video_url: null }), { deps }), (e) => e.code === 'VIDEO');
+  const semBaixador = { ...deps, resolverVideo: async () => { throw new Error('sem serviço'); } };
+  await assert.rejects(Rp.montar(it(), { deps: { ...semBaixador, criarRepostVideo: async () => { throw new Error('403 do CDN'); } } }), (e) => e.code === 'VIDEO' && /link da Meta: 403 do CDN \| baixador: sem serviço/.test(e.message), 'Reel não vira imagem sem avisar');
+  await assert.rejects(Rp.montar(it({ video_url: null }), { deps: semBaixador }), (e) => e.code === 'VIDEO' && /a Meta não mandou o link/.test(e.message));
+  // sem link da Meta: o baixador pelo link do post resolve
+  const urls = [];
+  const viaB = await Rp.montar(it({ video_url: null }), { deps: { ...deps, resolverVideo: async (p) => { assert.match(p, /instagram\.com/); return 'https://cdn/baixado.mp4'; }, criarRepostVideo: async (o) => { urls.push(o.video_url); return { id: 'vb' }; } } });
+  assert.deepStrictEqual([viaB.formato, viaB.via, urls[0]], ['reel', 'baixador', 'https://cdn/baixado.mp4']);
   await assert.rejects(Rp.montar(it({ legenda: 'This man works twelve hours a day', conta: { handle: 'x', idioma: 'en' } }), { deps: { ...deps, headline: h({ depende_da_fala: true }) } }), /depende da fala/);
   const carrossel = await Rp.montar(it({ tipo: 'carrossel', midias: ['https://a/1.jpg', 'https://a/2.jpg'] }), { deps });
   assert.strictEqual(carrossel.formato, 'imagem');

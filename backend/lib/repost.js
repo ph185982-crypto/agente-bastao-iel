@@ -195,16 +195,22 @@ async function montar(item, { fundo: fundoPedido = 'auto', deps = {}, moldesHoje
     if (urls[0]) { try { const b = await baixarImagem(urls[0], deps); baixadas.set(urls[0], b); fundo = await fundoAuto(b); } catch { /* sem imagem: padrão */ } }
     fundo ||= FUNDO_PADRAO;
   }
-  if (item.tipo === 'reel' && item.video_url) {
-    try {
-      const c = await (deps.criarRepostVideo || require('./videos').criarRepostVideo)({ video_url: item.video_url, headline: h.headline, legenda: h.legenda, fundo, origem });
-      return { id: c.id, formato: 'reel', headline: h.headline, molde: h.molde, fundo };
-    } catch (e) {
-      // Reel não vira imagem sem avisar (04/12): o Pedro quer vídeo reciclado. O motivo vai para o log da rodada.
-      throw Object.assign(new Error(`o vídeo não baixou${item.renovado === false ? ' (o post não está entre os 50 últimos da página)' : ''}: ${String(e.message).slice(0, 160)}`), { code: 'VIDEO', status: 422 });
+  if (item.tipo === 'reel') {
+    // Link do vídeo: o da Meta (renovado agora) e, se faltar ou não baixar, o baixador pelo link do post (socialkit.dev /
+    // RapidAPI, o mesmo do Auto Reel). A Meta não manda o link do vídeo de parte dos Reels de outras páginas (04/12).
+    const criarV = deps.criarRepostVideo || require('./videos').criarRepostVideo;
+    const resolver = deps.resolverVideo || ((u) => require('./socialkit').resolverVideoInstagram(u));
+    const tentar = async (url) => (await criarV({ video_url: url, headline: h.headline, legenda: h.legenda, fundo, origem })).id;
+    const erros = [];
+    if (item.video_url) { try { return { id: await tentar(item.video_url), formato: 'reel', headline: h.headline, molde: h.molde, fundo }; } catch (e) { erros.push(`link da Meta: ${String(e.message).slice(0, 100)}`); } }
+    else erros.push('a Meta não mandou o link do vídeo');
+    if (item.permalink) {
+      try { const u = await resolver(item.permalink); if (!u) throw new Error('sem link'); return { id: await tentar(u), formato: 'reel', headline: h.headline, molde: h.molde, fundo, via: 'baixador' }; }
+      catch (e) { erros.push(`baixador: ${String(e.message).slice(0, 100)}`); }
     }
+    // Reel não vira imagem sem avisar (04/12): o Pedro quer vídeo reciclado. O motivo vai para o log da rodada.
+    throw Object.assign(new Error(`o vídeo não baixou: ${erros.join(' | ')}`), { code: 'VIDEO', status: 422 });
   }
-  if (item.tipo === 'reel') throw Object.assign(new Error('o Reel não tem link de vídeo na Meta'), { code: 'VIDEO', status: 422 });
   const imagens = [];
   for (const u of urls) { try { imagens.push(baixadas.get(u) || await baixarImagem(u, deps)); } catch { /* link vencido: segue com as outras */ } }
   if (!imagens.length) throw Object.assign(new Error('não consegui baixar a mídia (link vencido)'), { code: 'DOWNLOAD', status: 422 });
