@@ -241,7 +241,8 @@ test('visão fora do ar: o viral barrado não é queimado (não entra no histór
   const p = await Rp.passo({ n: 3, deps, restanteMs: () => 200000 });
   assert.strictEqual(tentou, 3, 'cada vídeo tenta seguir pelo texto (estes têm legenda sem português suficiente e são barrados)');
   assert.strictEqual(p.criados.length, 0); assert.ok(p.barrados[0].visao);
-  assert.ok(!(cfg.repost_historico || []).some((h) => h.falhou), 'não grava falha de visão no histórico');
+  assert.ok((cfg.repost_historico || []).every((h) => h.motivo === 'barrado pelo texto sem visao'), 'barrado pelo texto sai da fila (os próximos virais têm vez)');
+  assert.strictEqual(Rp.fila(itens, { paginasRepost: P, historico: cfg.repost_historico, precisa: 10 }).length, 0);
   // falha antiga de 04/12 sem motivo (era visão) não bloqueia o viral
   const hist = [{ em: new Date().toISOString(), dia: '2026-12-04', permalink: itens[0].permalink, falhou: true }];
   assert.ok(Rp.fila(itens, { paginasRepost: P, historico: hist, precisa: 10 }).some((x) => x.item.id === 'vz0'));
