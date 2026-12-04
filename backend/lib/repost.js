@@ -3,8 +3,8 @@
 //
 // CRITÉRIOS DA VARREDURA (combinados com o Pedro):
 //  1. Fonte: páginas vigiadas pela Reciclagem; as da lista "repost" (motivação e curiosidade) vêm primeiro.
-//  2. Viral: índice ≥ 3× o normal da própria página; se faltar item para a grade, ≥ 2× (VL_FOLGA).
-//  3. Frescor: publicado há 3 a 10 dias (maduro para medir e ainda quente).
+//  2. Viral (04/12): Reel com 1 milhão+ de visualizações e piso de curtidas e comentários; imagem e carrossel por curtidas (VIRAL).
+//  3. Frescor: publicado há até 60 dias (quem já bateu 1 milhão não precisa esperar; o mais novo vem antes).
 //  4. Formato: Reel com o vídeo baixável vai como vídeo; sem o link, vai como repost da capa (imagem); carrossel e imagem vão inteiros.
 //  5. Idioma: português; estrangeiro só se a IA marcar que o vídeo se entende sem a fala.
 //  6. Tema: fora política/eleição, trecho de TV/filme/jogo, criança, tragédia ou morte, conteúdo sexual, golpe/dinheiro fácil, aposta.
@@ -14,7 +14,26 @@ const { armazem } = require('./armazem');
 const { ACCOUNT } = require('./account');
 
 const VL_MIN = 3; const VL_FOLGA = 2;
-const IDADE_MIN_H = 72; const IDADE_MAX_D = 10;
+const IDADE_MIN_H = 0; const IDADE_MAX_D = 60;
+// Régua de viral (04/12, Pedro): "conteúdos que tiveram mais de 1 milhão de visualizações, boas curtidas, comentários".
+// Reel: 1 milhão de visualizações + piso de curtidas e comentários. Imagem e carrossel não têm contagem de visualização
+// na API do Instagram: valem as curtidas (40 mil é o que um post de 1 milhão de alcance costuma ter). Compartilhamentos e
+// salvamentos de posts de terceiros a API não entrega, então não entram na régua.
+const VIRAL = { views: 1000000, curtidas: 10000, comentarios: 50, curtidas_sem_views: 40000, comentarios_sem_views: 100 };
+const compacto = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1).replace('.', ',')} mi` : n >= 1000 ? `${Math.round(n / 1000)} mil` : String(n));
+function viral(item) {
+  const v = Number(item?.visualizacoes) || 0; const c = Number(item?.curtidas) || 0; const k = Number(item?.comentarios) || 0;
+  if (item?.tipo === 'reel' && v > 0) {
+    if (v < VIRAL.views) return { ok: false, motivo: `${compacto(v)} de visualizações (mínimo 1 milhão)` };
+    // Curtidas escondidas pela página (0): vale o piso de comentários mais alto.
+    if (c > 0 ? c < VIRAL.curtidas : k < VIRAL.comentarios_sem_views) return { ok: false, motivo: `1 milhão de visualizações, mas pouca curtida (${compacto(c)})` };
+    if (k < VIRAL.comentarios) return { ok: false, motivo: `1 milhão de visualizações, mas pouco comentário (${k})` };
+    return { ok: true, pontos: Math.min(10, v / 500000) };
+  }
+  if (c < VIRAL.curtidas_sem_views) return { ok: false, motivo: `${compacto(c)} curtidas (mínimo 40 mil quando não há contagem de visualizações)` };
+  if (k < VIRAL.comentarios_sem_views) return { ok: false, motivo: `pouco comentário (${k})` };
+  return { ok: true, pontos: Math.min(10, c / 20000) };
+}
 const MAX_POR_PAGINA_DIA = 3; const DIAS_SEM_REPETIR = 30;
 const DIA = 86400000;
 const conta = () => ACCOUNT.ig_id;
@@ -27,34 +46,37 @@ const parecido = (a, b) => { const x = new Set(a.split(' ')); const y = b.split(
 const ehPortugues = (t) => (semAcento(t).match(PT) || []).length >= 3;
 
 // Pura: o item passa nos critérios 2 a 6? Devolve { ok, motivo, nota }.
-function avaliar(item, { agora = Date.now(), vlMin = VL_MIN, paginasRepost = new Set() } = {}) {
+function avaliar(item, { agora = Date.now(), paginasRepost = new Set(), paginasMotivacao = new Set() } = {}) {
   if (!item || item.descartado_em) return { ok: false, motivo: 'descartado' };
   if ((item.reciclado || []).length) return { ok: false, motivo: 'já reciclado' };
-  const vl = Number(item.vl ?? item.vl_views ?? 0);
-  if (!(vl >= vlMin)) return { ok: false, motivo: `índice ${vl} abaixo de ${vlMin}` };
+  const vr = viral(item);
+  if (!vr.ok) return { ok: false, motivo: vr.motivo };
   const idade = agora - Date.parse(item.publicado_em || item.coletado_em || 0);
-  if (!(idade >= IDADE_MIN_H * 3600000)) return { ok: false, motivo: 'ainda não maduro (menos de 3 dias)' };
-  if (idade > IDADE_MAX_D * DIA) return { ok: false, motivo: 'velho (mais de 10 dias)' };
+  if (idade > IDADE_MAX_D * DIA) return { ok: false, motivo: `velho (mais de ${IDADE_MAX_D} dias)` };
   const temMidia = (item.tipo === 'reel' && (item.video_url || item.thumbnail)) || (item.midias || []).length;
   if (!temMidia) return { ok: false, motivo: 'sem mídia para baixar' };
   const leg = semAcento(`${item.legenda || ''} ${item.tema || ''}`);
   if (FORA.test(leg)) return { ok: false, motivo: 'tema fora (política, TV/jogo, criança, tragédia, sexual, aposta ou golpe)' };
-  const daLista = paginasRepost.has(String(item.conta?.handle || '').toLowerCase());
-  const encaixe = daLista ? 1 : NICHOS.test(leg) ? 0.7 : 0.3;
-  if (!daLista && encaixe < 0.5) return { ok: false, motivo: 'fora dos nichos (motivação, curiosidade, trabalho, dinheiro)' };
+  const h0 = String(item.conta?.handle || '').toLowerCase();
+  const daLista = paginasRepost.has(h0);
+  // Página de motivação só entra quando a legenda é de curiosidade (carro, antiguidade, engenharia, marca, negócio, lugar):
+  // frase motivacional seria barrada depois pela leitura da imagem, e cada leitura custa uma chamada de IA.
+  const nichoLegenda = require('./curiosidade/regras').nichoDoTexto(leg);
+  if (paginasMotivacao.has(h0) && !nichoLegenda) return { ok: false, motivo: 'página de motivação sem assunto de curiosidade' };
+  const encaixe = daLista ? 1 : (nichoLegenda || NICHOS.test(leg)) ? 0.7 : 0.3;
+  if (!daLista && encaixe < 0.5) return { ok: false, motivo: 'fora dos nichos (curiosidade, antiguidade, marcas, empreendedores, engenharia, lugares)' };
   const estrangeiro = !ehPortugues(item.legenda || '') && (item.conta?.idioma && item.conta.idioma !== 'pt');
-  const frescor = Math.max(0.3, 1 - (idade / DIA - 3) / 10);
-  const nota = Math.round(Math.min(10, vl) * 10 * frescor * encaixe * (item.tipo === 'reel' ? 1.2 : 1));
+  const frescor = Math.max(0.4, 1 - idade / DIA / IDADE_MAX_D);
+  const nota = Math.round(vr.pontos * 10 * frescor * encaixe * (item.tipo === 'reel' ? 1.2 : 1));
   return { ok: true, nota, estrangeiro, daLista };
 }
 
 // Fila do dia: aplica os critérios, a régua de folga, o teto por página e a não repetição de assunto.
-function fila(itens, { agora = Date.now(), historico = [], porPaginaHoje = {}, paginasRepost = new Set(), precisa = 34 } = {}) {
+function fila(itens, { agora = Date.now(), historico = [], porPaginaHoje = {}, paginasRepost = new Set(), paginasMotivacao = new Set(), precisa = 34 } = {}) {
   // Falhas de 04/12 sem motivo gravado foram todas de visão fora do ar (logs da rodada): o viral volta a ser candidato.
   const recentes = historico.filter((h) => agora - Date.parse(h.em) <= DIAS_SEM_REPETIR * DIA && !(h.falhou && !h.motivo && h.dia === '2026-12-04'));
-  const montar = (vlMin) => itens.map((i) => ({ i, a: avaliar(i, { agora, vlMin, paginasRepost }) })).filter((x) => x.a.ok).sort((p, q) => q.a.nota - p.a.nota);
-  let cand = montar(VL_MIN);
-  if (cand.length < precisa) { const ids = new Set(cand.map((x) => x.i.id)); cand = [...cand, ...montar(VL_FOLGA).filter((x) => !ids.has(x.i.id)).map((x) => ({ ...x, folga: true }))]; }
+  // Sem régua de folga (04/12): abaixo de 1 milhão não entra, mesmo que falte post no dia.
+  const cand = itens.map((i) => ({ i, a: avaliar(i, { agora, paginasRepost, paginasMotivacao }) })).filter((x) => x.a.ok).sort((p, q) => q.a.nota - p.a.nota);
   const out = []; const conta = { ...porPaginaHoje }; const assuntos = recentes.map((h) => h.assunto).filter(Boolean);
   for (const x of cand) {
     const h = String(x.i.conta?.handle || '').toLowerCase();
@@ -63,7 +85,7 @@ function fila(itens, { agora = Date.now(), historico = [], porPaginaHoje = {}, p
     const k = chaveAssunto(`${x.i.tema || ''} ${x.i.legenda || ''}`);
     if (k && assuntos.some((s) => parecido(s, k))) continue;
     conta[h] = (conta[h] || 0) + 1; assuntos.push(k);
-    out.push({ item: x.i, nota: x.a.nota, folga: !!x.folga, estrangeiro: x.a.estrangeiro, assunto: k });
+    out.push({ item: x.i, nota: x.a.nota, folga: false, estrangeiro: x.a.estrangeiro, assunto: k });
     if (out.length >= precisa) break;
   }
   return out;
@@ -154,13 +176,16 @@ async function passo({ n, max = 4, agora = Date.now(), restanteMs = () => 60000,
   const a = deps.armazem || armazem();
   if (!(n > 0)) return { criados: [], barrados: [] };
   const Coletar = deps.coletar || require('./reciclagem/coletar');
-  const itens = await Coletar.listar({ dias: IDADE_MAX_D, limite: 300, pendentes: true, rede: 'instagram' });
+  const itens = await Coletar.listar({ dias: IDADE_MAX_D, limite: 600, pendentes: true, rede: 'instagram' });
   const lista = Array.isArray(itens) ? itens : (itens?.itens || []);
   const historico = await lerHistorico(a);
   const hoje = new Date(agora - 3 * 3600000).toISOString().slice(0, 10);
   const porPaginaHoje = {}; for (const h of historico) if (h.dia === hoje && h.pagina) porPaginaHoje[h.pagina] = (porPaginaHoje[h.pagina] || 0) + 1;
-  let paginasRepost = new Set(); try { paginasRepost = new Set(require('./reciclagem/paginasRepost').PAGINAS.map((p) => p.handle.toLowerCase())); } catch { /* sem lista */ }
-  const fila0 = fila(lista, { agora, historico, porPaginaHoje, paginasRepost, precisa: Math.min(n, max * 3) });
+  let paginasRepost = new Set(); let paginasMotivacao = new Set();
+  try { const P = require('./reciclagem/paginasRepost').PAGINAS; paginasRepost = new Set(P.map((p) => p.handle.toLowerCase())); paginasMotivacao = new Set(P.filter((p) => p.nicho === 'motivacao').map((p) => p.handle.toLowerCase())); } catch { /* sem lista */ }
+  const fila0 = fila(lista, { agora, historico, porPaginaHoje, paginasRepost, paginasMotivacao, precisa: Math.min(n, max * 3) });
+  // Quantos posts do radar passam na régua de 1 milhão (para o log: se for sempre perto de zero, faltam páginas maiores).
+  const virais = lista.filter((i) => viral(i).ok).length;
   const criados = []; const barrados = []; const novos = [];
   const moldesHoje = historico.filter((h) => h.dia === hoje && h.molde).map((h) => h.molde);
   const headlinesHist = historico.filter((h) => h.headline).map((h) => ({ headline: h.headline, em: h.em }));
@@ -181,7 +206,7 @@ async function passo({ n, max = 4, agora = Date.now(), restanteMs = () => 60000,
     }
   }
   await registrar(a, novos);
-  return { criados, barrados, candidatos: fila0.length };
+  return { criados, barrados, candidatos: fila0.length, virais, no_radar: lista.length };
 }
 
-module.exports = { fundoAuto, FUNDO_PADRAO, LIMIAR_CLARO, avaliar, fila, montar, passo, ehPortugues, chaveAssunto, VL_MIN, VL_FOLGA, IDADE_MIN_H, IDADE_MAX_D, MAX_POR_PAGINA_DIA, DIAS_SEM_REPETIR, FORA };
+module.exports = { viral, VIRAL, fundoAuto, FUNDO_PADRAO, LIMIAR_CLARO, avaliar, fila, montar, passo, ehPortugues, chaveAssunto, VL_MIN, VL_FOLGA, IDADE_MIN_H, IDADE_MAX_D, MAX_POR_PAGINA_DIA, DIAS_SEM_REPETIR, FORA };

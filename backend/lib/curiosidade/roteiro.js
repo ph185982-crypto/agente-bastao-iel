@@ -52,7 +52,9 @@ const semDecadas = (t) => String(t || '').replace(/\b(anos|década de|decada de)
 function numerosForaDaFonte(textos, fonteTexto) {
   const permitidos = M.extrairNumeros(fonteTexto).map((n) => n.valor);
   const fora = [];
-  for (const t0 of textos) for (const n of M.extrairNumeros(semDecadas(t0)).filter(M.exigeOrigem)) if (!permitidos.some((p) => M.igual(n.valor, p))) fora.push(n.raw);
+  // Ano e número inteiro têm de ser EXATOS (a tolerância de 1% do M.igual deixava passar 1948 no lugar de 1938).
+  const bate = (n, p) => (n.tipo === 'ano' || Number.isInteger(n.valor) ? n.valor === p : M.igual(n.valor, p));
+  for (const t0 of textos) for (const n of M.extrairNumeros(semDecadas(t0)).filter(M.exigeOrigem)) if (!permitidos.some((p) => bate(n, p))) fora.push(n.raw);
   return [...new Set(fora)];
 }
 
