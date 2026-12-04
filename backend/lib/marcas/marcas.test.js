@@ -100,6 +100,11 @@ test('ponta a ponta: o carrossel fica em "Para aprovar" com 7 telas no padrão d
   assert.strictEqual(c.claims.length, 6); assert.ok(c.claims.every((k) => k.estado === 'sustentada'), JSON.stringify(c.claims.map((k) => [k.id, k.estado, k.motivo_estado])));
   assert.deepStrictEqual(G.avaliar(c, { conta: Mo.ACCOUNT_PIN }).bloqueios.map((b) => `${b.id}: ${b.detalhe || b.titulo}`), []);
   assert.strictEqual(c.arte.renders.length, 7); assert.ok(c.arte.renders.every((x) => x.metrics.cabe !== false));
+  // tela longa demais para dividir com a foto: perde a foto e vira só texto (a marca não é descartada)
+  const longo = ROTEIRO(); longo.telas[1].texto = 'Quem começou tudo foi Lee **Byung-chul.**\nEle abriu uma empresa comercial em Daegu, na Coreia, e vendia o que a região produzia: peixe seco, mantimentos e macarrão.\nNas décadas seguintes, o grupo entrou em processamento de alimentos, têxteis, seguros e comércio varejista, e foi mudando sempre que surgia uma oportunidade nova de negócio para crescer mais.\n\nEle queria crescer.'; // 59 palavras: passa no fiscal (até 60), não cabe com foto
+  const rl = await Mc.criar({ marca: 'Samsung', wiki: 'Samsung' }, { deps: { ...deps, pedir: async (o) => (o.etapa === 'marca_fotos' ? { dados: { escolhas: [{ tela: 's1', foto: 0 }, { tela: 's3', foto: 1 }, { tela: 's5', foto: 2 }, { tela: 's6', foto: 3 }] } } : { dados: longo }) } });
+  const vl = Mo.versaoAtiva((await a.conteudos.obter(conta, rl.id)).doc);
+  assert.strictEqual(vl.slides[2].dados.pos, 'texto'); assert.ok(!vl.slides[2].imagem_id); assert.strictEqual(rl.fotos, 3);
   // poucas fotos e capa sem foto: a marca não rende e nada é criado
   const antes = (await a.conteudos.listar(conta)).length;
   await assert.rejects(Mc.criar({ marca: 'Samsung', wiki: 'Samsung' }, { deps: { ...deps, candidatas: async () => ({ candidatas: cands.slice(0, 1), erros: [] }), casar: async () => new Map([['s1', 0]]) } }), (e) => e.code === 'FOTOS' && /só 1 foto/.test(e.message));
