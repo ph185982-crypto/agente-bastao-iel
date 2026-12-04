@@ -540,6 +540,28 @@ async function rodada({ agora = Date.now(), orcamentoMs = ORCAMENTO_MS(), deps =
     return { executou: true, ...r, motivo: 'Piloto desligado: agenda conferida e roteiros de vídeo avançados.' };
   }
 
+  // 1a) Publicação que ficou no meio (04/12: um "Postar agora" parou depois de 120 consultas à Meta e ninguém retomou;
+  // o relógio chamava a rodada, mas a rodada não olhava para ela). Retoma até 2 por rodada com um trabalho novo (a fila
+  // descarta chave repetida) e deixa no log em que estado a Meta está.
+  if ((process.env.VERCEL || deps.retomarPublicacoes) && !deps.semRetomada) {
+    try {
+      const P = require('../publicador'); const a0 = armazem();
+      const pend = (await (deps.listarPublicacoes || P.listarPublicacoes)()).filter((p) => ['iniciada', 'aguardando_processamento', 'publicando_final'].includes(p.estado)).slice(0, 2);
+      const vistos = [];
+      for (const p of pend) {
+        const reg = await a0.conteudos.obter(conta(), p.content_id); const c = reg?.doc;
+        const parado = c?.studio?.estado === 'publicando' && (c.studio.polls || 0) >= 120 && (!c.studio.retomada_em || agora - Date.parse(c.studio.retomada_em) > 4 * 60000);
+        vistos.push(`${p.content_id}: ${p.estado}${p.aviso_temporario ? ` (${String(p.aviso_temporario).slice(0, 80)})` : ''}${parado ? ' → retomada' : ''}`);
+        if (!parado) continue;
+        c.studio = { ...c.studio, job: crypto.randomUUID(), polls: 100, retomada_em: new Date(agora).toISOString(), retomadas: (c.studio.retomadas || 0) + 1 };
+        delete c.studio.adiar_ate;
+        await a0.conteudos.salvar(conta(), c.id, c, reg.rev);
+        await (deps.retomarPublicacoes || ((x) => require('../../routes/studio')._internos.kick(x)))(c);
+      }
+      if (vistos.length) { r.publicacoes_pendentes = vistos; if (process.env.VERCEL) console.log(`[piloto] publicações pendentes: ${vistos.join(' | ')}`); }
+    } catch (e) { r.avisos.push(`Retomada de publicação: ${String(e.message).slice(0, 120)}`); }
+  }
+
   // 1b) Motor de curiosidade PRIMEIRO (03/12): é a produção principal. Antes ele vinha por último e quase nunca sobrava
   // tempo (o loop dos carrosséis antigos, as métricas e os motores comiam a rodada). Varre a Reciclagem se precisar e
   // avança várias etapas enquanto houver tempo; peça pronta vai para "Para aprovar".
@@ -605,6 +627,8 @@ async function rodada({ agora = Date.now(), orcamentoMs = ORCAMENTO_MS(), deps =
   if (iaPausada) r.avisos.push(`IA gratuita sem cota até ${horaSP(Date.parse(est.ia_pausa_ate))}: nenhuma pauta nova até lá.`);
   if (naJanela && !iaPausada) await passoFrases(cfg, est, r, { agora, dia, deps, restante });
   if (naJanela && !iaPausada) await passoReposts(cfg, est, r, { agora, dia, deps, restante });
+  // Os 2 carrosséis que o Pedro pediu em Aprovar (o modelo dele da Samsung e a amostra da Lamborghini): uma vez só.
+  if ((process.env.VERCEL || deps.sementesMarca) && !deps.semMarcas) { try { await (deps.sementesMarca || ((e1, r1, o1) => require('../marcas/sementes').passo(e1, r1, o1)))(est, r, { agora, deps, restante }); } catch (e) { r.avisos.push(`Posts pedidos (Samsung/Lamborghini): ${String(e.message).slice(0, 120)}`); } }
   // "Por trás da marca" no padrão do Pedro (backend/lib/marcas): uma marca por rodada até a cota do dia.
   if (naJanela && !iaPausada && !deps.semMarcas && (mix.historia || 0) > 0) { try { await (deps.passoMarcas || ((c1, e1, r1, o1) => require('../marcas').passo(c1, e1, r1, o1)))(cfg, est, r, { agora, dia, deps, restante }); } catch (e) { r.avisos.push(`Por trás da marca: ${String(e.message).slice(0, 120)}`); } }
   // Os 3 motores (Conta do dono, Acervo e Nostalgia): cada um com a sua cota do dia (backend/lib/motores).
@@ -676,7 +700,7 @@ async function rodada({ agora = Date.now(), orcamentoMs = ORCAMENTO_MS(), deps =
   est.ultima_rodada = { ...r, avisos: r.avisos.slice(0, 6) };
   await gravarRodada(est, removidos);
   // Resumo nos logs do servidor (a produção é acompanhada de fora pelos logs da Vercel).
-  if (process.env.VERCEL) console.log(`[piloto] rodada ${hora}: ${JSON.stringify({ limpeza: r.limpeza_fila || null, varredura: r.varredura || null, curiosidade: r.curiosidade || null, reposts: r.reposts || null, reposts_barrados: r.reposts_barrados || null, marcas: r.marcas || null, avisos: (r.avisos || []).slice(0, 4), proxima: r.proxima_em ? new Date(r.proxima_em).toISOString() : null })}`.slice(0, 1500));
+  if (process.env.VERCEL) console.log(`[piloto] rodada ${hora}: ${JSON.stringify({ limpeza: r.limpeza_fila || null, varredura: r.varredura || null, curiosidade: r.curiosidade || null, reposts: r.reposts || null, reposts_barrados: r.reposts_barrados || null, marcas: r.marcas || null, sementes_marca: r.sementes_marca || null, avisos: (r.avisos || []).slice(0, 4), proxima: r.proxima_em ? new Date(r.proxima_em).toISOString() : null })}`.slice(0, 1500));
   return { executou: true, ...r };
 }
 
