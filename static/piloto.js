@@ -35,7 +35,8 @@
         <label class="es-text" for="pl-mix-repost">Reposts com headline<input id="pl-mix-repost" class="es-input" type="number" min="0" max="40" value="${esc((c.mix || {}).repost ?? 0)}"></label>
         <label class="es-text" for="pl-mix-frase">Frases<input id="pl-mix-frase" class="es-input" type="number" min="0" max="40" value="${esc((c.mix || {}).frase ?? 0)}"></label>
         <label class="es-text" for="pl-mix-noticia">Notícias<input id="pl-mix-noticia" class="es-input" type="number" min="0" max="40" value="${esc((c.mix || {}).noticia ?? 0)}"></label>
-        <label class="es-text" for="pl-mix-marca">Marcas<input id="pl-mix-marca" class="es-input" type="number" min="0" max="40" value="${esc((c.mix || {}).marca ?? 0)}"></label>
+        <label class="es-text" for="pl-mix-historia">Por trás da marca<input id="pl-mix-historia" class="es-input" type="number" min="0" max="40" value="${esc((c.mix || {}).historia ?? 0)}"></label>
+        <label class="es-text" for="pl-mix-marca">Marcas (notícia)<input id="pl-mix-marca" class="es-input" type="number" min="0" max="40" value="${esc((c.mix || {}).marca ?? 0)}"></label>
         <label class="es-text" for="pl-mix-revelacao">Quem é ele?<input id="pl-mix-revelacao" class="es-input" type="number" min="0" max="40" value="${esc((c.mix || {}).revelacao ?? 0)}"></label></div>
       <label class="es-label" for="pl-horarios">Horários de publicação</label><input id="pl-horarios" class="es-input" value="${esc(c.horarios.join(', '))}">
       <label class="es-label" for="pl-janelas">Avisos para aprovar</label><input id="pl-janelas" class="es-input" value="${esc(c.janelas_aprovacao.join(', '))}">
@@ -50,6 +51,7 @@
   function resumoRodada(r) {
     const p = [];
     if (r?.varredura) p.push(`varreu ${r.varredura.contas ?? 0} páginas (${r.varredura.novos ?? 0} virais novos)`);
+    if (r?.marcas?.criada) p.push(`Por trás da marca: ${r.marcas.criada} pronta`); else if (r?.marcas?.falhou) p.push(`Por trás da marca: ${r.marcas.falhou} não rendeu (${String(r.marcas.motivo || '').slice(0, 80)})`);
     if (r?.reposts) p.push(r.reposts.criados ? `${r.reposts.criados} repost(s) montado(s)` : `nenhum repost (${r.reposts.candidatos || 0} candidato(s))`);
     if (r?.limpeza_fila) p.push(`fila antiga: ${r.limpeza_fila.total} posts arquivados${r.limpeza_fila.concluido ? '' : ' (continua na próxima rodada)'}`);
     // Motor de curiosidade (02/12): lote do dia, quantas prontas e a etapa em que está.
@@ -60,7 +62,7 @@
     if (a === 'pl-ativo') { await salvar(ctx, { ativo: el.dataset.v === 'true' }); return true; }
     if (a === 'pl-salvar') {
       const n = (id) => Number(document.getElementById(id)?.value) || 0;
-      await salvar(ctx, { mix: { ...((st.dados?.config || {}).mix || {}), repost: n('pl-mix-repost'), frase: n('pl-mix-frase'), noticia: n('pl-mix-noticia'), marca: n('pl-mix-marca'), revelacao: n('pl-mix-revelacao') }, horarios: lista(document.getElementById('pl-horarios')?.value), janelas_aprovacao: lista(document.getElementById('pl-janelas')?.value) });
+      await salvar(ctx, { mix: { ...((st.dados?.config || {}).mix || {}), repost: n('pl-mix-repost'), frase: n('pl-mix-frase'), noticia: n('pl-mix-noticia'), marca: n('pl-mix-marca'), historia: n('pl-mix-historia'), revelacao: n('pl-mix-revelacao') }, horarios: lista(document.getElementById('pl-horarios')?.value), janelas_aprovacao: lista(document.getElementById('pl-janelas')?.value) });
       return true;
     }
     if (a === 'pl-rodar') {

@@ -9,3 +9,5 @@
   origem: Google Fonts (github.com/google/fonts, pasta ofl/anton). Texto da licença em `Anton-OFL.txt`.
 
 - **Inter Tight** (ExtraBold 800, Black 900): títulos da série “Negócios que você não viu” (família Inter com espaçamento mais fechado). SIL Open Font License 1.1, origem: Google Fonts, pacote `@expo-google-fonts/inter-tight`. Texto da licença em `InterTight-OFL.txt`.
+
+- **Poppins Regular** (400): texto corrido da série "Por trás da marca" no padrão do Pedro (04/12/2026), junto com a Poppins Bold que já estava aqui. SIL Open Font License 1.1, origem: Google Fonts (github.com/google/fonts, pasta ofl/poppins).

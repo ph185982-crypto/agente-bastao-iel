@@ -457,6 +457,8 @@ async function renderizarSlide(slide, { indice = 1, total = 1, imagem = null, ar
   // Motor 3 "Conta do dono": fundo escuro, número em vermelho, sem foto (arteConta.js)
   if (slide.tema_visual === 'conta' || /^conta_/.test(layout || '')) return require('./arteConta').renderizar(slide, ctx);
   if (slide.tema_visual === 'papel_de_parede' || ['papel_capa', 'papel_frase'].includes(layout)) return require('./artePapel').renderizar(slide, ctx, imagem);
+  // "Por trás da marca" no padrão do Pedro (04/12): fundo branco, Poppins, foto arredondada, @ no rodapé (arteHistoria.js)
+  if (slide.tema_visual === 'historia' || layout === 'historia') return require('./arteHistoria').renderizar(slide, ctx, imagem);
   // "Por trás da marca" (foto do negócio de ponta a ponta, manchete branca; último slide com o Pedro): arteMarca.js
   if (slide.tema_visual === 'marca' || ['marca_capa', 'marca_tela', 'marca_final'].includes(layout)) return require('./arteMarca').renderizar(slide, ctx, imagem);
   // tema tweet e a variante ensaio (texto corrido, fundo escuro) vivem em arteTweet.js

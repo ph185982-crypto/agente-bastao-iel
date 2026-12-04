@@ -112,36 +112,51 @@ test('repost de Reel: baixa o vídeo, desenha o topo, sobe os dois e manda para 
 const Rp = require('./repost');
 const AGORA = Date.parse('2026-12-02T12:00:00-03:00');
 const diasAtras = (d) => new Date(AGORA - d * 86400000).toISOString();
-const it = (o = {}) => ({ id: o.id || `i${Math.random().toString(36).slice(2, 8)}`, rede: 'instagram', tipo: 'reel', vl: 4, publicado_em: diasAtras(5), video_url: 'https://cdn.test/v.mp4', thumbnail: `https://cdn.test/t_${o.id || 'x'}.jpg`, legenda: 'Você sabia que esse homem trabalha 12 horas e ainda estuda à noite para mudar de vida', conta: { handle: 'motivapage', idioma: 'pt' }, permalink: `https://instagram.com/p/${o.id || Math.random()}`, reciclado: [], ...o });
+const it = (o = {}) => ({ id: o.id || `i${Math.random().toString(36).slice(2, 8)}`, rede: 'instagram', tipo: 'reel', vl: 4, visualizacoes: 2000000, curtidas: 60000, comentarios: 400, publicado_em: diasAtras(5), video_url: 'https://cdn.test/v.mp4', thumbnail: `https://cdn.test/t_${o.id || 'x'}.jpg`, legenda: 'Você sabia que esse homem trabalha 12 horas e ainda estuda à noite para mudar de vida', conta: { handle: 'motivapage', idioma: 'pt' }, permalink: `https://instagram.com/p/${o.id || Math.random()}`, reciclado: [], ...o });
 
-test('varredura: viral 3×, 3 a 10 dias, com mídia, tema fora e nicho', () => {
+test('varredura: só viral de 1 milhão+ com curtidas e comentários, até 60 dias, com mídia, tema fora e nicho', () => {
   const P = new Set(['motivapage']);
   assert.ok(Rp.avaliar(it(), { agora: AGORA, paginasRepost: P }).ok);
-  assert.match(Rp.avaliar(it({ vl: 2.5 }), { agora: AGORA }).motivo, /abaixo de 3/);
-  assert.ok(Rp.avaliar(it({ vl: 2.5 }), { agora: AGORA, vlMin: 2, paginasRepost: P }).ok, 'na folga (2×) entra');
-  assert.match(Rp.avaliar(it({ publicado_em: diasAtras(1) }), { agora: AGORA }).motivo, /maduro/);
-  assert.match(Rp.avaliar(it({ publicado_em: diasAtras(12) }), { agora: AGORA }).motivo, /velho/);
+  assert.match(Rp.avaliar(it({ visualizacoes: 800000 }), { agora: AGORA, paginasRepost: P }).motivo, /800 mil de visualizações \(mínimo 1 milhão\)/);
+  assert.ok(Rp.avaliar(it({ visualizacoes: 1200000, vl: 0.8 }), { agora: AGORA, paginasRepost: P }).ok, 'o índice da página não importa mais: vale o número absoluto');
+  assert.match(Rp.avaliar(it({ curtidas: 4000 }), { agora: AGORA, paginasRepost: P }).motivo, /pouca curtida/);
+  assert.match(Rp.avaliar(it({ comentarios: 12 }), { agora: AGORA, paginasRepost: P }).motivo, /pouco comentário/);
+  assert.ok(Rp.avaliar(it({ curtidas: 0, comentarios: 300 }), { agora: AGORA, paginasRepost: P }).ok, 'curtida escondida pela página: valem os comentários');
+  // imagem e carrossel não têm visualizações na API: valem as curtidas
+  const img = (o) => it({ tipo: 'imagem', visualizacoes: null, midias: ['https://cdn.test/1.jpg'], ...o });
+  assert.ok(Rp.avaliar(img({ curtidas: 55000, comentarios: 300 }), { agora: AGORA, paginasRepost: P }).ok);
+  assert.match(Rp.avaliar(img({ curtidas: 12000, comentarios: 300 }), { agora: AGORA, paginasRepost: P }).motivo, /12 mil curtidas \(mínimo 40 mil/);
+  assert.ok(Rp.avaliar(it({ publicado_em: diasAtras(1) }), { agora: AGORA, paginasRepost: P }).ok, 'quem já bateu 1 milhão não precisa esperar 3 dias');
+  assert.ok(Rp.avaliar(it({ publicado_em: diasAtras(40) }), { agora: AGORA, paginasRepost: P }).ok);
+  assert.match(Rp.avaliar(it({ publicado_em: diasAtras(70) }), { agora: AGORA }).motivo, /velho \(mais de 60 dias\)/);
   assert.match(Rp.avaliar(it({ video_url: null, thumbnail: null }), { agora: AGORA }).motivo, /mídia/);
   for (const l of ['O Lula falou isso na eleição', 'Trecho da novela das nove', 'Morreu no acidente de ontem', 'Ganhe dinheiro fácil no tigrinho']) assert.match(Rp.avaliar(it({ legenda: l }), { agora: AGORA, paginasRepost: P }).motivo, /tema fora/, l);
   assert.match(Rp.avaliar(it({ legenda: 'Receita de bolo de cenoura', conta: { handle: 'outra' } }), { agora: AGORA, paginasRepost: P }).motivo, /nichos/);
+  assert.ok(Rp.avaliar(it({ legenda: 'Ele começou vendendo na rua e hoje é dono da maior rede do país', conta: { handle: 'business.page', idioma: 'en' } }), { agora: AGORA, paginasRepost: P }).ok, 'história de empreendedor de página fora da lista entra');
+  // página de motivação: só com assunto de curiosidade na legenda
+  const Mt = new Set(['motivapage']);
+  assert.match(Rp.avaliar(it({ legenda: 'Acorde cedo e vença o dia com disciplina' }), { agora: AGORA, paginasRepost: P, paginasMotivacao: Mt }).motivo, /página de motivação/);
+  assert.ok(Rp.avaliar(it({ legenda: 'A fábrica que montava o Fusca no Brasil nos anos 70' }), { agora: AGORA, paginasRepost: P, paginasMotivacao: Mt }).ok);
   assert.match(Rp.avaliar(it({ reciclado: [{ formato: 'repost' }] }), { agora: AGORA }).motivo, /reciclado/);
-  const reel = Rp.avaliar(it({ id: 'a' }), { agora: AGORA, paginasRepost: P }).nota; const img = Rp.avaliar(it({ id: 'b', tipo: 'imagem', midias: ['https://cdn.test/1.jpg'] }), { agora: AGORA, paginasRepost: P }).nota;
-  assert.ok(reel > img, 'Reel antes de imagem');
+  const maior = Rp.avaliar(it({ visualizacoes: 4000000 }), { agora: AGORA, paginasRepost: P }).nota; const menor = Rp.avaliar(it({ visualizacoes: 1100000 }), { agora: AGORA, paginasRepost: P }).nota;
+  assert.ok(maior > menor, 'mais visualizações vem antes');
 });
 
-test('varredura: fila com folga 2×, no máximo 3 por página e sem assunto repetido em 30 dias', () => {
+test('varredura: fila sem folga (abaixo de 1 milhão não entra), no máximo 3 por página e sem assunto repetido em 30 dias', () => {
   const P = new Set(['p1', 'p2']);
   const itens = [
-    ...[1, 2, 3, 4].map((i) => it({ id: `a${i}`, vl: 6, conta: { handle: 'p1', idioma: 'pt' }, legenda: ['Bananas amarelas crescem rápido no sítio motivação', 'Cavalos selvagens correm soltos pelo pampa gaúcho', 'Navios antigos afundados guardam tesouros escondidos', 'Foguete espacial decola levando satélite brasileiro'][i - 1] })),
-    it({ id: 'b1', vl: 2.2, conta: { handle: 'p2', idioma: 'pt' }, legenda: 'Pedreiro construiu casa sozinho durante cinco meses seguidos' }),
-    it({ id: 'b2', vl: 5, conta: { handle: 'p2', idioma: 'pt' }, legenda: 'Padeiro acorda madrugada inteira fazendo pães quentinhos' }),
+    ...[1, 2, 3, 4].map((i) => it({ id: `a${i}`, visualizacoes: 3000000, conta: { handle: 'p1', idioma: 'pt' }, legenda: ['Bananas amarelas crescem rápido no sítio motivação', 'Cavalos selvagens correm soltos pelo pampa gaúcho', 'Navios antigos afundados guardam tesouros escondidos', 'Foguete espacial decola levando satélite brasileiro'][i - 1] })),
+    it({ id: 'b1', visualizacoes: 600000, conta: { handle: 'p2', idioma: 'pt' }, legenda: 'Pedreiro construiu casa sozinho durante cinco meses seguidos' }),
+    it({ id: 'b2', conta: { handle: 'p2', idioma: 'pt' }, legenda: 'Padeiro acorda madrugada inteira fazendo pães quentinhos' }),
+    it({ id: 'b3', conta: { handle: 'p2', idioma: 'pt' }, legenda: 'Relojoeiro conserta engrenagens minúsculas usando pinças' }),
   ];
   const historico = [{ em: diasAtras(10), permalink: 'x', assunto: Rp.chaveAssunto('Padeiro acorda madrugada inteira fazendo pães quentinhos') }];
   const f = Rp.fila(itens, { agora: AGORA, paginasRepost: P, historico, precisa: 10 });
   const ids = f.map((x) => x.item.id);
   assert.strictEqual(ids.filter((i) => i.startsWith('a')).length, 3, 'teto de 3 por página');
   assert.ok(!ids.includes('b2'), 'assunto repetido fica fora');
-  assert.ok(ids.includes('b1') && f.find((x) => x.item.id === 'b1').folga, 'faltou item: entra o de 2×');
+  assert.ok(!ids.includes('b1'), 'faltou item, mas 600 mil não entra: não existe mais folga');
+  assert.ok(ids.includes('b3') && f.every((x) => x.folga === false));
   assert.strictEqual(Rp.fila(itens, { agora: AGORA, paginasRepost: P, porPaginaHoje: { p1: 3 }, precisa: 10 }).filter((x) => x.item.conta.handle === 'p1').length, 0, 'conta o que já saiu hoje');
 });
 
@@ -186,7 +201,7 @@ test('fundo: branco fixo; preto só quando o original é quase todo branco', asy
 
 test('passo: cria até o máximo, fundo branco (preto no original claro), registra o histórico e marca o item como reciclado', async () => {
   const m = Object.assign(arm.memoria(), { duravel: true }); arm._definir(m);
-  const itens = [1, 2, 3].map((i) => it({ id: `p${i}`, vl: 5 + i, conta: { handle: `pg${i}`, idioma: 'pt' }, legenda: ['Pedreiro constrói casas sozinho trabalhando', 'Padeiro acorda cedinho assando pãezinhos no trabalho', 'Pescador enfrenta tempestade enorme buscando dinheiro'][i - 1] }));
+  const itens = [1, 2, 3].map((i) => it({ id: `p${i}`, visualizacoes: (1 + i) * 1000000, conta: { handle: `pg${i}`, idioma: 'pt' }, legenda: ['Pedreiro constrói casas sozinho trabalhando', 'Padeiro acorda cedinho assando pãezinhos no trabalho', 'Pescador enfrenta tempestade enorme buscando dinheiro'][i - 1] }));
   const fundos = []; const marcados = [];
   const deps = { armazem: m, coletar: { listar: async () => ({ itens }), marcarReciclado: async (id) => marcados.push(id) }, headline: { gerar: async (x) => ({ headline: { p1: 'Todo mundo conhece esse pedreiro da fábrica', p2: 'À primeira vista, essa fábrica de pães parece comum', p3: 'Se você cresceu perto de fábrica, conhece esse pescador' }[x.id], legenda: 'L' }) }, ler: LER, criarRepostVideo: async (o) => { fundos.push(o.fundo); return { id: `c_${o.origem.item_id}` }; },
     baixarImagem: async (u) => png(/p3/.test(u) ? '#FFFFFF' : '#3A5A40') };

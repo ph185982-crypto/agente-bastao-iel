@@ -34,12 +34,12 @@ const PADRAO = Object.freeze({
 const FORMATOS_PILOTO = ['estatico', 'ensaio', 'alterna', 'auto'];
 const FORMATOS_AUTO = ['estatico', 'ensaio'];
 const RODIZIO = ['ensaio', 'estatico'];
-const TIPOS = ['frase', 'noticia', 'marca', 'revelacao', 'conta', 'acervo', 'nostalgia', 'repost', 'curiosidade'];
+const TIPOS = ['frase', 'noticia', 'marca', 'revelacao', 'conta', 'acervo', 'nostalgia', 'repost', 'curiosidade', 'historia'];
 const MOTORES_LINHA = new Set(['conta', 'acervo', 'nostalgia']);
 // Tempo de cada rodada: 240 s (a função tem 300 s no plano Pro); PILOTO_ORCAMENTO_MS muda.
 const ORCAMENTO_MS = () => Number(process.env.PILOTO_ORCAMENTO_MS) || 240000;
 // Tipo de cada peça criada pelo piloto (as linhas próprias do Pedro contam como notícia: ocupam a vaga do feed).
-const tipoDe = (x) => (MOTORES_LINHA.has(x.linha) ? x.linha : x.linha === 'repost' ? 'repost' : x.linha === 'curiosidade' ? 'curiosidade' : x.linha === 'frase' ? 'frase' : x.linha === 'revelacao' ? 'revelacao' : x.linha === 'marca' || x.formato === 'marca' ? 'marca' : 'noticia');
+const tipoDe = (x) => (MOTORES_LINHA.has(x.linha) ? x.linha : x.linha === 'historia' ? 'historia' : x.linha === 'repost' ? 'repost' : x.linha === 'curiosidade' ? 'curiosidade' : x.linha === 'frase' ? 'frase' : x.linha === 'revelacao' ? 'revelacao' : x.linha === 'marca' || x.formato === 'marca' ? 'marca' : 'noticia');
 const mixDe = (cfg) => ({ ...PADRAO.mix, ...(cfg.mix || {}) });
 const proximoDoRodizio = (ultimo) => RODIZIO[(RODIZIO.indexOf(ultimo) + 1) % RODIZIO.length]; // desconhecido (-1) → ensaio
 const HORA = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -77,7 +77,7 @@ function validar(patch = {}) {
 
 // Plano dos 3 motores (30/11): aplicado UMA vez sobre a configuração guardada (o Pedro pode mudar depois em Ajustes).
 // Notícia, marca e "Quem é ele?" vão a zero, frase a no máximo 1, e entram os motores; a nostalgia começa daqui a 7 dias.
-const VERSAO_MOTORES = 5;
+const VERSAO_MOTORES = 6;
 // Fábrica de 40 (01/12, decisão do Pedro): o repost com headline vira a base do volume. 34 reposts + 2 frases + os motores,
 // 40 horários de 06:00 a 23:40 (um a cada ~27 min) e 3 janelas de aprovação. Aplicado uma vez; o Pedro muda em Ajustes.
 const HORARIOS_40 = Array.from({ length: 40 }, (_, i) => { const m = 6 * 60 + Math.round((i * (17 * 60 + 40)) / 39); return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; });
@@ -104,9 +104,13 @@ function comPlanoDosMotores(g, agora = Date.now()) {
   // v5 (04/12, Pedro mostrou o feed: "é esse modelo de conteúdo reciclável que eu queria, com conteúdo melhor e design
   // melhorado"): o repost com headline VOLTA (15/dia), agora com a IA olhando a capa, filtro por imagem, headline que cita
   // a imagem em rodízio de moldes, e o design novo (arteRepost v2).
-  const mix = { ...(out.mix || {}), repost: 15 };
+  if (!(g.motores_versao >= 5)) out = { ...out, mix: { ...(out.mix || {}), repost: 15 }, repost_v5_aplicada_em: new Date(agora).toISOString() };
+  // v6 (04/12, Pedro mandou o modelo dele do carrossel da Samsung: "quero que você siga esse padrão nos carrosséis por
+  // trás da marca"): 2 carrosséis "Por trás da marca" por dia no padrão dele (backend/lib/marcas), a história de como a
+  // marca começou. O formato antigo (mix.marca, a partir de notícia) continua desligado.
+  const mix = { ...(out.mix || {}), historia: 2 };
   const meta = Object.values(mix).reduce((x, y) => x + (Number(y) || 0), 0);
-  return { ...out, mix, meta_dia: Math.max(1, Math.min(60, meta)), motores_versao: VERSAO_MOTORES, repost_v5_aplicada_em: new Date(agora).toISOString() };
+  return { ...out, mix, meta_dia: Math.max(1, Math.min(60, meta)), motores_versao: VERSAO_MOTORES, historia_v6_aplicada_em: new Date(agora).toISOString() };
 }
 async function config() {
   const a = armazem(); let g = a?.duravel ? ((await a.config.obter(conta())).piloto || {}) : {};
@@ -400,12 +404,12 @@ async function passoReposts(cfg, est, r, { agora, dia, deps, restante }) {
       est.criados.push({ id: c.id, dia, em: new Date(agora).toISOString(), titulo: c.headline.slice(0, 120), estado: 'concluida', formato: c.formato, linha: 'repost', origem: c.pagina || null });
       (r.novos_prontos ||= []).push(`Repost: ${c.headline}`);
     }
-    r.reposts = { criados: p.criados.length, barrados: p.barrados.length, candidatos: p.candidatos };
+    r.reposts = { criados: p.criados.length, barrados: p.barrados.length, candidatos: p.candidatos, virais: p.virais ?? null, no_radar: p.no_radar ?? null };
     if (p.barrados.length) r.reposts_barrados = p.barrados.slice(0, 4).map((b) => b.motivo);
     if (p.barrados.some((b) => b.visao)) r.avisos.push(`Repost parado: a IA não consegue ver as imagens (${String(p.barrados.find((b) => b.visao).motivo).slice(0, 420)}). Tento de novo em 10 min.`);
     // Nada saiu: sem candidato, espera 30 min (a próxima varredura libera antes); com candidato barrado, 10 min.
     est.reposts_espera_ate = p.criados.length ? null : new Date(agora + (p.candidatos ? 10 : 30) * 60000).toISOString();
-    if (!p.criados.length && !p.candidatos) r.avisos.push('Repost: nenhum post viral novo nas páginas vigiadas agora; tento de novo depois da próxima varredura.');
+    if (!p.criados.length && !p.candidatos) r.avisos.push(`Repost: nenhum post novo com 1 milhão de visualizações nas páginas vigiadas agora (${p.virais ?? 0} de ${p.no_radar ?? 0} no radar passam na régua); tento de novo depois da próxima varredura.`);
   } catch (e) { est.reposts_espera_ate = new Date(agora + 10 * 60000).toISOString(); r.avisos.push(`Reposts falharam: ${String(e.message).slice(0, 120)}`); }
 }
 
@@ -601,6 +605,8 @@ async function rodada({ agora = Date.now(), orcamentoMs = ORCAMENTO_MS(), deps =
   if (iaPausada) r.avisos.push(`IA gratuita sem cota até ${horaSP(Date.parse(est.ia_pausa_ate))}: nenhuma pauta nova até lá.`);
   if (naJanela && !iaPausada) await passoFrases(cfg, est, r, { agora, dia, deps, restante });
   if (naJanela && !iaPausada) await passoReposts(cfg, est, r, { agora, dia, deps, restante });
+  // "Por trás da marca" no padrão do Pedro (backend/lib/marcas): uma marca por rodada até a cota do dia.
+  if (naJanela && !iaPausada && !deps.semMarcas && (mix.historia || 0) > 0) { try { await (deps.passoMarcas || ((c1, e1, r1, o1) => require('../marcas').passo(c1, e1, r1, o1)))(cfg, est, r, { agora, dia, deps, restante }); } catch (e) { r.avisos.push(`Por trás da marca: ${String(e.message).slice(0, 120)}`); } }
   // Os 3 motores (Conta do dono, Acervo e Nostalgia): cada um com a sua cota do dia (backend/lib/motores).
   if (naJanela && !iaPausada && !deps.semMotores) { try { await (deps.passoMotores || ((c1, e1, r1, o1) => require('../motores').passo(c1, e1, r1, o1)))(cfg, est, r, { agora, dia, deps: deps.motores || {}, restante }); } catch (e) { r.avisos.push(`Motores: ${String(e.message).slice(0, 120)}`); } }
   const querMarca = ocupadas('marca') < mix.marca; const querRevelacao = ocupadas('revelacao') < (mix.revelacao || 0); const querNoticia = (mix.noticia || 0) > 0 && ocupadas('noticia') < mix.noticia + cfg.reserva + folga;
@@ -670,7 +676,7 @@ async function rodada({ agora = Date.now(), orcamentoMs = ORCAMENTO_MS(), deps =
   est.ultima_rodada = { ...r, avisos: r.avisos.slice(0, 6) };
   await gravarRodada(est, removidos);
   // Resumo nos logs do servidor (a produção é acompanhada de fora pelos logs da Vercel).
-  if (process.env.VERCEL) console.log(`[piloto] rodada ${hora}: ${JSON.stringify({ limpeza: r.limpeza_fila || null, varredura: r.varredura || null, curiosidade: r.curiosidade || null, reposts: r.reposts || null, reposts_barrados: r.reposts_barrados || null, avisos: (r.avisos || []).slice(0, 4), proxima: r.proxima_em ? new Date(r.proxima_em).toISOString() : null })}`.slice(0, 1500));
+  if (process.env.VERCEL) console.log(`[piloto] rodada ${hora}: ${JSON.stringify({ limpeza: r.limpeza_fila || null, varredura: r.varredura || null, curiosidade: r.curiosidade || null, reposts: r.reposts || null, reposts_barrados: r.reposts_barrados || null, marcas: r.marcas || null, avisos: (r.avisos || []).slice(0, 4), proxima: r.proxima_em ? new Date(r.proxima_em).toISOString() : null })}`.slice(0, 1500));
   return { executou: true, ...r };
 }
 

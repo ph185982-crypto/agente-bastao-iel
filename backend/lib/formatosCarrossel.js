@@ -133,10 +133,10 @@ async function chamadaDaPalavra(fechamento, deps = {}) {
 }
 
 // ── Gravação comum: versão, telas desenhadas e prévias ─────────────────────────
-async function salvarCarrossel(a, c, { slides, legenda, cta, hashtags: tags, rotulo, origem, deps }) {
+async function salvarCarrossel(a, c, { slides, legenda, legenda_claim_ids = [], cta, hashtags: tags, rotulo, origem, deps = {} }) {
   const arte = deps.arte || require('./arte');
   const sharp = deps.sharp || require('sharp');
-  const versao = M.criarVersao(c, { slides, legenda, legenda_claim_ids: [], cta, hashtags: tags }, { quem: 'sistema', rotulo });
+  const versao = M.criarVersao(c, { slides, legenda, legenda_claim_ids, cta, hashtags: tags }, { quem: 'sistema', rotulo });
   c.arte = { ...(c.arte || {}), renders: [] };
   const avisos = [];
   for (const [i, s] of versao.slides.entries()) {
@@ -318,4 +318,4 @@ async function criarRepost({ imagens = [], headline, legenda, fundo = 'branco', 
   return { id: c.id, titulo: c.titulo, formato: 'repost', slides: versao.slides.length, fundo: fd, avisos };
 }
 
-module.exports = { criarRepost, criarFrase, validarFrase, criarDialogo, criarPapelDeParede, validarDialogo, validarPapel, montarSlidesDialogo, montarSlidesPapel, chamadaDaPalavra, carregarImagem, LIMITE, PEXELS_PADRAO };
+module.exports = { salvarCarrossel, criarRepost, criarFrase, validarFrase, criarDialogo, criarPapelDeParede, validarDialogo, validarPapel, montarSlidesDialogo, montarSlidesPapel, chamadaDaPalavra, carregarImagem, LIMITE, PEXELS_PADRAO };
