@@ -77,7 +77,7 @@ function validar(patch = {}) {
 
 // Plano dos 3 motores (30/11): aplicado UMA vez sobre a configuração guardada (o Pedro pode mudar depois em Ajustes).
 // Notícia, marca e "Quem é ele?" vão a zero, frase a no máximo 1, e entram os motores; a nostalgia começa daqui a 7 dias.
-const VERSAO_MOTORES = 6;
+const VERSAO_MOTORES = 7;
 // Fábrica de 40 (01/12, decisão do Pedro): o repost com headline vira a base do volume. 34 reposts + 2 frases + os motores,
 // 40 horários de 06:00 a 23:40 (um a cada ~27 min) e 3 janelas de aprovação. Aplicado uma vez; o Pedro muda em Ajustes.
 const HORARIOS_40 = Array.from({ length: 40 }, (_, i) => { const m = 6 * 60 + Math.round((i * (17 * 60 + 40)) / 39); return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; });
@@ -108,9 +108,13 @@ function comPlanoDosMotores(g, agora = Date.now()) {
   // v6 (04/12, Pedro mandou o modelo dele do carrossel da Samsung: "quero que você siga esse padrão nos carrosséis por
   // trás da marca"): 2 carrosséis "Por trás da marca" por dia no padrão dele (backend/lib/marcas), a história de como a
   // marca começou. O formato antigo (mix.marca, a partir de notícia) continua desligado.
-  const mix = { ...(out.mix || {}), historia: 2 };
+  if (!(g.motores_versao >= 6)) out = { ...out, mix: { ...(out.mix || {}), historia: 2 }, historia_v6_aplicada_em: new Date(agora).toISOString() };
+  // v7 (04/12, Pedro aprovou e postou Havaianas, Samsung e Lamborghini e reclamou que "não apareceu mais nenhum post"):
+  // 2 por dia era pouco e é o formato que não depende da IA que enxerga. Sobe para 8 por dia (o que ele tiver mudado para
+  // mais fica).
+  const mix = { ...(out.mix || {}), historia: Math.max(8, Number(out.mix?.historia) || 0) };
   const meta = Object.values(mix).reduce((x, y) => x + (Number(y) || 0), 0);
-  return { ...out, mix, meta_dia: Math.max(1, Math.min(60, meta)), motores_versao: VERSAO_MOTORES, historia_v6_aplicada_em: new Date(agora).toISOString() };
+  return { ...out, mix, meta_dia: Math.max(1, Math.min(60, meta)), motores_versao: VERSAO_MOTORES, historia_v7_aplicada_em: new Date(agora).toISOString() };
 }
 async function config() {
   const a = armazem(); let g = a?.duravel ? ((await a.config.obter(conta())).piloto || {}) : {};
