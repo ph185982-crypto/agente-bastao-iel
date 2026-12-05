@@ -74,10 +74,12 @@ function moldeDe(texto) {
 const MAX_PCT_MOLDE = 0.2;
 // Quantas peças do dia podem usar o mesmo molde. Com 15 peças: 3. Nunca menos que 1.
 const tetoMolde = (totalDia, pct = MAX_PCT_MOLDE) => Math.max(1, Math.floor(Math.max(1, totalDia) * pct));
-function podeUsarMolde(molde, usadosHoje = [], totalDia = 15) {
+function podeUsarMolde(molde, usadosHoje = [], totalDia = 15, { aceitaOutro = false } = {}) {
   const n = usadosHoje.filter((m) => m === molde).length;
   if (molde === 'o_que_acontece') return n < 1;
-  if (molde === 'outro') return false; // fora do rodízio: não conta como abertura válida
+  // Fora do rodízio: no motor de curiosidade não vale; no repost (headline sobre o post de outra página) vale (04/12: sem a
+  // IA que enxerga, as headlines vinham fora dos 5 moldes e TODOS os vídeos eram barrados).
+  if (molde === 'outro') return aceitaOutro;
   return n < tetoMolde(totalDia);
 }
 
@@ -107,11 +109,11 @@ function citaMidia(headline, { descricao = '', transcricao = '' } = {}) {
 }
 
 // Escolhe a abertura: na ordem da nota do júri, a 1ª que respeita o rodízio, cita a mídia e não repete os 30 dias.
-function escolherAbertura(opcoes = [], { usadosHoje = [], totalDia = 15, historico = [], midia = null, agora = Date.now() } = {}) {
+function escolherAbertura(opcoes = [], { usadosHoje = [], totalDia = 15, historico = [], midia = null, agora = Date.now(), aceitaOutro = false } = {}) {
   const motivos = [];
   const ordenadas = [...opcoes].map((o, i) => ({ ...o, molde: moldeDe(o.texto), _i: i })).sort((a, b) => (Number(b.nota) || 0) - (Number(a.nota) || 0) || a._i - b._i);
   for (const o of ordenadas) {
-    if (!podeUsarMolde(o.molde, usadosHoje, totalDia)) { motivos.push(`${o.molde}: molde no limite do dia: "${o.texto}"`); continue; }
+    if (!podeUsarMolde(o.molde, usadosHoje, totalDia, { aceitaOutro })) { motivos.push(`${o.molde}: molde no limite do dia: "${o.texto}"`); continue; }
     if (midia && !citaMidia(o.texto, midia)) { motivos.push(`não cita nada da mídia: "${o.texto}"`); continue; }
     if (headlineRepetida(o.texto, historico, { agora })) { motivos.push(`repetida (30 dias): "${o.texto}"`); continue; }
     return { escolhida: o, motivos };

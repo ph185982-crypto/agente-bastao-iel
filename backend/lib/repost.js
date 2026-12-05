@@ -84,7 +84,7 @@ function fila(itens, { agora = Date.now(), historico = [], porPaginaHoje = {}, p
   // Falha passageira (vídeo que não baixou, headline sem IA, limite da Meta) só segura o post por 6 h: as correções de 04/12
   // (link novo do vídeo, baixador pelo link do post) podem fazer ele passar na próxima tentativa.
   const passageira = (h) => h.falhou && /^(VIDEO|HEADLINE|DOWNLOAD|LIMITE|VISAO|SEM_IA|STUDIO|ECONN|Error)/.test(String(h.motivo || ''));
-  const recentes = historico.filter((h) => agora - Date.parse(h.em) <= (passageira(h) ? 0.25 : DIAS_SEM_REPETIR) * DIA && !(h.falhou && !h.motivo && h.dia === '2026-12-04') && !(h.motivo === 'barrado pelo texto sem visao' && !(h.regra >= 2)) && !(passageira(h) && h.dia === '2026-12-04' && !(h.regra >= 3)));
+  const recentes = historico.filter((h) => agora - Date.parse(h.em) <= (passageira(h) ? 0.25 : DIAS_SEM_REPETIR) * DIA && !(h.falhou && !h.motivo && h.dia === '2026-12-04') && !(h.motivo === 'barrado pelo texto sem visao' && !(h.regra >= 2)) && !(passageira(h) && ['2026-12-04', '2026-12-05'].includes(h.dia) && !(h.regra >= 4)));
   // Sem régua de folga (04/12): abaixo de 1 milhão não entra, mesmo que falte post no dia.
   // Vídeo primeiro (04/12, Pedro: "o conteúdo que a gente precisa agora é vídeo"); dentro de cada grupo, pela nota.
   const cand = itens.map((i) => ({ i, a: avaliar(i, { agora, paginasRepost, paginasMotivacao }) })).filter((x) => x.a.ok).sort((p, q) => ((q.i.tipo === 'reel') - (p.i.tipo === 'reel')) || q.a.nota - p.a.nota);
@@ -189,7 +189,7 @@ async function montar(item, { fundo: fundoPedido = 'auto', deps = {}, moldesHoje
   if (!h?.headline) throw Object.assign(new Error('sem headline utilizável'), { code: 'HEADLINE', status: 422 });
   // Escolha da headline: na ordem da IA, a 1ª que respeita o rodízio de moldes, cita a imagem e não repete os 30 dias.
   const opcoes = [h.headline, ...(h.opcoes || [])].filter((x, i, a) => x && a.indexOf(x) === i).map((texto, i) => ({ texto, nota: 10 - i }));
-  const esc = Rg.escolherAbertura(opcoes, { usadosHoje: moldesHoje, totalDia: 15, historico: headlinesHist, midia: leitura ? { descricao: leitura.descricao, transcricao: '' } : null });
+  const esc = Rg.escolherAbertura(opcoes, { usadosHoje: moldesHoje, totalDia: 15, historico: headlinesHist, midia: leitura ? { descricao: leitura.descricao, transcricao: '' } : null, aceitaOutro: true });
   if (!esc.escolhida) throw Object.assign(new Error(`nenhuma headline passou (rodízio, imagem, repetição): ${esc.motivos.slice(0, 2).join(' | ')}`), { code: 'HEADLINE', status: 422 });
   h.headline = esc.escolhida.texto; h.molde = esc.escolhida.molde;
   if (h.depende_da_fala === true && !ehPortugues(item.legenda || '') && item.tipo === 'reel') throw Object.assign(new Error('vídeo estrangeiro que depende da fala'), { code: 'IDIOMA', status: 422 });
@@ -283,7 +283,7 @@ async function passo({ n, max = 4, agora = Date.now(), restanteMs = () => 60000,
         continue;
       }
       barrados.push({ item_id: x.item.id, motivo: String(e.message).slice(0, 120) });
-      novos.push({ em: new Date(agora).toISOString(), dia: hoje, permalink: x.item.permalink, pagina: null, assunto: null, falhou: true, motivo: String(e.code || e.message).slice(0, 60), regra: 3 });
+      novos.push({ em: new Date(agora).toISOString(), dia: hoje, permalink: x.item.permalink, pagina: null, assunto: null, falhou: true, motivo: String(e.code || e.message).slice(0, 60), regra: 4 });
     }
   }
   await registrar(a, novos);
