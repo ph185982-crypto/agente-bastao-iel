@@ -416,6 +416,8 @@ async function passoReposts(cfg, est, r, { agora, dia, deps, restante }) {
     r.reposts = { criados: p.criados.length, ...(p.formatos?.length ? { formatos: p.formatos } : {}), barrados: p.barrados.length, candidatos: p.candidatos, virais: p.virais ?? null, no_radar: p.no_radar ?? null, ...(p.reels ? { reels: p.reels } : {}) };
     // Mostra primeiro os motivos que não são a visão (que se repete em todos e esconderia o resto).
     if (p.barrados.length) r.reposts_barrados = [...p.barrados.filter((b) => !b.visao), ...p.barrados.filter((b) => b.visao)].slice(0, 5).map((b) => String(b.motivo).slice(0, 220));
+    // Uma linha por motivo no log (a linha do resumo é longa e a Vercel corta).
+    if (process.env.VERCEL && p.barrados.length) console.log(`[reposts] barrados: ${p.barrados.slice(0, 12).map((b) => String(b.motivo).replace(/\s*\((openrouter|groq)[^)]*\)?/g, '').slice(0, 140)).join(' || ')}`);
     if (p.barrados.some((b) => b.visao)) r.avisos.push(`Repost parado: a IA não consegue ver as imagens (${String(p.barrados.find((b) => b.visao).motivo).slice(0, 420)}). Tento de novo em 10 min.`);
     // Nada saiu: sem candidato, espera 30 min (a próxima varredura libera antes); com candidato barrado, 10 min.
     est.reposts_espera_ate = p.criados.length ? null : new Date(agora + (p.candidatos ? 10 : 30) * 60000).toISOString();

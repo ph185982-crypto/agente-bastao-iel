@@ -302,8 +302,16 @@ test('página internacional: legenda em inglês de curiosidade entra (marcada pa
 test('falha passageira (vídeo que não baixou) segura o post só por 6 h; tema fora continua 30 dias', () => {
   const P = new Set(['p1']);
   const a = it({ id: 'v1', conta: { handle: 'p1', idioma: 'pt' }, legenda: 'Você sabia que essa fábrica antiga de carros fazia motores à mão para o mundo todo' });
-  const h = (motivo, horas) => [{ em: new Date(AGORA - horas * 3600000).toISOString(), dia: '2026-12-02', permalink: a.permalink, falhou: true, motivo, regra: 3 }];
-  assert.strictEqual(Rp.fila([a], { agora: AGORA, paginasRepost: P, historico: h('VIDEO', 2), precisa: 5 }).length, 0);
+  const h = (motivo, horas) => [{ em: new Date(AGORA - horas * 3600000).toISOString(), dia: '2026-12-02', permalink: a.permalink, falhou: true, motivo, regra: 4 }];
+  assert.strictEqual(Rp.fila([a], { agora: AGORA, paginasRepost: P, historico: h('VIDEO', 2).map((x) => ({ ...x, regra: 4 })), precisa: 5 }).length, 0);
   assert.strictEqual(Rp.fila([a], { agora: AGORA, paginasRepost: P, historico: h('VIDEO', 7), precisa: 5 }).length, 1);
   assert.strictEqual(Rp.fila([a], { agora: AGORA, paginasRepost: P, historico: h('FILTRO', 7 * 24), precisa: 5 }).length, 0);
+});
+
+test('headline do repost fora dos 5 moldes vale (sem a IA que enxerga elas vinham assim e todo vídeo era barrado); no motor de curiosidade não', () => {
+  const Rg = require('./curiosidade/regras');
+  const op = [{ texto: 'Baía de Guanabara: uma porta de entrada esquecida', nota: 10 }];
+  assert.strictEqual(Rg.escolherAbertura(op, {}).escolhida, null);
+  assert.strictEqual(Rg.escolherAbertura(op, { aceitaOutro: true }).escolhida.texto, op[0].texto);
+  assert.strictEqual(Rg.escolherAbertura([{ texto: 'O que acontece quando a ponte abre?', nota: 10 }], { aceitaOutro: true, usadosHoje: ['o_que_acontece'] }).escolhida, null, '"O que acontece" continua 1 por dia');
 });
