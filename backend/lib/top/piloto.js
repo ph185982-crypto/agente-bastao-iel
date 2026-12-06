@@ -77,7 +77,7 @@ function validar(patch = {}) {
 
 // Plano dos 3 motores (30/11): aplicado UMA vez sobre a configuração guardada (o Pedro pode mudar depois em Ajustes).
 // Notícia, marca e "Quem é ele?" vão a zero, frase a no máximo 1, e entram os motores; a nostalgia começa daqui a 7 dias.
-const VERSAO_MOTORES = 7;
+const VERSAO_MOTORES = 8;
 // Fábrica de 40 (01/12, decisão do Pedro): o repost com headline vira a base do volume. 34 reposts + 2 frases + os motores,
 // 40 horários de 06:00 a 23:40 (um a cada ~27 min) e 3 janelas de aprovação. Aplicado uma vez; o Pedro muda em Ajustes.
 const HORARIOS_40 = Array.from({ length: 40 }, (_, i) => { const m = 6 * 60 + Math.round((i * (17 * 60 + 40)) / 39); return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; });
@@ -112,9 +112,12 @@ function comPlanoDosMotores(g, agora = Date.now()) {
   // v7 (04/12, Pedro aprovou e postou Havaianas, Samsung e Lamborghini e reclamou que "não apareceu mais nenhum post"):
   // 2 por dia era pouco e é o formato que não depende da IA que enxerga. Sobe para 8 por dia (o que ele tiver mudado para
   // mais fica).
-  const mix = { ...(out.mix || {}), historia: Math.max(8, Number(out.mix?.historia) || 0) };
+  if (!(g.motores_versao >= 7)) out = { ...out, mix: { ...(out.mix || {}), historia: Math.max(8, Number(out.mix?.historia) || 0) }, historia_v7_aplicada_em: new Date(agora).toISOString() };
+  // v8 (06/12, Pedro mostrou os Reels de curiosidade: "este modelo não funciona, tira esse de produção"): o motor de
+  // curiosidade sai do mix (os que esperavam decisão são arquivados pela limpeza 2 da fila).
+  const mix = { ...(out.mix || {}), curiosidade: 0 };
   const meta = Object.values(mix).reduce((x, y) => x + (Number(y) || 0), 0);
-  return { ...out, mix, meta_dia: Math.max(1, Math.min(60, meta)), motores_versao: VERSAO_MOTORES, historia_v7_aplicada_em: new Date(agora).toISOString() };
+  return { ...out, mix, meta_dia: Math.max(1, Math.min(60, meta)), motores_versao: VERSAO_MOTORES, curiosidade_v8_desligada_em: new Date(agora).toISOString() };
 }
 async function config() {
   const a = armazem(); let g = a?.duravel ? ((await a.config.obter(conta())).piloto || {}) : {};
@@ -491,9 +494,10 @@ async function rodada({ agora = Date.now(), orcamentoMs = ORCAMENTO_MS(), deps =
   // Só no servidor (VERCEL) ou com a limpeza injetada (teste): nunca arquiva nada num teste ou numa máquina local.
   if ((process.env.VERCEL || deps.limpezaFila) && !deps.semLimpezaFila && (est.limpeza_fila_v || 0) < require('../limpezaFila').VERSAO) {
     try {
-      const lf = await (deps.limpezaFila || require('../limpezaFila').limpar)({ restante: () => restante() - 120000, agora });
+      const versaoLf = (est.limpeza_fila_v || 0) + 1;
+      const lf = await (deps.limpezaFila || require('../limpezaFila').limpar)({ restante: () => restante() - 120000, agora, versao: versaoLf });
       est.limpeza_fila_arquivados = (est.limpeza_fila_arquivados || 0) + lf.arquivados;
-      if (lf.concluido) est.limpeza_fila_v = require('../limpezaFila').VERSAO;
+      if (lf.concluido) est.limpeza_fila_v = versaoLf;
       r.limpeza_fila = { arquivados: lf.arquivados, total: est.limpeza_fila_arquivados, concluido: lf.concluido };
       // as peças antigas que o piloto acompanhava saem da conta do dia (abre espaço para as novas)
       if (lf.concluido) est.criados = (est.criados || []).filter((x) => x.linha === 'curiosidade' || x.decidido);
