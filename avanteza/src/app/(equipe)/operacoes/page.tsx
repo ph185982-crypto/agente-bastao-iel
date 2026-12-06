@@ -10,7 +10,10 @@ import { Flash } from "@/components/Flash";
 import { AcaoCard } from "@/components/motor/AcaoCard";
 import { podeTrabalharMotor, podeVerMotor } from "@/lib/motor/acesso";
 import { acoesDaFila, clientesAtivos, idDoUsuario, isUuid, listarEquipe } from "@/lib/motor/repo";
-import { filtrar, montarFila, type FiltroFila } from "@/lib/motor/fila";
+import { agruparPorTitulo, filtrar, montarFila, type FiltroFila } from "@/lib/motor/fila";
+import { MotorContexto } from "@/components/motor/MotorContexto";
+import { Recolhivel } from "@/components/motor/Recolhivel";
+import { MaisAoRolar } from "@/components/motor/MaisAoRolar";
 import { ROTULO_DEPARTAMENTO, type Departamento } from "@/lib/motor/tipos";
 import { contarPendentes } from "@/lib/aprovacoes/equipe";
 import { rawQuery } from "@/lib/db/client";
@@ -21,8 +24,9 @@ export const metadata: Metadata = { title: "Hoje — Operações — Avanteza" }
 
 type SP = Record<string, string | string[] | undefined>;
 const one = (v: string | string[] | undefined) => (typeof v === "string" ? v : "");
-/** Itens visíveis por grupo; o resto fica em "Mostrar mais" (a tela continua curta mesmo com a fila da equipe toda). */
-const LIMITE = 8;
+/** Cartões por vez em cada seção (etapa 4.2); "Carregar mais" (ou rolar até o fim) traz mais 20. */
+const POR_VEZ = 20;
+const nDe = (v: string) => { const n = Number(v); return Number.isFinite(n) && n > POR_VEZ ? Math.min(Math.floor(n), 2000) : POR_VEZ; };
 
 export default async function Hoje({ searchParams }: { searchParams: Promise<SP> }) {
   const sess = await requireUser();
@@ -33,8 +37,8 @@ export default async function Hoje({ searchParams }: { searchParams: Promise<SP>
     idDoUsuario(sess.email), listarEquipe(), clientesAtivos(), acoesDaFila(hoje), contarPendentes(),
     rawQuery<{ n: number }>("select count(*)::int n from avanteza.relatorios_semanais where status = 'rascunho'"),
   ]);
-  // Padrão: o membro vê a própria fila; o administrador e o revisor veem a de todos.
-  const respParam = one(sp.resp) || ((sess.role === "member" || sess.role === "operador") && meuId ? "eu" : "todos");
+  // Padrão (etapa 4.1): todo mundo abre nas próprias tarefas ("Minhas"); "Toda a equipe" fica no filtro.
+  const respParam = one(sp.resp) || (meuId ? "eu" : "todos");
   const responsavel = respParam === "eu" ? meuId ?? "ninguem" : respParam === "todos" ? "" : respParam === "ninguem" || isUuid(respParam) ? respParam : "";
   const cliente = isUuid(one(sp.cli)) ? one(sp.cli) : "";
   const dep: Departamento | "" = one(sp.dep) === "operacoes" || one(sp.dep) === "marketing" ? (one(sp.dep) as Departamento) : "";
@@ -47,22 +51,64 @@ export default async function Hoje({ searchParams }: { searchParams: Promise<SP>
   const dataLonga = new Intl.DateTimeFormat("pt-BR", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(`${hoje}T12:00:00Z`));
   const total = fila.contadores.atrasadas + fila.contadores.hoje + fila.contadores.semana + fila.contadores.bloqueadas;
 
-  const Secao = ({ id, titulo, itens, vazio }: { id: string; titulo: string; itens: typeof fila.hoje; vazio?: string }) =>
-    itens.length === 0 && !vazio ? null : (
+  const hrefMais = (id: string, n: number) => {
+    const u = new URLSearchParams(q);
+    for (const k of ["n_hoje", "n_atrasadas", "n_semana", "n_cliente"]) if (one(sp[k])) u.set(k, one(sp[k]));
+    u.set(`n_${id}`, String(n + POR_VEZ));
+    return `/operacoes?${u}#${id}`;
+  };
+  const Lista = ({ id, itens }: { id: string; itens: typeof fila.hoje }) => {
+    const unidades = agruparPorTitulo(itens);
+    const n = nDe(one(sp[`n_${id}`]));
+    return (
+      <>
+        <div className="mt-lista">
+          {unidades.slice(0, n).map((u) => u.tipo === "uma"
+            ? <AcaoCard key={u.a.id} a={u.a} hoje={hoje} back={back} pode={pode} linkCliente={linkCliente} />
+            : (
+              <Recolhivel key={`g-${u.itens[0].id}`} className="mt-grupo" resumo={<span className="mt-grupo-tit"><b>{u.titulo}</b> <span className="muted">— {u.itens.length} clientes</span></span>}>
+                <div className="mt-lista">{u.itens.map((a) => <AcaoCard key={a.id} a={a} hoje={hoje} back={back} pode={pode} linkCliente={linkCliente} />)}</div>
+              </Recolhivel>
+            ))}
+        </div>
+        {unidades.length > n && <MaisAoRolar href={hrefMais(id, n)} restantes={unidades.length - n} />}
+      </>
+    );
+  };
+  const Secao = ({ id, titulo, itens, vazio, recolhida }: { id: string; titulo: string; itens: typeof fila.hoje; vazio?: string; recolhida?: boolean }) => {
+    if (itens.length === 0 && !vazio) return null;
+    if (recolhida && itens.length > 0 && !one(sp[`n_${id}`])) {
+      // Recolhida: só o título com a contagem. As tarefas nem vêm do servidor até a pessoa abrir (página leve).
+      const u = new URLSearchParams(q);
+      u.set(`n_${id}`, String(POR_VEZ));
+      return (
+        <section className="mt-sec" id={id} aria-label={titulo}>
+          <Link className="recolhivel-topo mt-sec-recolhida" href={`/operacoes?${u}#${id}`} scroll={false}>
+            <span aria-hidden="true" className="seta">▸</span><h2 style={{ margin: 0 }}>{titulo} <span className="n">{itens.length}</span></h2>
+            <span className="muted small">mostrar</span>
+          </Link>
+        </section>
+      );
+    }
+    if (recolhida && itens.length > 0) {
+      const u = new URLSearchParams(q);
+      return (
+        <section className="mt-sec" id={id} aria-label={titulo}>
+          <Link className="recolhivel-topo mt-sec-recolhida" href={`/operacoes${u.size ? `?${u}` : ""}`} scroll={false} aria-expanded="true">
+            <span aria-hidden="true" className="seta">▾</span><h2 style={{ margin: 0 }}>{titulo} <span className="n">{itens.length}</span></h2>
+            <span className="muted small">recolher</span>
+          </Link>
+          <Lista id={id} itens={itens} />
+        </section>
+      );
+    }
+    return (
       <section className="mt-sec" id={id} aria-label={titulo}>
         <h2>{titulo} <span className="n">{itens.length}</span></h2>
-        {itens.length === 0 ? <div className="empty">{vazio}</div> : (
-          <>
-            <div className="mt-lista">{itens.slice(0, LIMITE).map((a) => <AcaoCard key={a.id} a={a} hoje={hoje} equipe={equipe} back={back} pode={pode} linkCliente={linkCliente} />)}</div>
-            {itens.length > LIMITE && (
-              <details className="mt-mais"><summary>Mostrar mais {itens.length - LIMITE}</summary>
-                <div className="mt-lista">{itens.slice(LIMITE).map((a) => <AcaoCard key={a.id} a={a} hoje={hoje} equipe={equipe} back={back} pode={pode} linkCliente={linkCliente} />)}</div>
-              </details>
-            )}
-          </>
-        )}
+        {itens.length === 0 ? <div className="empty">{vazio}</div> : <Lista id={id} itens={itens} />}
       </section>
     );
+  };
 
   return (
     <>
@@ -72,7 +118,7 @@ export default async function Hoje({ searchParams }: { searchParams: Promise<SP>
       </PageHeader>
 
       <div className="mt-kpis" role="list" aria-label="Contadores">
-        <a role="listitem" href="#atrasadas" className={`kpi ${fila.contadores.atrasadas ? "alerta" : ""}`}><div className="label">Atrasadas</div><div className="value">{fila.contadores.atrasadas}</div></a>
+        <a role="listitem" href={`/operacoes?${new URLSearchParams({ ...Object.fromEntries(q), n_atrasadas: String(POR_VEZ) })}#atrasadas`} className={`kpi ${fila.contadores.atrasadas ? "alerta" : ""}`}><div className="label">Atrasadas</div><div className="value">{fila.contadores.atrasadas}</div></a>
         <a role="listitem" href="#hoje" className={`kpi ${fila.contadores.hoje ? "atencao" : ""}`}><div className="label">Para hoje</div><div className="value">{fila.contadores.hoje}</div></a>
         <a role="listitem" href="#semana" className="kpi"><div className="label">Próximos 7 dias</div><div className="value">{fila.contadores.semana}</div></a>
         <a role="listitem" href="#cliente" className="kpi"><div className="label">Com o cliente</div><div className="value">{fila.contadores.bloqueadas}</div></a>
@@ -89,7 +135,7 @@ export default async function Hoje({ searchParams }: { searchParams: Promise<SP>
       <form className="mt-filtros card" method="get" aria-label="Filtros" style={{ padding: 14 }}>
         <div className="field"><label htmlFor="f-resp">Responsável</label>
           <select id="f-resp" name="resp" defaultValue={respParam}>
-            {meuId && <option value="eu">Eu</option>}
+            {meuId && <option value="eu">Minhas</option>}
             <option value="todos">Toda a equipe</option>
             <option value="ninguem">Sem responsável</option>
             {equipe.filter((u) => u.id !== meuId).map((u) => <option key={u.id} value={u.id}>{u.name || u.email}</option>)}
@@ -110,10 +156,12 @@ export default async function Hoje({ searchParams }: { searchParams: Promise<SP>
           Nada pendente com esses filtros. {respParam === "eu" ? <Link href="/operacoes?resp=todos">Ver a fila de toda a equipe</Link> : null}
         </div>
       )}
-      <Secao id="atrasadas" titulo="Atrasadas" itens={fila.atrasadas} />
-      <Secao id="hoje" titulo="Para hoje" itens={fila.hoje} vazio={total ? "Nada vence hoje." : undefined} />
-      <Secao id="semana" titulo="Próximos 7 dias" itens={fila.semana} />
-      <Secao id="cliente" titulo="Esperando o cliente" itens={fila.bloqueadas} />
+      <MotorContexto equipe={equipe.map((u) => ({ id: u.id, nome: u.name || u.email }))}>
+        <Secao id="hoje" titulo="Para hoje" itens={fila.hoje} vazio={total ? "Nada vence hoje." : undefined} />
+        <Secao id="atrasadas" titulo="Atrasadas" itens={fila.atrasadas} recolhida />
+        <Secao id="semana" titulo="Próximos 7 dias" itens={fila.semana} />
+        <Secao id="cliente" titulo="Esperando o cliente" itens={fila.bloqueadas} />
+      </MotorContexto>
     </>
   );
 }

@@ -83,3 +83,29 @@ export function agruparPorDia<T extends { due_date: string | null }>(itens: T[],
   for (const a of itens) if (a.due_date && m.has(a.due_date)) m.get(a.due_date)!.push(a);
   return m;
 }
+
+/** Unidade da lista na tela Hoje: um cartão, ou um grupo de tarefas com o MESMO título em vários clientes (etapa 4.5). */
+export type UnidadeFila<T> = { tipo: "uma"; a: T } | { tipo: "grupo"; titulo: string; itens: T[] };
+
+/** Agrupa tarefas de mesmo título (sem caixa/acento) quando aparecem em 2 ou mais clientes; o grupo fica na posição da
+ *  primeira ocorrência, então a ordem de prioridade da fila se mantém. */
+export function agruparPorTitulo<T extends { title: string; client_id: string }>(itens: T[]): UnidadeFila<T>[] {
+  const chave = (t: string) => t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ").trim();
+  const porChave = new Map<string, T[]>();
+  for (const a of itens) {
+    const k = chave(a.title);
+    const l = porChave.get(k);
+    if (l) l.push(a); else porChave.set(k, [a]);
+  }
+  const out: UnidadeFila<T>[] = [];
+  const vistos = new Set<string>();
+  for (const a of itens) {
+    const k = chave(a.title);
+    if (vistos.has(k)) continue;
+    vistos.add(k);
+    const l = porChave.get(k)!;
+    if (l.length >= 2 && new Set(l.map((x) => x.client_id)).size >= 2) out.push({ tipo: "grupo", titulo: a.title, itens: l });
+    else for (const x of l) out.push({ tipo: "uma", a: x });
+  }
+  return out;
+}

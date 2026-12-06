@@ -32,7 +32,9 @@
 .mt-acao .tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .mt-acao .tags .pill { font-size: 11px; padding: 1px 9px; }
 .mt-acao .motivo { margin-top: 6px; font-size: 13px; padding: 6px 10px; border-radius: 12px; background: rgb(var(--tint) / 0.08); }
-.mt-acao .acoes { margin-top: 10px; min-width: 0; }
+.mt-acao .acoes { margin-top: 10px; min-width: 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.mt-acao .acoes > form { margin: 0; }
+.mt-acao .mini-form { margin-top: 10px; padding: 12px; border-radius: 14px; background: rgb(var(--tint) / 0.06); }
 .mt-acao ul.chk { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 4px; }
 .mt-acao ul.chk li { font-size: 13px; }
 .mt-acao ul.chk button { all: unset; cursor: pointer; display: inline-flex; gap: 8px; align-items: center; min-height: 28px; }
@@ -42,6 +44,24 @@
 .mt-acao ul.chk .ok span:last-child { text-decoration: line-through; color: var(--muted); }
 .mt-acao details.chk-det { margin-top: 8px; }
 .mt-acao details.chk-det[open] { flex-basis: auto; }
+/* Etapa 4: menu "Mais", seções e grupos que só montam o conteúdo quando abertos, "Carregar mais" */
+.mt-menu { position: relative; }
+.mt-menu-lista { position: absolute; z-index: 20; top: calc(100% + 4px); right: 0; min-width: 180px; display: grid; padding: 6px; border-radius: 14px; background: var(--solid-2); border: 1px solid rgb(var(--tint) / 0.18); box-shadow: 0 8px 24px rgb(0 0 0 / 0.14); }
+.mt-menu-lista > button, .mt-menu-lista > form > button { all: unset; box-sizing: border-box; width: 100%; cursor: pointer; min-height: 40px; padding: 8px 12px; border-radius: 10px; font-size: 14px; }
+.mt-menu-lista > button:hover, .mt-menu-lista > form > button:hover { background: rgb(var(--tint) / 0.08); }
+.mt-menu-lista > button:focus-visible, .mt-menu-lista > form > button:focus-visible { outline: 2px solid var(--orange-2); outline-offset: -2px; }
+.mt-menu-lista .perigo { color: var(--danger); }
+.mt-acao .chk-topo { all: unset; cursor: pointer; display: inline-flex; align-items: center; min-height: 34px; padding: 4px 12px; border-radius: var(--radius-pill); border: 1px solid rgb(var(--tint) / 0.26); font-size: 12.5px; }
+.mt-acao .chk-topo:focus-visible { outline: 2px solid var(--orange-2); outline-offset: 2px; }
+.mt-acao .chk-det { margin-top: 8px; }
+.recolhivel-topo { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; }
+.recolhivel-topo:focus-visible { outline: 2px solid var(--orange-2); outline-offset: 2px; border-radius: 10px; }
+.recolhivel-topo .seta { width: 14px; flex: none; }
+.recolhivel-corpo { margin-top: 10px; }
+.mt-grupo { padding: 6px 14px; border-radius: var(--radius, 14px); border: 1px solid rgb(var(--tint) / 0.18); background: var(--glass-strong); }
+.mt-grupo.aberto { padding-bottom: 14px; }
+.mt-grupo-tit { line-height: 1.35; }
+.mt-carregar { margin-top: 12px; }
 .mt-mais { margin-top: 10px; }
 .mt-mais > summary { font-size: 13.5px; }
 .mt-mais > .mt-lista { margin-top: 10px; }
@@ -122,3 +142,15 @@
 .mt-cal.semana .mt-dia .it { white-space: normal; overflow: visible; }
 .mt-cal.semana .mt-dia .it b { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; }
 .mt-cal-lista .mt-dia .it b { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; }
+/* Calendário (etapa 4.7): contagem por cliente no dia e a lista do dia escolhido */
+.mt-dia .mt-cal-cli { display: flex; justify-content: space-between; gap: 6px; text-decoration: none; color: inherit; }
+.mt-dia .mt-cal-cli b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+.mt-dia .mt-cal-cli .n { font-weight: 800; flex: none; }
+.mt-dia.aberto { border-color: var(--orange-2); }
+.mt-cal-dia { margin-top: 16px; }
+.mt-cal-dia .mt-cal-grupo { margin-top: 12px; }
+.mt-cal-dia .mt-cal-grupo h3 { font-size: 14px; margin: 0 0 4px; }
+.mt-cal-dia .it { display: block; font-size: 13px; padding: 6px 8px; margin-top: 4px; border-radius: 8px; background: rgb(var(--tint) / 0.06); border-left: 3px solid rgb(var(--tint) / 0.3); }
+.mt-cal-dia .it.atrasada { border-left-color: var(--danger); }
+.mt-cal-dia .it.feita { opacity: 0.7; }
+.mt-sec-recolhida { text-decoration: none; color: inherit; }

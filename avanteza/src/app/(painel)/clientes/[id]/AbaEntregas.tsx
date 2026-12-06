@@ -7,6 +7,7 @@ import { fmtDate } from "@/lib/mapa/progress";
 import { rawQuery } from "@/lib/db/client";
 import { Submit } from "@/components/Submit";
 import { AcaoCard } from "@/components/motor/AcaoCard";
+import { MotorContexto } from "@/components/motor/MotorContexto";
 import { Semaforo } from "@/components/motor/Semaforo";
 import { podeEditarPlaybooks, podeTrabalharMotor } from "@/lib/motor/acesso";
 import { acoesDoCliente, aplicarPlaybooks, carteira, listarCatalogo, listarEquipe, servicosDoCliente } from "@/lib/motor/repo";
@@ -97,14 +98,14 @@ export async function AbaEntregas({ client, previa }: { client: Record<string, a
 
       <h2>Próximos 7 dias e atrasadas</h2>
       {fila.length === 0 ? <div className="empty">Nada em aberto até {fmtDate(ate)}.</div> : (
-        <>
-          <div className="mt-lista">{fila.slice(0, 8).map((a) => <AcaoCard key={a.id} a={a} hoje={hoje} equipe={equipe} back={back} pode={pode} linkCliente={null} fases={fases} />)}</div>
+        <MotorContexto equipe={equipe.map((u) => ({ id: u.id, nome: u.name || u.email }))} fases={fases.map((f) => ({ id: f.id, position: f.position, name: f.name }))}>
+          <div className="mt-lista">{fila.slice(0, 8).map((a) => <AcaoCard key={a.id} a={a} hoje={hoje} back={back} pode={pode} linkCliente={null} />)}</div>
           {fila.length > 8 && (
             <details className="mt-mais"><summary>Mostrar mais {fila.length - 8}</summary>
-              <div className="mt-lista">{fila.slice(8).map((a) => <AcaoCard key={a.id} a={a} hoje={hoje} equipe={equipe} back={back} pode={pode} linkCliente={null} fases={fases} />)}</div>
+              <div className="mt-lista">{fila.slice(8).map((a) => <AcaoCard key={a.id} a={a} hoje={hoje} back={back} pode={pode} linkCliente={null} />)}</div>
             </details>
           )}
-        </>
+        </MotorContexto>
       )}
 
       <h2>Quadro por fase</h2>
