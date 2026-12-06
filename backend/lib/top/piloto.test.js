@@ -9,7 +9,7 @@ const { ACCOUNT } = require('../account');
 
 // Os testes de mecânica do piloto rodam com a configuração de antes dos 3 motores (motores desligados, plano já marcado
 // como aplicado). Os motores têm os próprios testes (backend/lib/motores/motores.test.js e o teste do plano no fim deste arquivo).
-const LEGADO = { motores_versao: 7, meta_dia: 40, mix: { frase: 10, noticia: 0, marca: 15, revelacao: 15, conta: 0, acervo: 0, nostalgia: 0 } };
+const LEGADO = { motores_versao: 8, meta_dia: 40, mix: { frase: 10, noticia: 0, marca: 15, revelacao: 15, conta: 0, acervo: 0, nostalgia: 0 } };
 const novo = (legado = true) => { const m = Object.assign(arm.memoria(), { duravel: true }); arm._definir(m); if (legado) m.config.salvar(ACCOUNT.ig_id, { piloto: LEGADO, piloto_estado: { limpeza_fila_v: 1 } }); return m; };
 // Desde 22/11 o mix padrão não tem notícia; os testes de mecânica de notícia ligam o mix antigo.
 const COM_NOTICIAS = { mix: { frase: 10, noticia: 10, marca: 10, revelacao: 10 } };
@@ -389,37 +389,38 @@ test('planos aplicados uma vez: 3 motores (30/11), fábrica de 40 (01/12), repos
   novo(false);
   await arm.armazem().config.salvar(ACCOUNT.ig_id, { piloto: { meta_dia: 40, mix: { frase: 10, noticia: 0, marca: 15, revelacao: 15 }, horarios: ['09:00', '18:00'] } });
   const c = await Pi.config();
-  assert.deepStrictEqual(c.mix, { frase: 0, noticia: 0, marca: 0, revelacao: 0, conta: 1, acervo: 1, nostalgia: 1, repost: 15, curiosidade: 9, historia: 8 });
-  assert.strictEqual(c.meta_dia, 35);
+  assert.deepStrictEqual(c.mix, { frase: 0, noticia: 0, marca: 0, revelacao: 0, conta: 1, acervo: 1, nostalgia: 1, repost: 15, curiosidade: 0, historia: 8 });
+  assert.strictEqual(c.meta_dia, 26);
   assert.strictEqual(c.horarios.length, 40);
   assert.deepStrictEqual([c.horarios[0], c.horarios[39]], ['06:00', '23:40']);
   assert.deepStrictEqual(c.janelas_aprovacao, ['06:30', '11:30', '17:30']);
   assert.strictEqual(c.teto_dia, 45);
   assert.match(c.nostalgia_inicio, /^\d{4}-\d{2}-\d{2}$/);
-  assert.strictEqual(c.motores_versao, 7);
+  assert.strictEqual(c.motores_versao, 8);
   // depois de aplicado, o que o Pedro mudar não é desfeito
   await Pi.salvarConfig({ mix: { frase: 0, conta: 1, acervo: 2, nostalgia: 0, repost: 10 } });
   const d = await Pi.config();
   assert.deepStrictEqual([d.mix.acervo, d.mix.marca, d.mix.repost, d.meta_dia], [2, 0, 10, 13]);
-  assert.strictEqual(Pi.comPlanoDosMotores({ motores_versao: 7 }), null);
+  assert.strictEqual(Pi.comPlanoDosMotores({ motores_versao: 8 }), null);
+  assert.strictEqual(Pi.comPlanoDosMotores({ motores_versao: 7, mix: { curiosidade: 9, historia: 8 } }).mix.curiosidade, 0, 'v8: curiosidade sai de produção');
   // v6 → v7: Por trás da marca sobe para 8 (quem já tinha mais fica com o seu)
   assert.deepStrictEqual([Pi.comPlanoDosMotores({ motores_versao: 6, mix: { historia: 2, repost: 15 } }).mix.historia, Pi.comPlanoDosMotores({ motores_versao: 6, mix: { historia: 12 } }).mix.historia], [8, 12]);
   // quem já está na v5 só ganha os 2 carrosséis "Por trás da marca" (o repost que o Pedro ajustou fica)
   const v5 = Pi.comPlanoDosMotores({ motores_versao: 5, mix: { conta: 1, repost: 7, curiosidade: 9 } });
-  assert.deepStrictEqual([v5.mix.repost, v5.mix.historia, v5.meta_dia, v5.motores_versao], [7, 8, 25, 7]);
+  assert.deepStrictEqual([v5.mix.repost, v5.mix.historia, v5.meta_dia, v5.motores_versao], [7, 8, 16, 8]);
   // quem está na fábrica de 40 (v2): só repost e frase vão a 0; horários, janelas, teto e motores ficam como estão
   const v2 = Pi.comPlanoDosMotores({ motores_versao: 2, mix: { frase: 2, conta: 1, acervo: 0, nostalgia: 1, repost: 34 }, horarios: ['09:00'], teto_dia: 45, nostalgia_inicio: '2026-12-07' });
-  assert.deepStrictEqual([v2.mix.repost, v2.mix.frase, v2.mix.conta, v2.mix.acervo, v2.mix.nostalgia, v2.mix.curiosidade, v2.meta_dia, v2.motores_versao], [15, 0, 1, 0, 1, 9, 34, 7]);
+  assert.deepStrictEqual([v2.mix.repost, v2.mix.frase, v2.mix.conta, v2.mix.acervo, v2.mix.nostalgia, v2.mix.curiosidade, v2.meta_dia, v2.motores_versao], [15, 0, 1, 0, 1, 0, 25, 8]);
   // quem já está na v3 só ganha o motor de curiosidade (o que o Pedro mudou fica)
   const v3 = Pi.comPlanoDosMotores({ motores_versao: 3, mix: { frase: 0, conta: 1, acervo: 1, nostalgia: 1, repost: 5 } });
-  assert.deepStrictEqual([v3.mix.repost, v3.mix.curiosidade, v3.meta_dia, v3.motores_versao], [15, 9, 35, 7]);
+  assert.deepStrictEqual([v3.mix.repost, v3.mix.curiosidade, v3.meta_dia, v3.motores_versao], [15, 0, 26, 8]);
   // quem já está na v4 só ganha o repost de volta
   const v4 = Pi.comPlanoDosMotores({ motores_versao: 4, mix: { conta: 1, acervo: 1, nostalgia: 1, repost: 0, curiosidade: 6 } });
-  assert.deepStrictEqual([v4.mix.repost, v4.mix.curiosidade, v4.mix.historia, v4.motores_versao], [15, 6, 8, 7]);
+  assert.deepStrictEqual([v4.mix.repost, v4.mix.curiosidade, v4.mix.historia, v4.motores_versao], [15, 0, 8, 8]);
   assert.deepStrictEqual([v2.horarios, v2.teto_dia, v2.nostalgia_inicio], [['09:00'], 45, '2026-12-07']);
   // quem estava no plano de 30/11 (v1): passa pela fábrica e termina com repost e frase a 0
   const v1 = Pi.comPlanoDosMotores({ motores_versao: 1, mix: { frase: 1, conta: 1, acervo: 0, nostalgia: 1 }, nostalgia_inicio: '2026-12-07' });
-  assert.deepStrictEqual([v1.mix.acervo, v1.mix.repost, v1.mix.frase, v1.mix.curiosidade, v1.nostalgia_inicio, v1.motores_versao, v1.horarios.length], [0, 15, 0, 9, '2026-12-07', 7, 40]);
+  assert.deepStrictEqual([v1.mix.acervo, v1.mix.repost, v1.mix.frase, v1.mix.curiosidade, v1.nostalgia_inicio, v1.motores_versao, v1.horarios.length], [0, 15, 0, 0, '2026-12-07', 8, 40]);
 });
 
 test('teto do dia: com 45 posts agendados no dia, o próximo vai para o dia seguinte', () => {
@@ -492,6 +493,13 @@ test('limpeza da fila de 02/12: arquiva (não apaga) o que a ferramenta gerou e 
   assert.deepStrictEqual([r.limpeza_fila.arquivados, r.limpeza_fila.concluido], [2, true]);
   const st = await Promise.all(ids.map(async (id) => (await m.conteudos.obter(ACCOUNT.ig_id, id)).doc.status));
   assert.deepStrictEqual(st, ['arquivado', 'em_revisao', 'arquivado']);
-  const r2 = await Pi.rodada({ agora: SP('2026-12-02', '20:30'), deps: d });
-  assert.strictEqual(r2.limpeza_fila, undefined, 'só uma vez');
+  // limpeza 2 (06/12): o Reel de curiosidade que esperava decisão sai; o agendado fica
+  assert.strictEqual(L.deveArquivarV2({ status: 'em_revisao', curiosidade: { linha: 'A' } }), true);
+  assert.strictEqual(L.deveArquivarV2({ status: 'aprovado', curiosidade: {}, agenda: { publicar_em: 'x' } }), false);
+  assert.strictEqual(L.deveArquivarV2({ status: 'em_revisao', repost: {} }), false, 'repost não é deste motor');
+  const r2 = await Pi.rodada({ agora: SP('2026-12-06', '12:00'), deps: d });
+  assert.deepStrictEqual([r2.limpeza_fila.arquivados, r2.limpeza_fila.concluido], [1, true]);
+  assert.strictEqual((await m.conteudos.obter(ACCOUNT.ig_id, ids[1])).doc.status, 'arquivado');
+  const r3 = await Pi.rodada({ agora: SP('2026-12-06', '12:30'), deps: d });
+  assert.strictEqual(r3.limpeza_fila, undefined, 'cada limpeza roda uma vez');
 });
