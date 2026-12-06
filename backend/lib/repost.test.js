@@ -315,3 +315,15 @@ test('headline do repost fora dos 5 moldes vale (sem a IA que enxerga elas vinha
   assert.strictEqual(Rg.escolherAbertura(op, { aceitaOutro: true }).escolhida.texto, op[0].texto);
   assert.strictEqual(Rg.escolherAbertura([{ texto: 'O que acontece quando a ponte abre?', nota: 10 }], { aceitaOutro: true, usadosHoje: ['o_que_acontece'] }).escolhida, null, '"O que acontece" continua 1 por dia');
 });
+
+test('página de vídeo escolhida a dedo: qualquer língua entra e vem antes na fila; sensível continua fora', () => {
+  const P = new Set();
+  const v = it({ id: 'pv1', conta: { handle: 'algumapagina', idioma: 'en', lista: 'video' }, legenda: 'Wait for it 😮 #satisfying' });
+  assert.ok(Rp.avaliar(v, { agora: AGORA, paginasRepost: P }).ok, 'legenda sem nicho, mas a página é de vídeo');
+  const sv = Rp.semVisaoPermitido(v, {}); assert.ok(sv.ok); assert.strictEqual(sv.estrangeiro, true);
+  assert.ok(!Rp.semVisaoPermitido({ ...v, legenda: 'This sexy girl tries the old machine' }, {}).ok);
+  assert.ok(!Rp.semVisaoPermitido({ ...v, legenda: 'Trump visits the old factory' }, {}).ok);
+  const outra = it({ id: 'po1', conta: { handle: 'p1', idioma: 'pt' }, legenda: 'Você sabia que essa fábrica antiga de carros fazia motores à mão para o mundo todo' });
+  const f = Rp.fila([outra, v], { agora: AGORA, paginasRepost: new Set(['p1']), precisa: 5 });
+  assert.deepStrictEqual(f.map((x) => x.item.id), ['pv1', 'po1'], 'a página de vídeo vem primeiro');
+});

@@ -160,6 +160,9 @@ function contas(cfg) {
   const foraIg = new Set(c.instagram.remover); const foraYt = new Set(c.youtube.remover);
   const ig = INSTAGRAM.filter((x) => !foraIg.has(x.handle)).map((x) => ({ ...x, adicionada: false }));
   const vistos = new Set(ig.map((x) => x.handle));
+  // Lista "video" (06/12/2026): páginas de vídeo de curiosidade, nacionais e internacionais, para o repost de Reel.
+  let video = []; try { video = require('./paginasVideo').PAGINAS_VIDEO; } catch { /* sem a lista */ }
+  for (const x of video) if (!vistos.has(x.handle) && !foraIg.has(x.handle)) { vistos.add(x.handle); ig.push({ handle: x.handle, nome: x.nome, pais: x.pais || (x.idioma === 'pt' ? 'BR' : '??'), idioma: x.idioma || 'en', lista: 'video', nicho: 'video', adicionada: false }); }
   // Lista "repost" (01/12/2026): páginas brasileiras de motivação e curiosidade para o repost com headline.
   let paginas = []; try { paginas = require('./paginasRepost').PAGINAS; } catch { /* sem a lista */ }
   for (const x of paginas) if (!vistos.has(x.handle) && !foraIg.has(x.handle)) { vistos.add(x.handle); ig.push({ handle: x.handle, nome: x.nome, pais: 'BR', idioma: 'pt', lista: 'repost', nicho: x.nicho, adicionada: false }); }

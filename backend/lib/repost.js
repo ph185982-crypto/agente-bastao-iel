@@ -62,7 +62,8 @@ function avaliar(item, { agora = Date.now(), paginasRepost = new Set(), paginasM
   const leg = semAcento(`${item.legenda || ''} ${item.tema || ''}`);
   if (FORA.test(leg)) return { ok: false, motivo: 'tema fora (política, TV/jogo, criança, tragédia, sexual, aposta ou golpe)' };
   const h0 = String(item.conta?.handle || '').toLowerCase();
-  const daLista = paginasRepost.has(h0);
+  const daVideo = item.conta?.lista === 'video' || paginasVideo().has(h0);
+  const daLista = paginasRepost.has(h0) || daVideo;
   // Página de motivação só entra quando a legenda é de curiosidade (carro, antiguidade, engenharia, marca, negócio, lugar):
   // frase motivacional seria barrada depois pela leitura da imagem, e cada leitura custa uma chamada de IA.
   const nichoLegenda = require('./curiosidade/regras').nichoDoTexto(leg);
@@ -72,7 +73,7 @@ function avaliar(item, { agora = Date.now(), paginasRepost = new Set(), paginasM
   if (!daLista && encaixe < 0.5) return { ok: false, motivo: 'fora dos nichos (curiosidade, antiguidade, marcas, empreendedores, engenharia, lugares)' };
   const estrangeiro = !ehPortugues(item.legenda || '') && (item.conta?.idioma && item.conta.idioma !== 'pt');
   const frescor = Math.max(0.4, 1 - idade / DIA / IDADE_MAX_D);
-  const nota = Math.round(vr.pontos * 10 * frescor * encaixe * (item.tipo === 'reel' ? 1.2 : 1));
+  const nota = Math.round(vr.pontos * 10 * frescor * encaixe * (item.tipo === 'reel' ? 1.2 : 1) * (daVideo ? 1.6 : 1));
   return { ok: true, nota, estrangeiro, daLista };
 }
 
@@ -138,6 +139,10 @@ async function renovarMidia(item, deps = {}) {
   return { ...item, renovado: true, video_url: m.media_type === 'VIDEO' ? (m.media_url || item.video_url) : item.video_url, thumbnail: m.thumbnail_url || item.thumbnail, midias: m.media_type === 'CAROUSEL_ALBUM' ? (filhos.length ? filhos : item.midias) : m.media_type === 'IMAGE' && m.media_url ? [m.media_url] : item.midias };
 }
 
+// Páginas de vídeo escolhidas a dedo (reciclagem/paginasVideo.js).
+let _video = null;
+const paginasVideo = () => (_video ||= (() => { try { return new Set(require('./reciclagem/paginasVideo').PAGINAS_VIDEO.map((p) => p.handle.toLowerCase())); } catch { return new Set(); } })());
+
 // Sem a IA que enxerga: só página de CURIOSIDADE da lista (motivação fica fora), legenda em português com o nicho escrito
 // nela e nada sensível no texto. Devolve { ok, motivo }.
 function semVisaoPermitido(item, deps = {}) {
@@ -145,6 +150,13 @@ function semVisaoPermitido(item, deps = {}) {
   // 04/12 (Pedro: "não veio nenhum vídeo"): qualquer página do radar vale, desde que a LEGENDA seja de curiosidade (o
   // filtro abaixo exige o nicho escrito nela). Antes só as 72 páginas de curiosidade da lista, e quase nada passava.
   const leg = String(item.legenda || '');
+  // Página de vídeo escolhida a dedo: o assunto já é o certo; vale qualquer língua, só sem nada sensível na legenda.
+  if (item.conta?.lista === 'video' || paginasVideo().has(String(item.conta?.handle || '').toLowerCase())) {
+    if (FORA.test(semAcento(leg)) || FORA_EN.test(leg)) return { ok: false, motivo: 'tema fora na legenda' };
+    const sens = require('./curiosidade/regras').filtrarConteudo({ legenda: leg, nicho: 'marcas' });
+    if (!sens.ok) return { ok: false, motivo: `legenda: ${sens.motivos.map((m) => m.rotulo).join(', ')}` };
+    return { ok: true, nicho: 'video', estrangeiro: !ehPortugues(leg) };
+  }
   if (!ehPortugues(leg)) {
     // Estrangeira: só com assunto de curiosidade escrito em inglês/espanhol e nada sensível; vai marcada para conferir a fala.
     if (ehIngles(leg) && NICHOS_EN.test(leg) && !FORA_EN.test(leg) && !FORA.test(semAcento(leg))) return { ok: true, nicho: 'internacional', estrangeiro: true };
