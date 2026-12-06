@@ -10,7 +10,7 @@ const M = require('../../../static/contentModel');
 const C = require('./coletar');
 const R = require('./reciclar');
 const Contas = require('./contas');
-const EXTRA = (() => { const cur = new Set(require('./contas').INSTAGRAM.map((x) => x.handle)); return require('./paginasRepost').PAGINAS.filter((p) => !cur.has(p.handle)).length; })(); // lista repost (01/12)
+const EXTRA = (() => { const vistos = new Set(require('./contas').INSTAGRAM.map((x) => x.handle)); let n = 0; for (const p of [...require('./paginasVideo').PAGINAS_VIDEO, ...require('./paginasRepost').PAGINAS]) if (!vistos.has(p.handle)) { vistos.add(p.handle); n += 1; } return n; })(); // listas video (06/12) e repost (01/12)
 
 const AGORA = Date.parse('2026-11-08T12:00:00Z');
 const h = (n) => new Date(AGORA - n * 3600000).toISOString();

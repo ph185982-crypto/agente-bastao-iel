@@ -395,7 +395,10 @@ async function coletar({ deps = {}, origem = 'manual', agora = Date.now() } = {}
   const estado = await lerEstado();
   const lidasEm = estado.lidas_em || {};
   // Rodízio: quem foi lida há mais tempo vai primeiro, para nenhuma conta ficar eternamente fora do orçamento de 40.
-  const ig = [...(contasAtuais.instagram || [])].sort((a, b) => Date.parse(lidasEm[a.handle] || 0) - Date.parse(lidasEm[b.handle] || 0));
+  // Páginas de vídeo (lista 'video', 06/12) entram no rodízio como se tivessem sido lidas 8 h antes: são lidas com mais
+  // frequência, porque são a fonte dos Reels que o Pedro quer.
+  const vez = (c) => (Date.parse(lidasEm[c.handle] || 0) || 0) - (c.lista === 'video' ? 8 * 3600000 : 0);
+  const ig = [...(contasAtuais.instagram || [])].sort((a, b) => vez(a) - vez(b));
   const avisos = [];
   let rIg = { itens: [], contas: [], parcial: false, chamadas: 0 };
   if (deps.graph || meta.faltando().filter((k) => k !== 'PUBLISH_SECRET').length === 0) {
