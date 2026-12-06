@@ -7,7 +7,7 @@ const { ACCOUNT } = require('./account');
 const M = require('../../static/contentModel');
 
 const conta = () => ACCOUNT.ig_id;
-const VERSAO = 2;
+const VERSAO = 3;
 
 // Pura: este conteúdo sai da fila?
 function deveArquivar(c) {
@@ -29,7 +29,19 @@ function deveArquivarV2(c) {
   if (['publicando'].includes(c.studio?.estado)) return false;
   return true;
 }
+// Limpeza 3 (06/12): a 2 arquivou só 1 Reel de curiosidade e o Pedro tinha mostrado 4. Pega também o que não tem
+// c.curiosidade mas veio do motor (origem 'curiosidade' ou studio.origem 'curiosidade') e o aprovado ainda sem horário.
+function deveArquivarV3(c) {
+  if (!c) return false;
+  const doMotor = !!c.curiosidade || c.origem?.tipo === 'curiosidade' || c.studio?.origem === 'curiosidade';
+  if (!doMotor) return false;
+  if (['publicado', 'arquivado'].includes(c.status)) return false;
+  if (c.agenda?.publicar_em) return false;
+  if (['publicando', 'publicado'].includes(c.studio?.estado)) return false;
+  return true;
+}
 const REGRAS = { 1: { deve: deveArquivar, motivo: 'Limpeza de 02/12: a fila passou a ter só os posts novos (motor de curiosidade).', log: 'Arquivado na limpeza da fila de 02/12 (pedido do Pedro). Dá para recuperar.' },
+  3: { deve: deveArquivarV3, motivo: 'Limpeza de 06/12: o Pedro tirou de produção o Reel de curiosidade.', log: 'Arquivado: o Pedro tirou este modelo de produção em 06/12. Dá para recuperar.' },
   2: { deve: deveArquivarV2, motivo: 'Limpeza de 06/12: o Pedro tirou de produção o Reel de curiosidade (Linha A).', log: 'Arquivado: o Pedro tirou este modelo de produção em 06/12. Dá para recuperar.' } };
 
 // Arquiva em lotes dentro do tempo da rodada. Devolve { arquivados, restantes, concluido }.
@@ -55,4 +67,4 @@ async function limpar({ deps = {}, restante = () => 60000, agora = Date.now(), v
   return { arquivados, restantes: 0, concluido: true };
 }
 
-module.exports = { deveArquivarV2, limpar, deveArquivar, VERSAO };
+module.exports = { deveArquivarV2, deveArquivarV3, limpar, deveArquivar, VERSAO };
