@@ -500,6 +500,11 @@ test('limpeza da fila de 02/12: arquiva (não apaga) o que a ferramenta gerou e 
   const r2 = await Pi.rodada({ agora: SP('2026-12-06', '12:00'), deps: d });
   assert.deepStrictEqual([r2.limpeza_fila.arquivados, r2.limpeza_fila.concluido], [1, true]);
   assert.strictEqual((await m.conteudos.obter(ACCOUNT.ig_id, ids[1])).doc.status, 'arquivado');
+  assert.strictEqual(L.deveArquivarV3({ status: 'aprovado', origem: { tipo: 'curiosidade' } }), true, 'aprovado sem horário, vindo do motor');
+  assert.strictEqual(L.deveArquivarV3({ status: 'em_revisao', studio: { origem: 'curiosidade' } }), true);
+  assert.strictEqual(L.deveArquivarV3({ status: 'aprovado', curiosidade: {}, agenda: { publicar_em: 'x' } }), false);
   const r3 = await Pi.rodada({ agora: SP('2026-12-06', '12:30'), deps: d });
-  assert.strictEqual(r3.limpeza_fila, undefined, 'cada limpeza roda uma vez');
+  assert.deepStrictEqual([r3.limpeza_fila.concluido], [true]);
+  const r4 = await Pi.rodada({ agora: SP('2026-12-06', '13:00'), deps: d });
+  assert.strictEqual(r4.limpeza_fila, undefined, 'cada limpeza roda uma vez');
 });
