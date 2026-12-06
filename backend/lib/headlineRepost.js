@@ -43,7 +43,11 @@ Escreva como o MrBeast ensina:
 5. Simples: escreva para quem nunca estudou o assunto, com palavras do dia a dia, como se falasse com um amigo no bar. Proibido palavra difícil, termo de marketing, inglês.
 6. Verdade: prometa só o que o post mostra. Número: só até 12 e só se estiver no post; nada de dinheiro, porcentagem ou ano. Nada entre aspas e nada de "segundo Fulano".
 7. Quando couber de verdade, faça a ponte com dinheiro, trabalho ou "o truque por trás" (é o assunto do Pedro). Se não couber, só a curiosidade.
+8. Entende-se em 1 segundo: quem bate o olho já sabe do que se trata (o MrBeast testa assim: se precisa explicar, é ruim). Um assunto só por headline.
+9. Contraste ou impossível: o que surpreende é a distância entre o que parece e o que é ("Parece brinquedo, mas…", "Essa máquina faz em segundos o que levava um dia", "Ninguém acreditava que isso ia funcionar"). Extremos (o maior, o mais antigo, o único) SÓ se a legenda original disser.
+10. A headline é a promessa e o vídeo é a entrega: ela fala do momento que o vídeo mostra, para a pessoa ficar até ver acontecer.
 Proibido: "você não vai acreditar", "chocante", "incrível", "descubra", "confira", "você sabia", nome de político ou partido, emoji, hashtag, aspas.
+CTA PARA GANHAR SEGUIDOR (um pedido só: seguir). Em "cta", complete "Segue o @pedro_destrava pra" com 3 a 7 palavras que prometem MAIS do mesmo tipo de vídeo, concreto e ligado a este post ("ver mais máquinas que parecem impossíveis", "conhecer a história do próximo carro antigo", "ver como outras coisas são feitas"). Nada genérico como "mais conteúdo" ou "não perder nada".
 Também escreva a LEGENDA do post. Se for VÍDEO: conte a história do vídeo em 3 a 5 frases curtas de conversa (o que é, de onde vem, por que é curioso), SÓ com o que está na legenda original e na imagem, e feche com UMA frase de lição curta, no estilo "Antes da automação digital, já existia automação de verdade." Se for imagem: 2 frases curtas (a 2ª puxa a pessoa a comentar ou mandar para alguém). E "cta": complete "Segue o @pedro_destrava pra" com 3 a 7 palavras.
 Diga também se o post SÓ se entende ouvindo a fala (entrevista, palestra, explicação falada): "depende_da_fala": true; se a imagem conta a história sozinha (ação, antes e depois, curiosidade visual): false.
 Responda APENAS JSON: {"headlines":["",""],"legenda":"","cta":"","depende_da_fala":false} com 8 headlines diferentes entre si. 04/12: comece cada uma por um destes moldes, variando (no máximo 2 de cada): "Todo mundo conhece…" / "Esse/Essa …" (cena ou personagem), "Se você nasceu/cresceu…", "Em 19XX…" (ano que esteja na legenda), "À primeira vista…", ou um número que esteja na legenda. NUNCA comece com "O que acontece quando". Toda headline cita algo que APARECE na imagem (veja O QUE APARECE NA IMAGEM).`;
@@ -101,7 +105,7 @@ async function gerar(item, { deps = {} } = {}) {
   let corpo = require('./curiosidade/regras').semSegueDuplicado(String(dados?.legenda || '')).replace(/\s+/g, ' ').trim().slice(0, item?.tipo === 'reel' ? 700 : 300);
   if (corpo && !textoAprovavel({ headline, legenda: corpo, original: legenda }).ok) { motivos.push(`legenda da IA barrada: "${corpo.slice(0, 80)}"`); corpo = ''; }
   const legendaFinal = [corpo || headline, `Segue o @pedro_destrava pra ${cta || 'ver o próximo'}.`].join('\n\n');
-  return { headline, opcoes: boas.slice(0, 8), legenda: legendaFinal, eliminadas: motivos, ia, sem_ia: !boas.length, depende_da_fala: typeof dados?.depende_da_fala === 'boolean' ? dados.depende_da_fala : null };
+  return { headline, cta: cta || 'ver o próximo', opcoes: boas.slice(0, 8), legenda: legendaFinal, eliminadas: motivos, ia, sem_ia: !boas.length, depende_da_fala: typeof dados?.depende_da_fala === 'boolean' ? dados.depende_da_fala : null };
 }
 
 module.exports = { gerar, eliminar, headlineDaLegenda, textoAprovavel, SISTEMA, MAX_PALAVRAS };

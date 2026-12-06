@@ -111,4 +111,20 @@ async function renderizarTopo(headline, fundo = 'branco') {
   return { png, altura: fim, cabe: b.cabe, fundo: c.fundo };
 }
 
-module.exports = { renderizarTopo, renderizar, medirTopo, medirTopoV2, COR, MARGEM, R, Y_PERFIL, FONTE, NOME, V2 };
+// Chamada para seguir que aparece no FIM do Reel (06/12, Pedro: "colocar CTA para ganhar seguidores"): selo escuro com a
+// foto do Pedro, "Segue @pedro_destrava" e o motivo (o mesmo da legenda). O editor põe sobre o vídeo nos últimos segundos.
+async function renderizarCta(motivo = 'ver o próximo') {
+  const W2 = 960; const H2 = 150; const r = 46; const xTexto = 40 + 2 * r + 26; const larg = W2 - xTexto - 40;
+  const linha1 = 'Segue @pedro_destrava';
+  const m = D.caber({ texto: `pra ${String(motivo || 'ver o próximo').replace(/^pra\s+/i, '').replace(/[.!]+$/, '')}`, k: 'iSemi', larg, alt: 40, max: 32, min: 22, ent: 1.1 });
+  let svg = `<rect x="0" y="0" width="${W2}" height="${H2}" rx="${H2 / 2}" ry="${H2 / 2}" fill="#111214" fill-opacity="0.86"/>`;
+  svg += `<text x="${xTexto}" y="64" font-family="${ARQ.mDisplay.familia}" font-weight="800" font-size="40" fill="#FFFFFF">${esc(linha1)}</text>`;
+  const ln = (m.linhas[0] || []).map((w) => w.t).join(' ') + (m.linhas.length > 1 ? '…' : '');
+  svg += `<text x="${xTexto}" y="108" font-family="${ARQ.iSemi.familia}" font-weight="600" font-size="${m.tam}" fill="#D7D9DE">${esc(ln)}</text>`;
+  const circ = Buffer.from(`<svg width="${2 * r}" height="${2 * r}"><circle cx="${r}" cy="${r}" r="${r}" fill="#fff"/></svg>`);
+  const foto = await sharp(fotoPedro()).resize(2 * r, 2 * r, { fit: 'cover' }).composite([{ input: circ, blend: 'dest-in' }]).png().toBuffer();
+  const png = await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${W2}" height="${H2}">${svg}</svg>`)).composite([{ input: foto, left: 40, top: (H2 - 2 * r) / 2 }]).png().toBuffer();
+  return { png, largura: W2, altura: H2 };
+}
+
+module.exports = { renderizarCta, renderizarTopo, renderizar, medirTopo, medirTopoV2, COR, MARGEM, R, Y_PERFIL, FONTE, NOME, V2 };

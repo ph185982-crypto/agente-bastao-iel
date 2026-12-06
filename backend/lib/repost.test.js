@@ -101,10 +101,12 @@ test('repost de Reel: baixa o vídeo, desenha o topo, sobe os dois e manda para 
     registrarEnvio: async (id, e) => { envio = { id, ...e }; return { id }; },
   } });
   assert.ok(r.id.startsWith('vd_'));
-  assert.deepStrictEqual(subidos.map((x) => x[1]), ['video/mp4', 'image/png']); assert.match(envio.pathname, /original\.mp4$/);
+  assert.deepStrictEqual(subidos.map((x) => x[1]), ['video/mp4', 'image/png', 'image/png'], 'vídeo, topo e a chamada para seguir'); assert.match(envio.pathname, /original\.mp4$/);
+  assert.match(subidos[2][0], /cta\.png$/);
   const c = (await a.conteudos.obter(require('./account').ACCOUNT.ig_id, r.id)).doc;
   assert.strictEqual(c.video.estilo, 'cabecalho'); assert.strictEqual(c.video.cabecalho.fundo, 'branco'); assert.match(c.video.cabecalho.png_url, /cabecalho\.png$/);
   assert.strictEqual(c.repost.conta, 'pagina'); assert.match(c.video.cabecalho.legenda, /Legenda pronta/);
+  assert.match(c.video.cabecalho.cta_png_url, /cta\.png$/, 'o editor recebe a chamada para seguir');
   await assert.rejects(V.criarRepostVideo({ video_url: null, headline: 'qualquer coisa aqui' }), /link de vídeo/);
 });
 

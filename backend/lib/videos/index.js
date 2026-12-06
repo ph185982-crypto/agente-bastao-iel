@@ -191,7 +191,7 @@ async function proximoJob() {
     c.studio = { estado: 'video', etapa: 'edicao' };
     log(c, `Editor pegou o vídeo (tentativa ${c.video.worker.tentativas}).`);
     try { await gravar(c, reg.rev); } catch (e) { if (e.code === 'CONFLITO') continue; throw e; }
-    return { id: c.id, titulo: c.titulo || '', origem: c.video.origem, estilo: c.video.estilo, opcoes: c.video.opcoes, roteiro_texto: c.video.roteiro_texto || '', tentativa: c.video.worker.tentativas, lease_ate: c.video.worker.lease_ate, ...(c.video.cabecalho ? { cabecalho: { headline: c.video.cabecalho.headline, fundo: c.video.cabecalho.fundo, png_url: c.video.cabecalho.png_url || null, cor: c.video.cabecalho.cor || null } } : {}) };
+    return { id: c.id, titulo: c.titulo || '', origem: c.video.origem, estilo: c.video.estilo, opcoes: c.video.opcoes, roteiro_texto: c.video.roteiro_texto || '', tentativa: c.video.worker.tentativas, lease_ate: c.video.worker.lease_ate, ...(c.video.cabecalho ? { cabecalho: { headline: c.video.cabecalho.headline, fundo: c.video.cabecalho.fundo, png_url: c.video.cabecalho.png_url || null, cor: c.video.cabecalho.cor || null, cta_png_url: c.video.cabecalho.cta_png_url || null } } : {}) };
   }
   return null;
 }
@@ -432,7 +432,7 @@ async function obter(id) { return publico((await ler(id)).doc); }
 // Baixa o Reel da outra página (link do CDN que a Meta devolveu na varredura), sobe para o Blob como o "bruto" e manda para
 // o editor no estilo 'cabecalho': topo com o Pedro + headline e o vídeo original logo abaixo, sem mais nenhuma edição.
 const MAX_REPOST = 100 * 1024 * 1024;
-async function criarRepostVideo({ video_url, headline, legenda, fundo, origem = {} } = {}, { deps = {} } = {}) {
+async function criarRepostVideo({ video_url, headline, legenda, fundo, origem = {}, cta = null } = {}, { deps = {} } = {}) {
   if (!/^https:\/\//.test(String(video_url || ''))) throw falha('O Reel original não tem link de vídeo.', 400, 'SEM_VIDEO');
   const h = String(headline || '').replace(/\s+/g, ' ').trim(); if (h.length < 8) throw falha('Falta a headline do repost.');
   const c = await (deps.criar || criar)({ titulo: h, estilo: 'cabecalho', opcoes: {}, cabecalho: { headline: h, fundo, legenda } });
@@ -446,7 +446,13 @@ async function criarRepostVideo({ video_url, headline, legenda, fundo, origem = 
     const topo = await (deps.topo || ((hh, f) => require('../arteRepost').renderizarTopo(hh, f)))(h, fundo);
     const upTopo = await put(`${prefixoDe(c.id)}cabecalho.png`, topo.png, { access: 'public', addRandomSuffix: false, allowOverwrite: true, contentType: 'image/png', token: blobToken() });
     const reg = await ler(c.id); const d = reg.doc;
-    d.video.cabecalho = { ...(d.video.cabecalho || {}), png_url: upTopo.url, altura: topo.altura, cor: topo.fundo };
+    // Chamada para seguir no fim do vídeo (06/12). Falhar aqui não derruba o repost: só sai sem o selo.
+    let ctaUrl = null;
+    try {
+      const sel = await (deps.ctaArte || ((m) => require('../arteRepost').renderizarCta(m)))(cta || 'ver o próximo');
+      ctaUrl = (await put(`${prefixoDe(c.id)}cta.png`, sel.png, { access: 'public', addRandomSuffix: false, allowOverwrite: true, contentType: 'image/png', token: blobToken() })).url;
+    } catch { ctaUrl = null; }
+    d.video.cabecalho = { ...(d.video.cabecalho || {}), png_url: upTopo.url, altura: topo.altura, cor: topo.fundo, ...(ctaUrl ? { cta_png_url: ctaUrl } : {}) };
     d.repost = { headline: h, fundo: fundo === 'preto' ? 'preto' : 'branco', permalink: origem.permalink || null, conta: origem.handle || null, item_id: origem.item_id || null, opcoes: origem.opcoes || [], ...(origem.conferir_capa ? { conferir_capa: true } : {}), ...(origem.conferir_fala ? { conferir_fala: true } : {}) };
     d.origem = { ...(d.origem || {}), tipo: 'repost', url: origem.permalink || null };
     log(d, `Repost do Reel${origem.handle ? ` de @${String(origem.handle).replace(/^@/, '')}` : ''}: headline "${h}".`);
