@@ -62,7 +62,7 @@ function avaliar(item, { agora = Date.now(), paginasRepost = new Set(), paginasM
   const leg = semAcento(`${item.legenda || ''} ${item.tema || ''}`);
   if (FORA.test(leg)) return { ok: false, motivo: 'tema fora (política, TV/jogo, criança, tragédia, sexual, aposta ou golpe)' };
   const h0 = String(item.conta?.handle || '').toLowerCase();
-  const daVideo = item.conta?.lista === 'video' || paginasVideo().has(h0);
+  const daVideo = paginasVideo().has(h0);
   const daLista = paginasRepost.has(h0) || daVideo;
   // Página de motivação só entra quando a legenda é de curiosidade (carro, antiguidade, engenharia, marca, negócio, lugar):
   // frase motivacional seria barrada depois pela leitura da imagem, e cada leitura custa uma chamada de IA.
@@ -141,7 +141,8 @@ async function renovarMidia(item, deps = {}) {
 
 // Páginas de vídeo escolhidas a dedo (reciclagem/paginasVideo.js).
 let _video = null;
-const paginasVideo = () => (_video ||= (() => { try { return new Set(require('./reciclagem/paginasVideo').PAGINAS_VIDEO.map((p) => p.handle.toLowerCase())); } catch { return new Set(); } })());
+// Só as confirmadas valem como 'assunto garantido' (as marcadas `confirmar` só têm prioridade de leitura).
+const paginasVideo = () => (_video ||= (() => { try { return new Set(require('./reciclagem/paginasVideo').PAGINAS_VIDEO.filter((p) => !p.confirmar).map((p) => p.handle.toLowerCase())); } catch { return new Set(); } })());
 
 // Sem a IA que enxerga: só página de CURIOSIDADE da lista (motivação fica fora), legenda em português com o nicho escrito
 // nela e nada sensível no texto. Devolve { ok, motivo }.
@@ -151,7 +152,7 @@ function semVisaoPermitido(item, deps = {}) {
   // filtro abaixo exige o nicho escrito nela). Antes só as 72 páginas de curiosidade da lista, e quase nada passava.
   const leg = String(item.legenda || '');
   // Página de vídeo escolhida a dedo: o assunto já é o certo; vale qualquer língua, só sem nada sensível na legenda.
-  if (item.conta?.lista === 'video' || paginasVideo().has(String(item.conta?.handle || '').toLowerCase())) {
+  if (paginasVideo().has(String(item.conta?.handle || '').toLowerCase())) {
     if (FORA.test(semAcento(leg)) || FORA_EN.test(leg)) return { ok: false, motivo: 'tema fora na legenda' };
     const sens = require('./curiosidade/regras').filtrarConteudo({ legenda: leg, nicho: 'marcas' });
     if (!sens.ok) return { ok: false, motivo: `legenda: ${sens.motivos.map((m) => m.rotulo).join(', ')}` };
@@ -304,4 +305,4 @@ async function passo({ n, max = 4, agora = Date.now(), restanteMs = () => 60000,
   return { criados, barrados, candidatos: fila0.length, virais, no_radar: lista.length, formatos: criados.map((c) => c.formato), reels };
 }
 
-module.exports = { NICHOS_EN, FORA_EN, renovarMidia, semVisaoPermitido, viral, VIRAL, fundoAuto, FUNDO_PADRAO, LIMIAR_CLARO, avaliar, fila, montar, passo, ehPortugues, chaveAssunto, VL_MIN, VL_FOLGA, IDADE_MIN_H, IDADE_MAX_D, MAX_POR_PAGINA_DIA, DIAS_SEM_REPETIR, FORA };
+module.exports = { _zerarPaginasVideo: () => { _video = null; }, NICHOS_EN, FORA_EN, renovarMidia, semVisaoPermitido, viral, VIRAL, fundoAuto, FUNDO_PADRAO, LIMIAR_CLARO, avaliar, fila, montar, passo, ehPortugues, chaveAssunto, VL_MIN, VL_FOLGA, IDADE_MIN_H, IDADE_MAX_D, MAX_POR_PAGINA_DIA, DIAS_SEM_REPETIR, FORA };
