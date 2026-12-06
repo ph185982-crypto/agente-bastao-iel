@@ -59,7 +59,7 @@ function validar(patch = {}) {
   inteiro('meta_dia', 1, 60); inteiro('reserva', 0, 5); inteiro('candidatos_max_dia', 1, 150); inteiro('roteiros_dia', 0, 15); inteiro('paralelo', 1, 4);
   if ('mix' in patch) {
     const m = patch.mix || {}; const mix = {};
-    for (const k of TIPOS) { const n = Number(m[k] ?? 0); if (!Number.isInteger(n) || n < 0 || n > 40) throw erro(`mix.${k} deve ser um inteiro de 0 a 40.`); mix[k] = n; }
+    for (const k of TIPOS) { const n = Number(m[k] ?? 0); const lim = k === 'repost' ? 80 : 40; if (!Number.isInteger(n) || n < 0 || n > lim) throw erro(`mix.${k} deve ser um inteiro de 0 a ${lim}.`); mix[k] = n; }
     if (!Object.values(mix).some((n) => n > 0)) throw erro('O mix precisa de pelo menos um tipo com quantidade.');
     out.mix = mix; if (!('meta_dia' in patch)) out.meta_dia = Math.max(1, Math.min(60, Object.values(mix).reduce((x, y) => x + y, 0)));
   }
@@ -77,7 +77,7 @@ function validar(patch = {}) {
 
 // Plano dos 3 motores (30/11): aplicado UMA vez sobre a configuração guardada (o Pedro pode mudar depois em Ajustes).
 // Notícia, marca e "Quem é ele?" vão a zero, frase a no máximo 1, e entram os motores; a nostalgia começa daqui a 7 dias.
-const VERSAO_MOTORES = 8;
+const VERSAO_MOTORES = 9;
 // Fábrica de 40 (01/12, decisão do Pedro): o repost com headline vira a base do volume. 34 reposts + 2 frases + os motores,
 // 40 horários de 06:00 a 23:40 (um a cada ~27 min) e 3 janelas de aprovação. Aplicado uma vez; o Pedro muda em Ajustes.
 const HORARIOS_40 = Array.from({ length: 40 }, (_, i) => { const m = 6 * 60 + Math.round((i * (17 * 60 + 40)) / 39); return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; });
@@ -115,9 +115,11 @@ function comPlanoDosMotores(g, agora = Date.now()) {
   if (!(g.motores_versao >= 7)) out = { ...out, mix: { ...(out.mix || {}), historia: Math.max(8, Number(out.mix?.historia) || 0) }, historia_v7_aplicada_em: new Date(agora).toISOString() };
   // v8 (06/12, Pedro mostrou os Reels de curiosidade: "este modelo não funciona, tira esse de produção"): o motor de
   // curiosidade sai do mix (os que esperavam decisão são arquivados pela limpeza 2 da fila).
-  const mix = { ...(out.mix || {}), curiosidade: 0 };
+  if (!(g.motores_versao >= 8)) out = { ...out, mix: { ...(out.mix || {}), curiosidade: 0 }, curiosidade_v8_desligada_em: new Date(agora).toISOString() };
+  // v9 (06/12, Pedro: "recicle 250 reels"): o repost passa a ser SÓ vídeo, até 60 por dia (o que ele tiver posto a mais fica).
+  const mix = { ...(out.mix || {}), repost: Math.max(60, Number(out.mix?.repost) || 0) };
   const meta = Object.values(mix).reduce((x, y) => x + (Number(y) || 0), 0);
-  return { ...out, mix, meta_dia: Math.max(1, Math.min(60, meta)), motores_versao: VERSAO_MOTORES, curiosidade_v8_desligada_em: new Date(agora).toISOString() };
+  return { ...out, mix, repost_so_video: true, meta_dia: Math.max(1, Math.min(60, meta)), motores_versao: VERSAO_MOTORES, reels_v9_aplicada_em: new Date(agora).toISOString() };
 }
 async function config() {
   const a = armazem(); let g = a?.duravel ? ((await a.config.obter(conta())).piloto || {}) : {};
@@ -384,12 +386,15 @@ async function varrerSePreciso(est, r, { agora, deps, restante }) {
         // Publicação em andamento tem prioridade na cota da Meta: com post esperando para sair, a varredura fica para depois.
         let publicando = 0; try { publicando = (await (deps.listarPublicacoes || require('../publicador').listarPublicacoes)()).filter((p) => ['iniciada', 'aguardando_processamento', 'publicando_final'].includes(p.estado)).length; } catch { publicando = 0; }
         if (publicando) { r.varredura = { adiada: `${publicando} publicação(ões) em andamento` }; return; }
-        if (agora - ultima >= VARREDURA_MS) {
+        // Página de vídeo ainda nunca lida (lista nova, 06/12): varre a cada 30 min, 40 páginas por vez, até ler todas.
+        let novasVideo = 0; try { const lidas = ec.lidas_em; if (lidas && typeof lidas === 'object') novasVideo = (deps.paginasVideo || require('../reciclagem/paginasVideo').PAGINAS_VIDEO).filter((p) => !lidas[p.handle]).length; } catch { novasVideo = 0; }
+        const intervalo = novasVideo ? 30 * 60000 : VARREDURA_MS;
+        if (agora - ultima >= intervalo) {
           await Co.salvarEstado({ varredura_piloto_em: new Date(agora).toISOString() });
           // 30 páginas por varredura (rodízio: as lidas há mais tempo primeiro), não 90: a cada 2 h, as 90 são cobertas em 6 h
-          // e a cota de chamadas da Meta não estoura.
-          const v = await Co.coletar({ origem: 'piloto', deps: { orcamentoMs: 35000, maxClassificar: 30, maxContas: 30 } });
-          r.varredura = { contas: v.instagram?.contas_lidas ?? null, novos: v.novos ?? 0, recusadas: (v.instagram?.recusadas || []).length, ...(v.instagram?.freada_em_pct != null ? { freada_cota_meta_pct: v.instagram.freada_em_pct } : {}) };
+          // e a cota de chamadas da Meta não estoura. A leitura para sozinha com a cota da Meta acima de 50%.
+          const v = await Co.coletar({ origem: 'piloto', deps: { orcamentoMs: 35000, maxClassificar: 30, maxContas: novasVideo ? 40 : 30 } });
+          r.varredura = { contas: v.instagram?.contas_lidas ?? null, novos: v.novos ?? 0, recusadas: (v.instagram?.recusadas || []).length, ...(novasVideo ? { paginas_video_por_ler: novasVideo } : {}), ...(v.instagram?.freada_em_pct != null ? { freada_cota_meta_pct: v.instagram.freada_em_pct } : {}) };
           est.reposts_espera_ate = null; // itens novos: tenta já
         }
       }
@@ -411,7 +416,7 @@ async function passoReposts(cfg, est, r, { agora, dia, deps, restante }) {
   if (restante() < 30000) { r.reposts = { parado: 'sem tempo' }; return; }
   est.reposts_dia = { dia, n: rodadas + 1 };
   try {
-    const p = await (deps.reposts || ((o) => require('../repost').passo(o)))({ n: falta, max: 4, agora, restanteMs: restante });
+    const p = await (deps.reposts || ((o) => require('../repost').passo(o)))({ n: falta, max: 4, agora, restanteMs: restante, soVideo: cfg.repost_so_video === true });
     for (const c of p.criados) {
       est.criados.push({ id: c.id, dia, em: new Date(agora).toISOString(), titulo: c.headline.slice(0, 120), estado: 'concluida', formato: c.formato, linha: 'repost', origem: c.pagina || null });
       (r.novos_prontos ||= []).push(`Repost: ${c.headline}`);

@@ -251,12 +251,14 @@ async function registrar(a, entradas) {
 }
 
 // Um passo do piloto: faz até `max` reposts nesta rodada (cada um leva uma chamada de IA e um download).
-async function passo({ n, max = 4, agora = Date.now(), restanteMs = () => 60000, deps = {} } = {}) {
+async function passo({ n, max = 4, agora = Date.now(), restanteMs = () => 60000, deps = {}, soVideo = false } = {}) {
   const a = deps.armazem || armazem();
   if (!(n > 0)) return { criados: [], barrados: [] };
   const Coletar = deps.coletar || require('./reciclagem/coletar');
   const itens = await Coletar.listar({ dias: IDADE_MAX_D, limite: 600, pendentes: true, rede: 'instagram' });
-  const lista = Array.isArray(itens) ? itens : (itens?.itens || []);
+  const todos = Array.isArray(itens) ? itens : (itens?.itens || []);
+  // Só vídeo (06/12, Pedro: "o conteúdo que a gente precisa agora é vídeo"): imagem e carrossel ficam fora do repost.
+  const lista = soVideo ? todos.filter((i) => i.tipo === 'reel') : todos;
   const historico = await lerHistorico(a);
   const hoje = new Date(agora - 3 * 3600000).toISOString().slice(0, 10);
   const porPaginaHoje = {}; for (const h of historico) if (h.dia === hoje && h.pagina) porPaginaHoje[h.pagina] = (porPaginaHoje[h.pagina] || 0) + 1;
