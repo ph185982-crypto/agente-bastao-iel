@@ -844,5 +844,34 @@ class RepostCabecalho(unittest.TestCase):
             shutil.rmtree(d, ignore_errors=True)
 
 
+    @unittest.skipUnless(shutil.which('ffmpeg'), 'sem ffmpeg')
+    def test_area_util_tira_faixas_e_texto_da_origem_e_o_repost_preenche_a_moldura(self):
+        # Reel como o do print do Pedro (06/12): fundo preto, texto parado em cima (na faixa) e a filmagem no meio.
+        import editar as E
+        d = tempfile.mkdtemp()
+        try:
+            entrada = os.path.join(d, 'in.mp4'); png = os.path.join(d, 'topo.png')
+            filtro = ('color=c=black:s=720x1280:r=30[bg];testsrc2=size=640x700:rate=30[f];'
+                      '[bg]drawbox=x=120:y=150:w=480:h=22:color=white:t=fill,drawbox=x=200:y=190:w=320:h=22:color=white:t=fill[b];'
+                      '[b][f]overlay=40:300:shortest=1[v]')
+            subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=16x16:rate=30', '-f', 'lavfi', '-i', 'sine=frequency=440',
+                            '-filter_complex', filtro.replace('testsrc2=size=640x700:rate=30[f]', 'testsrc2=size=640x700:rate=30,trim=duration=3[f]'),
+                            '-map', '[v]', '-map', '1:a', '-t', '3', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', entrada], check=True)
+            x, y, w, h = E.area_util(entrada)
+            self.assertLessEqual(abs(x - 40), 12); self.assertLessEqual(abs(y - 300), 12)
+            self.assertLessEqual(abs(w - 640), 20); self.assertLessEqual(abs(h - 700), 20)
+            # vídeo sem faixa: não corta nada
+            cheio = os.path.join(d, 'cheio.mp4')
+            subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=720x1280:rate=30', '-t', '2', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', cheio], check=True)
+            self.assertEqual(E.area_util(cheio), (0, 0, 720, 1280))
+            subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'color=c=white:s=1080x360', '-frames:v', '1', png], check=True)
+            r = E.compor_cabecalho(entrada, os.path.join(d, 'out'), png, '#FFFFFF')
+            self.assertLessEqual(abs(r['recorte']['y'] - 300), 12)
+            s = E.sondar(os.path.join(d, 'out', 'final.mp4'))
+            self.assertEqual((s['largura'], s['altura']), (1080, 1920))
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+
+
 if __name__ == '__main__':
     unittest.main(verbosity=1)

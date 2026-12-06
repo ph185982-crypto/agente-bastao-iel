@@ -1003,7 +1003,67 @@ def poster(final, destino):
 TOPO_SEGURO = 250  # px numa tela de 1920: fora do corte 3:4 da grade e do título do player
 
 
-def compor_cabecalho(entrada, pasta, png, cor='#000000', largura=1080, altura=1920):
+def _maior_trecho(mascara, minimo=0.0):
+    """Índices [ini, fim) do maior trecho contínuo de True (tolera buracos de até 2% do tamanho)."""
+    n = len(mascara); folga = max(1, n // 50)
+    melhor = (0, 0); ini = None; buraco = 0
+    for i, v in enumerate(list(mascara) + [False] * (folga + 1)):
+        if v:
+            if ini is None: ini = i
+            buraco = 0; fim = i + 1
+            if fim - ini > melhor[1] - melhor[0]: melhor = (ini, fim)
+        elif ini is not None:
+            buraco += 1
+            if buraco > folga: ini = None; buraco = 0
+    return melhor if (melhor[1] - melhor[0]) >= minimo * n else (0, n)
+
+
+def area_util(entrada, amostras=12, lado=160):
+    """Retângulo (x, y, w, h) da FILMAGEM dentro do Reel original, sem as faixas lisas (pretas ou brancas) e sem o texto que a
+    página de origem põe nelas (06/12, pedido do Pedro: "recortado e aproximado, só o vídeo na moldura, centralizado").
+    Como acha: amostra quadros espalhados, toma a cor das bordas como fundo e marca como filmagem a linha (e a coluna) em que a
+    maior parte dos pixels difere do fundo OU se mexe ao longo do vídeo; fica o maior trecho contínuo. Texto em cima de faixa
+    lisa ocupa pouco da linha e não se mexe: sai. Marca d'água DENTRO da filmagem fica (não cortamos marca de ninguém)."""
+    import numpy as np
+    s = sondar(entrada)
+    W, H = s['largura'], s['altura']
+    if W < 16 or H < 16 or not s.get('duracao'):
+        return (0, 0, W, H)
+    pw = lado; ph = max(2, int(round(H * lado / W)))
+    quadros = []
+    for k in range(amostras):
+        t = s['duracao'] * (k + 0.5) / amostras
+        r = subprocess.run(['ffmpeg', '-v', 'error', '-ss', f'{t:.2f}', '-i', entrada, '-frames:v', '1', '-vf', f'scale={pw}:{ph}', '-f', 'rawvideo', '-pix_fmt', 'gray', '-'],
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        if len(r.stdout) == pw * ph:
+            quadros.append(np.frombuffer(r.stdout, dtype=np.uint8).reshape(ph, pw).astype(np.float32))
+    if len(quadros) < 3:
+        return (0, 0, W, H)
+    q = np.stack(quadros)
+    media = q.mean(axis=0); mov = q.std(axis=0)
+    borda = np.concatenate([media[0, :], media[-1, :], media[:, 0], media[:, -1]])
+    fundo = float(np.median(borda))
+    conteudo = (np.abs(media - fundo) > 22) | (mov > 7)
+    linhas = conteudo.mean(axis=1) > 0.45
+    y0, y1 = _maior_trecho(linhas, 0.2)
+    colunas = conteudo[y0:y1].mean(axis=0) > 0.45
+    x0, x1 = _maior_trecho(colunas, 0.3)
+    # Só corta se o que fica de fora é faixa lisa de verdade (vídeo que ocupa a tela toda não perde nada): a sobra precisa ser
+    # quase toda da cor de fundo e parada; texto em cima da faixa ocupa pouco.
+    fora = np.ones_like(conteudo, dtype=bool); fora[y0:y1, x0:x1] = False
+    if fora.any() and conteudo[fora].mean() > 0.12:
+        return (0, 0, W, H)
+    # Volta à escala original (com 1 px de margem para dentro, para não pegar a borda da faixa).
+    fx = W / pw; fy = H / ph
+    x = int(min(W - 2, (x0 + (1 if x0 else 0)) * fx)); y = int(min(H - 2, (y0 + (1 if y0 else 0)) * fy))
+    w = int(max(2, (x1 - (1 if x1 < pw else 0)) * fx - x)); h = int(max(2, (y1 - (1 if y1 < ph else 0)) * fy - y))
+    # Retângulo muito pequeno ou quase igual ao todo: não mexe.
+    if w * h < 0.15 * W * H or (w >= W * 0.97 and h >= H * 0.97):
+        return (0, 0, W, H)
+    return (x // 2 * 2, y // 2 * 2, max(2, w // 2 * 2), max(2, h // 2 * 2))
+
+
+def compor_cabecalho(entrada, pasta, png, cor='#000000', largura=1080, altura=1920, recortar=True):
     """Reel de outra página + o topo do Pedro (PNG feito no app: foto, nome, @ e headline). NENHUMA outra edição: sem corte,
     sem legenda, áudio original. O bloco (topo + vídeo) fica centralizado na tela 1080x1920; o que sobra é a cor do fundo.
     O topo começa a pelo menos TOPO_SEGURO px do alto: a grade do perfil mostra o Reel recortado em 3:4 (some ~240 px em cima
@@ -1016,16 +1076,21 @@ def compor_cabecalho(entrada, pasta, png, cor='#000000', largura=1080, altura=19
     th = min(th, altura // 2)
     topo = round(altura * TOPO_SEGURO / 1920)
     disp_h = altura - th - topo
-    vw, vh = s['largura'], s['altura']
-    esc = min(largura / vw, disp_h / vh)
-    w = max(2, int(vw * esc) // 2 * 2)
-    h = max(2, int(vh * esc) // 2 * 2)
+    # Só a filmagem (sem faixas e sem o texto da página de origem), ampliada para preencher a moldura e centralizada.
+    cx, cy, vw, vh = area_util(entrada) if recortar else (0, 0, s['largura'], s['altura'])
+    # Preenche a moldura (largura toda x altura livre) cortando o excesso no centro; se para preencher fosse preciso cortar
+    # mais de 30% da filmagem num lado, encaixa inteiro (não perde a cena).
+    cobre = max(largura / vw, disp_h / vh); cabe = min(largura / vw, disp_h / vh)
+    esc = cobre if (vw * cobre - largura) / (vw * cobre) <= 0.3 and (vh * cobre - disp_h) / (vh * cobre) <= 0.3 else cabe
+    w = max(2, min(largura, int(vw * esc)) // 2 * 2)
+    h = max(2, min(disp_h, int(vh * esc)) // 2 * 2)
+    sw = max(2, int(vw * esc) // 2 * 2); sh = max(2, int(vh * esc) // 2 * 2)
     y0 = max(topo, (altura - (th + h)) // 2)
     x = (largura - w) // 2
     cor = cor if re.match(r'^#[0-9A-Fa-f]{6}$', str(cor or '')) else '#000000'
     final = os.path.join(pasta, 'final.mp4')
     filtro = (f"color=c={cor}:s={largura}x{altura}:r=30[bg];"
-              f"[0:v]scale={w}:{h}:flags=lanczos,setsar=1,fps=30[v];"
+              f"[0:v]crop={vw}:{vh}:{cx}:{cy},scale={sw}:{sh}:flags=lanczos,crop={w}:{h}:(iw-{w})/2:(ih-{h})/2,setsar=1,fps=30[v];"
               f"[1:v]scale={largura}:{th}[t];"
               f"[bg][t]overlay=0:{y0}[b1];[b1][v]overlay={x}:{y0 + th}:shortest=1,format=yuv420p[out]")
     cmd = ['ffmpeg', '-y', '-loglevel', 'error', '-i', entrada, '-loop', '1', '-i', png, '-filter_complex', filtro, '-map', '[out]']
@@ -1038,7 +1103,9 @@ def compor_cabecalho(entrada, pasta, png, cor='#000000', largura=1080, altura=19
     resultado = {'duracao_s': dur, 'largura': largura, 'altura': altura, 'cortes': 0, 'palavras': 0, 'avisos': [], 'estilo': 'cabecalho',
                  'transcricao': {'texto': '', 'frases': []}, 'tempos_s': {}}
     json.dump(resultado, open(os.path.join(pasta, 'resultado.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
-    log(f"repost pronto: {final} ({dur}s; topo {th}px, vídeo {w}x{h})")
+    resultado['recorte'] = {'x': cx, 'y': cy, 'w': vw, 'h': vh, 'original': [s['largura'], s['altura']]}
+    json.dump(resultado, open(os.path.join(pasta, 'resultado.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+    log(f"repost pronto: {final} ({dur}s; topo {th}px, filmagem {vw}x{vh} em {cx},{cy}, na tela {w}x{h})")
     return resultado
 
 
