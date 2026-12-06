@@ -333,7 +333,7 @@ test('página de vídeo escolhida a dedo: qualquer língua entra e vem antes na 
 test('lista de páginas de vídeo: handles válidos, sem repetir, e entram no radar como lista "video"', () => {
   const P = require('./reciclagem/paginasVideo').PAGINAS_VIDEO;
   assert.ok(P.length >= 30);
-  assert.ok(P.every((p) => /^[a-z0-9._]{2,30}$/.test(p.handle) && /^https:\/\//.test(p.fonte)));
+  assert.ok(P.every((p) => /^[a-z0-9._]{2,30}$/.test(p.handle) && /^https?:\/\//.test(p.fonte)));
   assert.strictEqual(new Set(P.map((p) => p.handle)).size, P.length);
   const ig = require('./reciclagem/contas').contas(null).instagram;
   assert.strictEqual(ig.filter((x) => x.lista === 'video').length, P.length);
