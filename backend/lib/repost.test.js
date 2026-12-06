@@ -318,7 +318,7 @@ test('headline do repost fora dos 5 moldes vale (sem a IA que enxerga elas vinha
 
 test('página de vídeo escolhida a dedo: qualquer língua entra e vem antes na fila; sensível continua fora', () => {
   const P = new Set();
-  const v = it({ id: 'pv1', conta: { handle: 'algumapagina', idioma: 'en', lista: 'video' }, legenda: 'Wait for it 😮 #satisfying' });
+  const v = it({ id: 'pv1', conta: { handle: 'interestingengineering', idioma: 'en', lista: 'video' }, legenda: 'Wait for it 😮 #satisfying' });
   assert.ok(Rp.avaliar(v, { agora: AGORA, paginasRepost: P }).ok, 'legenda sem nicho, mas a página é de vídeo');
   const sv = Rp.semVisaoPermitido(v, {}); assert.ok(sv.ok); assert.strictEqual(sv.estrangeiro, true);
   assert.ok(!Rp.semVisaoPermitido({ ...v, legenda: 'This sexy girl tries the old machine' }, {}).ok);
