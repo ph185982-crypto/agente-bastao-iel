@@ -1000,6 +1000,7 @@ def poster(final, destino):
 # ----------------------------------------------------------------------------------------------------------------------
 # Repost com headline (decisão do Pedro, 01/12/2026)
 # ----------------------------------------------------------------------------------------------------------------------
+CORTE_MAX = 0.45   # quanto da filmagem pode ser cortado num lado para preencher a moldura do repost
 TOPO_SEGURO = 250  # px numa tela de 1920: fora do corte 3:4 da grade e do título do player
 
 
@@ -1078,10 +1079,11 @@ def compor_cabecalho(entrada, pasta, png, cor='#000000', largura=1080, altura=19
     disp_h = altura - th - topo
     # Só a filmagem (sem faixas e sem o texto da página de origem), ampliada para preencher a moldura e centralizada.
     cx, cy, vw, vh = area_util(entrada) if recortar else (0, 0, s['largura'], s['altura'])
-    # Preenche a moldura (largura toda x altura livre) cortando o excesso no centro; se para preencher fosse preciso cortar
-    # mais de 30% da filmagem num lado, encaixa inteiro (não perde a cena).
+    # Preenche a moldura (largura toda x altura livre) cortando o excesso no centro (06/12, Pedro: o vídeo em pé ficava pequeno
+    # com margem branca: para preencher, um Reel 9:16 perde ~36% da altura, e o limite era 30%). Até 45% corta e preenche;
+    # acima (vídeo deitado 16:9 perderia metade da cena), encaixa inteiro.
     cobre = max(largura / vw, disp_h / vh); cabe = min(largura / vw, disp_h / vh)
-    esc = cobre if (vw * cobre - largura) / (vw * cobre) <= 0.3 and (vh * cobre - disp_h) / (vh * cobre) <= 0.3 else cabe
+    esc = cobre if (vw * cobre - largura) / (vw * cobre) <= CORTE_MAX and (vh * cobre - disp_h) / (vh * cobre) <= CORTE_MAX else cabe
     w = max(2, min(largura, int(vw * esc)) // 2 * 2)
     h = max(2, min(disp_h, int(vh * esc)) // 2 * 2)
     sw = max(2, int(vw * esc) // 2 * 2); sh = max(2, int(vh * esc) // 2 * 2)
@@ -1114,6 +1116,7 @@ def compor_cabecalho(entrada, pasta, png, cor='#000000', largura=1080, altura=19
                  'transcricao': {'texto': '', 'frases': []}, 'tempos_s': {}}
     json.dump(resultado, open(os.path.join(pasta, 'resultado.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
     resultado['recorte'] = {'x': cx, 'y': cy, 'w': vw, 'h': vh, 'original': [s['largura'], s['altura']]}
+    resultado['moldura'] = {'w': w, 'h': h, 'ampliado': esc == cobre}
     json.dump(resultado, open(os.path.join(pasta, 'resultado.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
     log(f"repost pronto: {final} ({dur}s; topo {th}px, filmagem {vw}x{vh} em {cx},{cy}, na tela {w}x{h})")
     return resultado

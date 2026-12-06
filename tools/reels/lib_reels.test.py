@@ -871,6 +871,10 @@ class RepostCabecalho(unittest.TestCase):
             self.assertLessEqual(abs(r['recorte']['y'] - 300), 12)
             s = E.sondar(os.path.join(d, 'out', 'final.mp4'))
             self.assertEqual((s['largura'], s['altura']), (1080, 1920))
+            # Reel em pé sem faixa (o do print de 06/12): preenche a largura toda da moldura
+            r2 = E.compor_cabecalho(cheio, os.path.join(d, 'out2'), png, '#FFFFFF')
+            self.assertEqual(r2['recorte']['w'], 720)
+            self.assertEqual(r2['moldura']['w'], 1080); self.assertTrue(r2['moldura']['ampliado'])
         finally:
             shutil.rmtree(d, ignore_errors=True)
 
