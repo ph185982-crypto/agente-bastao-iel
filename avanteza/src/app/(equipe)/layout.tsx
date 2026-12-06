@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 export default async function EquipeLayout({ children }: { children: React.ReactNode }) {
   const sess = await requireUser();
   return (
-    <EquipeShell sess={sess} banner={sess.role === "reviewer" ? <div className="banner" role="status">Acesso de revisão — somente leitura.</div> : undefined}>
+    <EquipeShell sess={sess} homeHref={sess.role === "operador" ? "/operacoes" : undefined} banner={sess.role === "reviewer" ? <div className="banner" role="status">Acesso de revisão — somente leitura.</div> : undefined}>
       {children}
     </EquipeShell>
   );

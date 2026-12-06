@@ -17,7 +17,7 @@ export async function checkLogin(email: string, password: string, ip: string): P
   // Compara sempre (mesmo sem usuário) para não revelar quais e-mails existem pelo tempo de resposta.
   const hash = admin?.password_hash ?? "$2b$12$C6UzMDM.H6dfI/f/IKcEeO6Ke5r9H7YxKc4Z6QnB7yYbH3QG0F9y2";
   const valid = await bcrypt.compare(password, hash);
-  const role: Role = admin?.role === "reviewer" ? "reviewer" : admin?.role === "member" ? "member" : admin?.role === "client" ? "client" : "admin";
+  const role: Role = admin?.role === "reviewer" ? "reviewer" : admin?.role === "member" ? "member" : admin?.role === "operador" ? "operador" : admin?.role === "client" ? "client" : "admin";
   let clientIds: string[] = [];
   let ok = Boolean(admin && valid && admin.active !== false && (role !== "admin" || isAllowedAdmin(normalized)));
   if (ok && role === "client") {

@@ -51,11 +51,14 @@ export default async function Cliente({
   const db = await userDb();
   const { data: client } = await db.from("clients").select("*").eq("id", id).maybeSingle();
   if (!client) notFound();
-  const aba = typeof sp.aba === "string" && ABAS.some((a) => a.k === sp.aba) ? sp.aba : "";
-  const isOwner = (await currentSession())?.role === "admin";
+  const sessao = await currentSession();
+  // Operador não mexe no acesso do cliente (senhas e usuários do Portal): a aba some e o endereço direto volta ao Resumo.
+  const abas = sessao?.role === "operador" ? ABAS.filter((a) => a.k !== "acesso") : ABAS;
+  const aba = typeof sp.aba === "string" && abas.some((a) => a.k === sp.aba) ? sp.aba : "";
+  const isOwner = sessao?.role === "admin";
   const tabs = (
     <nav className="tabs" aria-label="Seções do cliente">
-      {ABAS.map((a) => <Link key={a.k} href={a.k ? `/clientes/${id}?aba=${a.k}` : `/clientes/${id}`} aria-current={aba === a.k ? "page" : undefined}>{a.label}</Link>)}
+      {abas.map((a) => <Link key={a.k} href={a.k ? `/clientes/${id}?aba=${a.k}` : `/clientes/${id}`} aria-current={aba === a.k ? "page" : undefined}>{a.label}</Link>)}
     </nav>
   );
   const head = (

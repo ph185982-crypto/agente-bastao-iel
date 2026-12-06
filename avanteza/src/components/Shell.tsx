@@ -42,6 +42,7 @@ export function Shell({
       )}
     </>
   );
+  if (sess.role === "operador") return <EquipeShell sess={sess} homeHref="/operacoes">{children}</EquipeShell>;
   return (
     <EquipeShell sess={sess} extra={[modulo]} tag="Marketplaces" homeHref="/" banner={banner || undefined}>
       {children}

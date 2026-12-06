@@ -7,6 +7,14 @@ import { departamentosVisiveis } from "./departamentos";
 
 /** Itens do menu a partir dos módulos: no Financeiro, o menu mostra só a entrada e o Pessoal (o resto são abas da própria tela). */
 export function menuEquipe(sess: Session, extra: NavGroup[] = []): NavGroup[] {
+  // Operador: menu de 3 itens, sem departamentos nem "Sistema" (o middleware barra o resto no servidor).
+  if (sess.role === "operador") {
+    return [{ items: [
+      { href: "/operacoes", label: "Hoje", icon: "check", exact: true },
+      { href: "/clientes", label: "Clientes", icon: "users" },
+      { href: "/operacoes/aprovacoes", label: "Aprovações", icon: "check" },
+    ] }];
+  }
   const groups: NavGroup[] = [
     { items: [...(podeVerDashboards(sess) ? [{ ...ITEM_DASHBOARDS, label: "Visão geral" }] : []), { href: "/central", label: "Todas as ferramentas", icon: "grid", exact: true }] },
   ];

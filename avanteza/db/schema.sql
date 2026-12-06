@@ -363,7 +363,7 @@ create unique index if not exists clients_slug_uniq on avanteza.clients(slug) wh
 -- Regra de integridade: papel "client" SEMPRE tem client_id; os demais papéis NUNCA têm.
 alter table avanteza.admins add column if not exists client_id uuid references avanteza.clients(id) on delete cascade;
 alter table avanteza.admins drop constraint if exists admins_role_check;
-alter table avanteza.admins add constraint admins_role_check check (role in ('admin','member','reviewer','client'));
+alter table avanteza.admins add constraint admins_role_check check (role in ('admin','member','reviewer','operador','client'));
 alter table avanteza.admins drop constraint if exists admins_client_id_check;
 alter table avanteza.admins add constraint admins_client_id_check check ((role = 'client') = (client_id is not null));
 create index if not exists admins_client_idx on avanteza.admins(client_id) where client_id is not null;

@@ -5,6 +5,7 @@
 //    o preferido, senão o responsável pela conta, senão o dono (primeiro administrador ativo de ADMIN_EMAILS). Quando cai
 //    no dono, quem chama avisa no sino para alguém escolher o responsável da conta.
 import { rawQuery } from "../db/client";
+import { emailDoDono } from "../session";
 
 export class ErroSemResponsavel extends Error {
   constructor(msg = "Escolha o responsável da tarefa: este cliente ainda não tem responsável pela conta.") {
@@ -19,10 +20,12 @@ export async function gerenteDoCliente(clientId: string): Promise<string | null>
 }
 
 function emailsDosDonos(): string[] {
-  return (process.env.ADMIN_EMAILS ?? "").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean);
+  const dono = emailDoDono();
+  const todos = (process.env.ADMIN_EMAILS ?? "").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean);
+  return [...new Set([...(dono ? [dono] : []), ...todos])];
 }
 
-/** Id do dono: o primeiro e-mail de ADMIN_EMAILS que é administrador ativo no cadastro. */
+/** Id do dono: DONO_EMAIL (ou o primeiro de ADMIN_EMAILS); se não estiver ativo no cadastro, o próximo administrador de ADMIN_EMAILS. */
 export async function idDoDono(): Promise<string | null> {
   const emails = emailsDosDonos();
   if (!emails.length) return null;

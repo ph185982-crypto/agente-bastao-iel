@@ -9,6 +9,7 @@ import bcrypt from "bcryptjs";
 import { SESSION_COOKIE, SESSION_TTL_S, VIEW_COOKIE, signSession } from "@/lib/session";
 import { checkLogin, setPassword } from "@/lib/login";
 import { destinoPadrao } from "@/lib/dashboards/nav";
+import { destinoOperador } from "@/lib/operador";
 import { userDb, adminDb } from "@/lib/db";
 import { createAuthorizationLink } from "@/lib/oauth";
 import { collectBatch } from "@/lib/collector";
@@ -52,6 +53,7 @@ export async function login(_prev: { error?: string; email?: string } | null, fd
   });
   const next = str(fd, "next");
   if (r.role === "client") redirect(next.startsWith("/mapa") && !next.startsWith("//") ? next : "/mapa");
+  if (r.role === "operador") redirect(destinoOperador(next)); // tela inicial = Hoje; `next` só se for tela liberada
   redirect(next.startsWith("/") && !next.startsWith("//") ? next : destinoPadrao(r.role));
 }
 
@@ -402,7 +404,7 @@ export async function saveUser(fd: FormData) {
   const email = str(fd, "email").toLowerCase();
   const role = str(fd, "role");
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) flash("/usuarios", "E-mail inválido.", "erro");
-  if (!["admin", "member", "reviewer"].includes(role)) flash("/usuarios", "Papel inválido.", "erro");
+  if (!["admin", "member", "reviewer", "operador"].includes(role)) flash("/usuarios", "Papel inválido.", "erro");
   const appsSel = APP_IDS.filter((id) => fd.get(`app_${id}`) === "on");
   const password = String(fd.get("password") ?? "");
   const db = adminDb();

@@ -1,9 +1,10 @@
 // Quem vê e quem escreve no Financeiro da Central.
 //  - Empresa (Avanteza): administrador e revisor (só leitura) sempre; membro só com o aplicativo "financeiro" liberado.
 //  - Escrita: só administrador (o revisor nunca escreve; o membro também não — o Financeiro mexe em dinheiro).
-//  - Pessoal: SÓ o dono = administrador cujo e-mail consta em ADMIN_EMAILS. Revisor e membro nunca veem, nem por link direto.
+//  - Pessoal: SÓ o dono da conta (DONO_EMAIL, ou o primeiro e-mail de ADMIN_EMAILS). Outros administradores, revisor,
+//    membro e operador nunca veem, nem por link direto (página, ação, API e conector do Claude usam esta mesma função).
 //  - Cliente do Mapa: nunca (o middleware já o prende em /mapa).
-import { canAccess, canUseApp, isAllowedAdmin, type Session } from "@/lib/session";
+import { canAccess, canUseApp, isDono, type Session } from "@/lib/session";
 
 export type EscopoFin = "empresa" | "pessoal";
 
@@ -17,7 +18,7 @@ export function podeEscreverFinanceiro(sess: Session | null): boolean {
 }
 
 export function podeVerPessoal(sess: Session | null): boolean {
-  return Boolean(sess && sess.role === "admin" && canAccess(sess) && isAllowedAdmin(sess.email));
+  return Boolean(sess && sess.role === "admin" && canAccess(sess) && isDono(sess.email));
 }
 
 export function podeVerEscopo(sess: Session | null, escopo: EscopoFin): boolean {

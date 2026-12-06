@@ -309,7 +309,7 @@ export async function vincularEmpresa(fd: FormData) {
 // ───── Ver como cliente (somente leitura) ─────
 export async function verComoCliente(fd: FormData) {
   const sess = await requireUser();
-  if (!canPreviewClients(sess) || !canUseApp(sess, "marketplaces")) redirect("/central");
+  if (!canPreviewClients(sess) || !(canUseApp(sess, "marketplaces") || sess.role === "operador")) redirect("/central");
   const clientId = needId(fd);
   const { data: c } = await adminDb().from("clients").select("id").eq("id", clientId).maybeSingle();
   if (!c) redirect("/clientes?erro=Cliente não encontrado");

@@ -34,7 +34,7 @@ export default async function Hoje({ searchParams }: { searchParams: Promise<SP>
     rawQuery<{ n: number }>("select count(*)::int n from avanteza.relatorios_semanais where status = 'rascunho'"),
   ]);
   // Padrão: o membro vê a própria fila; o administrador e o revisor veem a de todos.
-  const respParam = one(sp.resp) || (sess.role === "member" && meuId ? "eu" : "todos");
+  const respParam = one(sp.resp) || ((sess.role === "member" || sess.role === "operador") && meuId ? "eu" : "todos");
   const responsavel = respParam === "eu" ? meuId ?? "ninguem" : respParam === "todos" ? "" : respParam === "ninguem" || isUuid(respParam) ? respParam : "";
   const cliente = isUuid(one(sp.cli)) ? one(sp.cli) : "";
   const dep: Departamento | "" = one(sp.dep) === "operacoes" || one(sp.dep) === "marketing" ? (one(sp.dep) as Departamento) : "";

@@ -92,6 +92,21 @@ DATABASE_URL=... node db/apply.mjs   # cria/atualiza o schema no Postgres
 npm run build
 ```
 
+## Usuários, papéis e ADMIN_EMAILS
+
+Cadastro em **Usuários e acessos** (`/usuarios`, só administrador). Mudanças valem no próximo login do usuário.
+
+| Papel | O que vê |
+|---|---|
+| Administrador | Tudo. **Precisa também constar na variável `ADMIN_EMAILS` da Vercel** (sem isso o login é recusado). |
+| Dono da conta | O administrador de `DONO_EMAIL` (se definida) ou o **primeiro** e-mail de `ADMIN_EMAILS`. Só ele vê **Finanças pessoais** — a regra vale na página, nas ações, na API e no conector do Claude (`podeVerPessoal`). Também recebe as tarefas automáticas de cliente sem responsável pela conta. |
+| Membro | Os aplicativos marcados no cadastro + Operações. |
+| Revisor | Só leitura: Marketplaces, Dashboards e Financeiro da empresa. |
+| Operador | Só **Hoje**, **Clientes** e **Aprovações** (`src/lib/operador.ts`). O middleware nega qualquer outro endereço no servidor: página → "Sem acesso", API → 403. Tela inicial depois do login: Hoje. |
+| Cliente | Só o Portal do cliente (`/mapa`). |
+
+O papel `operador` exige a restrição `admins_role_check` atualizada (`db/schema.sql`; aplicar com `node db/apply.mjs` antes de cadastrar o primeiro operador).
+
 ## Mapa (área do cliente)
 Descrição completa em `docs/ARQUITETURA_AVANTEZA.md` (seção “Mapa — área do cliente”).
 ```sh
