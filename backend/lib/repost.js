@@ -226,7 +226,7 @@ async function montar(item, { fundo: fundoPedido = 'auto', deps = {}, moldesHoje
     // RapidAPI, o mesmo do Auto Reel). A Meta não manda o link do vídeo de parte dos Reels de outras páginas (04/12).
     const criarV = deps.criarRepostVideo || require('./videos').criarRepostVideo;
     const resolver = deps.resolverVideo || ((u) => require('./socialkit').resolverVideoInstagram(u));
-    const tentar = async (url) => (await criarV({ video_url: url, headline: h.headline, legenda: h.legenda, fundo, origem })).id;
+    const tentar = async (url) => (await criarV({ video_url: url, headline: h.headline, legenda: h.legenda, fundo, origem, cta: h.cta || null })).id;
     const erros = [];
     if (item.video_url) { try { return { id: await tentar(item.video_url), formato: 'reel', headline: h.headline, molde: h.molde, fundo }; } catch (e) { erros.push(`link da Meta: ${String(e.message).slice(0, 100)}`); } }
     else erros.push('a Meta não mandou o link do vídeo');

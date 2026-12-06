@@ -107,7 +107,7 @@ function editar(entrada, saida, job, logJob) {
       args.push('--roteiro', roteiro);
     }
     // Repost com headline: o topo (PNG feito no app) foi baixado em `saida/cabecalho.png` por processar(); o editor só encaixa.
-    if (job.cabecalho) args.push('--cabecalho', JSON.stringify({ png: path.join(saida, 'cabecalho.png'), cor: job.cabecalho.cor || (job.cabecalho.fundo === 'branco' ? '#FFFFFF' : '#000000') }));
+    if (job.cabecalho) { const cta = path.join(saida, 'cta.png'); args.push('--cabecalho', JSON.stringify({ png: path.join(saida, 'cabecalho.png'), cor: job.cabecalho.cor || (job.cabecalho.fundo === 'branco' ? '#FFFFFF' : '#000000'), ...(fs.existsSync(cta) ? { cta } : {}) })); }
     const base = (process.env.APP_URL || '').replace(/\/+$/, '');
     // BROLL_URL: clipes do Pexels pelo app (a chave fica no servidor). PLANO_URL: plano visual por frase (IA gratuita no app).
     const env = { ...process.env, BROLL_URL: `${base}/api/videos/worker/pexels`, PLANO_URL: `${base}/api/videos/worker/plano`, REELS_JOB_ID: String(job.id || '') };
@@ -161,6 +161,8 @@ async function processar(api, job) {
       if (!job.cabecalho.png_url) throw new Error('repost sem o topo (cabecalho.png)');
       await baixar(job.cabecalho.png_url, path.join(saida, 'cabecalho.png'));
       logJob('topo do repost baixado');
+      // Chamada para seguir no fim do vídeo (06/12): opcional; sem ela o repost sai do mesmo jeito.
+      if (job.cabecalho.cta_png_url) { try { await baixar(job.cabecalho.cta_png_url, path.join(saida, 'cta.png')); logJob('chamada para seguir baixada'); } catch (e) { logJob(`chamada para seguir não baixou: ${String(e.message).slice(0, 80)}`); } }
     }
     const resultado = await editar(entrada, saida, job, logJob);
     log(`job ${id}: editado em ${((Date.now() - t0) / 1000).toFixed(0)} s (${resultado.duracao_s}s, ${resultado.cortes} cortes, ${resultado.palavras} palavras)`);

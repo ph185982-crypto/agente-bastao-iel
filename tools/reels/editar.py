@@ -1063,7 +1063,7 @@ def area_util(entrada, amostras=12, lado=160):
     return (x // 2 * 2, y // 2 * 2, max(2, w // 2 * 2), max(2, h // 2 * 2))
 
 
-def compor_cabecalho(entrada, pasta, png, cor='#000000', largura=1080, altura=1920, recortar=True):
+def compor_cabecalho(entrada, pasta, png, cor='#000000', largura=1080, altura=1920, recortar=True, cta=None):
     """Reel de outra página + o topo do Pedro (PNG feito no app: foto, nome, @ e headline). NENHUMA outra edição: sem corte,
     sem legenda, áudio original. O bloco (topo + vídeo) fica centralizado na tela 1080x1920; o que sobra é a cor do fundo.
     O topo começa a pelo menos TOPO_SEGURO px do alto: a grade do perfil mostra o Reel recortado em 3:4 (some ~240 px em cima
@@ -1092,8 +1092,18 @@ def compor_cabecalho(entrada, pasta, png, cor='#000000', largura=1080, altura=19
     filtro = (f"color=c={cor}:s={largura}x{altura}:r=30[bg];"
               f"[0:v]crop={vw}:{vh}:{cx}:{cy},scale={sw}:{sh}:flags=lanczos,crop={w}:{h}:(iw-{w})/2:(ih-{h})/2,setsar=1,fps=30[v];"
               f"[1:v]scale={largura}:{th}[t];"
-              f"[bg][t]overlay=0:{y0}[b1];[b1][v]overlay={x}:{y0 + th}:shortest=1,format=yuv420p[out]")
-    cmd = ['ffmpeg', '-y', '-loglevel', 'error', '-i', entrada, '-loop', '1', '-i', png, '-filter_complex', filtro, '-map', '[out]']
+              f"[bg][t]overlay=0:{y0}[b1];[b1][v]overlay={x}:{y0 + th}:shortest=1[b2]")
+    entradas = ['-i', entrada, '-loop', '1', '-i', png]
+    # Chamada para seguir (06/12): selo no rodapé da moldura nos últimos segundos (3,5 s; 2,5 s em vídeo curto), centralizado.
+    if cta and os.path.exists(cta):
+        fim = s['duracao']; dura = 3.5 if fim >= 10 else 2.5; ini = max(0.0, fim - dura)
+        # Fora da faixa de baixo que o Instagram cobre no Reel (nome, legenda e botões: ~420 px de 1920).
+        y_cta = min(y0 + th + h - 190, altura - round(altura * 420 / 1920) - 150)
+        entradas += ['-loop', '1', '-i', cta]
+        filtro += f";[2:v]scale=-2:150,format=rgba[cta];[b2][cta]overlay=(W-w)/2:{y_cta}:enable='gte(t,{ini:.2f})':shortest=1,format=yuv420p[out]"
+    else:
+        filtro += ";[b2]format=yuv420p[out]"
+    cmd = ['ffmpeg', '-y', '-loglevel', 'error', *entradas, '-filter_complex', filtro, '-map', '[out]']
     if s['tem_audio']:
         cmd += ['-map', '0:a:0', '-c:a', 'aac', '-b:a', '160k']
     cmd += ['-c:v', 'libx264', '-preset', 'medium', '-crf', '20', '-movflags', '+faststart', '-t', f"{s['duracao']:.3f}", final]
@@ -1348,7 +1358,7 @@ def main():
         cab = json.loads(a.cabecalho or '{}')
         if not cab.get('png') or not os.path.exists(cab['png']):
             sys.exit('estilo cabecalho precisa de --cabecalho com o PNG do topo')
-        r = compor_cabecalho(a.entrada, a.saida, cab['png'], cab.get('cor') or '#000000')
+        r = compor_cabecalho(a.entrada, a.saida, cab['png'], cab.get('cor') or '#000000', cta=cab.get('cta'))
         print(json.dumps({'duracao_s': r['duracao_s'], 'cortes': 0, 'palavras': 0, 'avisos': [], 'tempos_s': {}}, ensure_ascii=False))
         return
     r = editar(a.entrada, a.saida, a.estilo, roteiro, opcoes, a.modelo, a.titulo)
