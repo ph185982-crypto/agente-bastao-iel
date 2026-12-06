@@ -354,3 +354,11 @@ test('leitura leve: freia pela cota da Meta, lê hashtag a cada 4 rodadas e bloq
   const r6 = await C.coletarAlgumas({ deps: { graph, igId: '1', contas, uso: () => uso }, agora: agora + 155000 });
   assert.strictEqual(r6.lidas, 0); assert.ok(r6.pausado_ate);
 });
+
+test('página de vídeo: leitura leve na Meta (25 posts, sem filhos de carrossel); as outras continuam completas', async () => {
+  const pedidos = [];
+  const graph = async (_m, _id, p) => { pedidos.push(p.fields); return { business_discovery: { followers_count: 1000, media: { data: [] } } }; };
+  await C.coletarInstagram({ contas: [{ handle: 'pagvideo', lista: 'video' }, { handle: 'pagnormal' }], graph, igId: '1', agora: AGORA, concorrencia: 1, uso: () => ({ pct: null }) });
+  assert.match(pedidos[0], /media\.limit\(25\)/); assert.doesNotMatch(pedidos[0], /children/);
+  assert.match(pedidos[1], /media\.limit\(50\)/); assert.match(pedidos[1], /children\.limit\(20\)/);
+});

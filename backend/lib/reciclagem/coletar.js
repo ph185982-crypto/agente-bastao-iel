@@ -106,9 +106,12 @@ async function coletarInstagram({ contas, graph, igId, agora = Date.now(), maxCo
       const pctUso = usoMeta()?.pct; if (pctUso != null && pctUso >= RESERVA_PUBLICACAO_PCT) { parcial = true; freada = pctUso; fila.length = 0; return; }
       const c = fila.shift(); const h = c.handle;
       try {
-        const campos = (n) => `business_discovery.username(${h}){username,followers_count,media.limit(${n}){like_count,comments_count,view_count,caption,permalink,media_type,timestamp,media_product_type,media_url,thumbnail_url,children.limit(20){media_type,media_url}}}`;
+        // Página de vídeo (lista 'video', 06/12): leitura leve — 25 posts e sem os filhos de carrossel (só Reel interessa).
+        // A consulta completa (50 posts com filhos) pesava na cota da Meta e a varredura parava em 73% lendo 6 páginas.
+        const leve = c.lista === 'video';
+        const campos = (n) => `business_discovery.username(${h}){username,followers_count,media.limit(${n}){like_count,comments_count,view_count,caption,permalink,media_type,timestamp,media_product_type,media_url,thumbnail_url${leve ? '' : ',children.limit(20){media_type,media_url}'}}}`;
         let d;
-        try { d = await graph('GET', igId, { fields: campos(LIMITE_MIDIAS) }); }
+        try { d = await graph('GET', igId, { fields: campos(leve ? 25 : LIMITE_MIDIAS) }); }
         catch (e1) {
           // Conta grande: a Meta pede "reduce the amount of data". Repete com menos mídias antes de desistir.
           if (!/reduce the amount|amount of data|too large|1\b.*unknown error|An unknown error/i.test(`${e1?.meta?.mensagem_original || ''} ${e1?.message || ''}`) || e1?.meta?.tipo === 'limite' || e1?.meta?.tipo === 'token') throw e1;

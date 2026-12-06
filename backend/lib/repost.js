@@ -131,7 +131,8 @@ async function renovarMidia(item, deps = {}) {
   if (!deps.graph && meta.faltando && meta.faltando().filter((k) => k !== 'PUBLISH_SECRET').length) return item;
   const graph = deps.graph || meta.graph;
   const igId = deps.igId || meta.config().igId;
-  const d = await graph('GET', igId, { fields: `business_discovery.username(${h}){media.limit(50){permalink,media_type,media_url,thumbnail_url,children.limit(20){media_type,media_url}}}` });
+  // Reel: sem os filhos de carrossel (consulta mais leve na cota da Meta).
+  const d = await graph('GET', igId, { fields: `business_discovery.username(${h}){media.limit(50){permalink,media_type,media_url,thumbnail_url${item.tipo === 'reel' ? '' : ',children.limit(20){media_type,media_url}'}}}` });
   const alvo = String(item.permalink).replace(/\/+$/, '').replace(/^https?:\/\/(www\.)?/, '');
   const m = (d?.business_discovery?.media?.data || []).find((x) => String(x.permalink || '').replace(/\/+$/, '').replace(/^https?:\/\/(www\.)?/, '') === alvo);
   if (!m) return { ...item, renovado: false };
