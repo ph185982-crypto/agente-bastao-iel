@@ -34,6 +34,20 @@ function viral(item) {
   if (k < VIRAL.comentarios_sem_views) return { ok: false, motivo: `pouco comentário (${k})` };
   return { ok: true, pontos: Math.min(10, c / 20000) };
 }
+// Página de vídeo escolhida a dedo (07/12, Pedro: "não estão vindo vídeos reciclados"): a régua de 1 milhão secava a fila
+// (61 Reels no radar passavam e todos já tinham sido avaliados). Nas páginas da lista de vídeo, também entra o Reel que
+// teve 300 mil+ visualizações E pelo menos 3× o normal da própria página. Vem depois dos de 1 milhão (nota menor).
+const VIRAL_VIDEO = { views: 300000, vezes: 3, curtidas: 3000, comentarios: 20 };
+function viralRepost(item, { daVideo = paginasVideo().has(String(item?.conta?.handle || '').toLowerCase()) } = {}) {
+  const vr = viral(item);
+  if (vr.ok || !daVideo || item?.tipo !== 'reel') return vr;
+  const v = Number(item.visualizacoes) || 0; const c = Number(item.curtidas) || 0; const k = Number(item.comentarios) || 0;
+  const vezes = Number(item.vl_views ?? item.vl) || 0;
+  if (v < VIRAL_VIDEO.views || vezes < VIRAL_VIDEO.vezes) return vr;
+  if (c > 0 ? c < VIRAL_VIDEO.curtidas : k < VIRAL_VIDEO.comentarios * 3) return vr;
+  if (k < VIRAL_VIDEO.comentarios) return vr;
+  return { ok: true, pontos: Math.min(10, v / 500000), pagina_video: true };
+}
 const MAX_POR_PAGINA_DIA = 3; const DIAS_SEM_REPETIR = 30;
 const DIA = 86400000;
 const conta = () => ACCOUNT.ig_id;
@@ -53,7 +67,7 @@ const ehPortugues = (t) => (semAcento(t).match(PT) || []).length >= 3;
 function avaliar(item, { agora = Date.now(), paginasRepost = new Set(), paginasMotivacao = new Set() } = {}) {
   if (!item || item.descartado_em) return { ok: false, motivo: 'descartado' };
   if ((item.reciclado || []).length) return { ok: false, motivo: 'já reciclado' };
-  const vr = viral(item);
+  const vr = viralRepost(item);
   if (!vr.ok) return { ok: false, motivo: vr.motivo };
   const idade = agora - Date.parse(item.publicado_em || item.coletado_em || 0);
   if (idade > IDADE_MAX_D * DIA) return { ok: false, motivo: `velho (mais de ${IDADE_MAX_D} dias)` };
@@ -268,9 +282,9 @@ async function passo({ n, max = 4, agora = Date.now(), restanteMs = () => 60000,
   try { const P = require('./reciclagem/paginasRepost').PAGINAS; paginasRepost = new Set(P.map((p) => p.handle.toLowerCase())); paginasMotivacao = new Set(P.filter((p) => p.nicho === 'motivacao').map((p) => p.handle.toLowerCase())); } catch { /* sem lista */ }
   const fila0 = fila(lista, { agora, historico, porPaginaHoje, paginasRepost, paginasMotivacao, precisa: Math.min(n, max * 3) });
   // Quantos posts do radar passam na régua de 1 milhão (para o log: se for sempre perto de zero, faltam páginas maiores).
-  const virais = lista.filter((i) => viral(i).ok).length;
+  const virais = lista.filter((i) => viralRepost(i).ok).length;
   // Diagnóstico dos vídeos (o que o Pedro quer agora): quantos Reels virais há no radar e por que ficam fora da fila.
-  const reelsVirais = lista.filter((i) => i.tipo === 'reel' && viral(i).ok);
+  const reelsVirais = lista.filter((i) => i.tipo === 'reel' && viralRepost(i).ok);
   const porque = {}; for (const i of reelsVirais) { const av = avaliar(i, { agora, paginasRepost, paginasMotivacao }); if (!av.ok) { const k = String(av.motivo).replace(/\d[\d.,]*/g, 'N').slice(0, 60); porque[k] = (porque[k] || 0) + 1; } }
   const naFila = new Set(fila0.map((x) => x.item.id));
   const recentesP = new Set(historico.filter((hh) => agora - Date.parse(hh.em) <= DIAS_SEM_REPETIR * DIA).map((hh) => hh.permalink));
@@ -306,4 +320,4 @@ async function passo({ n, max = 4, agora = Date.now(), restanteMs = () => 60000,
   return { criados, barrados, candidatos: fila0.length, virais, no_radar: lista.length, formatos: criados.map((c) => c.formato), reels };
 }
 
-module.exports = { _zerarPaginasVideo: () => { _video = null; }, NICHOS_EN, FORA_EN, renovarMidia, semVisaoPermitido, viral, VIRAL, fundoAuto, FUNDO_PADRAO, LIMIAR_CLARO, avaliar, fila, montar, passo, ehPortugues, chaveAssunto, VL_MIN, VL_FOLGA, IDADE_MIN_H, IDADE_MAX_D, MAX_POR_PAGINA_DIA, DIAS_SEM_REPETIR, FORA };
+module.exports = { _zerarPaginasVideo: () => { _video = null; }, NICHOS_EN, FORA_EN, renovarMidia, semVisaoPermitido, viral, VIRAL, viralRepost, VIRAL_VIDEO, fundoAuto, FUNDO_PADRAO, LIMIAR_CLARO, avaliar, fila, montar, passo, ehPortugues, chaveAssunto, VL_MIN, VL_FOLGA, IDADE_MIN_H, IDADE_MAX_D, MAX_POR_PAGINA_DIA, DIAS_SEM_REPETIR, FORA };

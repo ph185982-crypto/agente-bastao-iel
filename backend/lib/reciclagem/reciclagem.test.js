@@ -182,6 +182,24 @@ test('coleta completa: guarda, classifica, avisa no celular UMA vez por dia e re
   assert.strictEqual((await C.listar({ idioma: 'en', agora: AGORA })).total, 1);
 });
 
+test('coleta completa: página recusada pela Meta fica 7 dias fora do rodízio e não ocupa a vaga das outras', async () => {
+  novo();
+  const g = graphFalsa({ boa1: { seguidores: 1000, posts: [post('b1')] }, boa2: { seguidores: 1000, posts: [post('b2')] } });
+  const graph = async (m, c, p) => { if (/username\(sumiu\)/.test(p.fields)) throw Object.assign(new Error('A Meta recusou.'), { meta: { tipo: 'outro', amigavel: 'A Meta recusou.', mensagem_original: 'Invalid user id' } }); return g.graph(m, c, p); };
+  const deps = { graph, igId: '17841', contas: contasTeste(['sumiu', 'recusada', 'boa1', 'boa2']), youtubeKey: '', fetcher: async () => ({ ok: false }), pedirJson: async () => ({ dados: { itens: [] } }), maxContas: 2 };
+  const r1 = await C.coletar({ deps, origem: 'cron', agora: AGORA });
+  assert.deepStrictEqual(r1.instagram.recusadas.map((x) => x.handle).sort(), ['recusada', 'sumiu'], 'as duas nunca lidas vão primeiro');
+  const est = await C.lerEstado(); assert.ok(est.recusadas_ig.sumiu && est.recusadas_ig.recusada, 'quarentena gravada');
+  g.chamadas.length = 0;
+  const r2 = await C.coletar({ deps, origem: 'cron', agora: AGORA + 3600000 });
+  assert.deepStrictEqual(g.chamadas.map((x) => x.handle).sort(), ['boa1', 'boa2'], 'na rodada seguinte as vagas vão para as páginas que a Meta lê');
+  assert.strictEqual(r2.instagram.em_quarentena, 2);
+  g.chamadas.length = 0;
+  await C.coletar({ deps, origem: 'cron', agora: AGORA + 8 * 86400000 });
+  assert.ok(g.chamadas.some((x) => x.handle === 'recusada'), 'depois de 7 dias a página é tentada de novo');
+  assert.ok(!C.recusaFixa({ tipo: 'limite', original: 'Application request limit reached' }), 'limite da Meta não põe a página em quarentena');
+});
+
 // ── Reciclagem ───────────────────────────────────────────────────────────────────
 const ITEM = { id: 'rc_0123456789abcdef', rede: 'instagram', conta: { handle: 'codiesanchez', nome: 'Codie Sanchez', pais: 'US', idioma: 'en' }, permalink: 'https://www.instagram.com/p/XYZ/', publicado_em: h(100), tipo: 'reel', curtidas: 50000, comentarios: 1200, visualizacoes: 900000, seguidores: 3300000, er: 0.016, vl: 4.2, tema: 'negócio chato dá dinheiro', mecanismo: 'historia', tese: 'Negócios simples e pouco glamourosos sustentam quem os opera com disciplina.', ponte_pedro: 'A lavanderia de bairro paga Simples, aluguel e maquininha como qualquer MEI brasileiro.' };
 
