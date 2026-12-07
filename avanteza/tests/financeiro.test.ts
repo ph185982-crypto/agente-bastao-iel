@@ -87,16 +87,17 @@ test("acesso: empresa para admin/revisor/membro com app; escrita só admin; Pess
   assert.equal(recusaDeEscrita(dono, "empresa", "lancamento.reclassificar"), null, "o dono reclassifica");
 });
 
-test("menu da equipe (etapa 5): cada papel vê só o que pode; Pessoal só o dono, como aba do Financeiro; Comercial como uma área", () => {
+test("menu da equipe (07/12): Início, Marketing, Comercial, Operações, Financeiro e Ajustes; cada papel vê só o que pode; Pessoal só o dono", () => {
   process.env.SSO_APPS = "vendas,crm";
   const rotulos = (s: Session) => menuEquipe(s).flatMap((g) => g.items.map((i) => i.label));
   const abas = (s: Session, l: string) => menuEquipe(s).flatMap((g) => g.items).find((i) => i.label === l)?.match?.map((a) => a.label);
-  assert.deepEqual(rotulos(dono), ["Início", "Operações", "Clientes", "Aprovações", "Relatórios", "Marketplaces", "Comercial", "Marketing", "Financeiro", "Rotinas", "Ajustes"]);
-  assert.ok(rotulos(dono).length <= 12, "cerca de 12 itens");
-  assert.deepEqual(menuEquipe(dono).map((g) => g.items.length), [5, 4, 2], "três blocos sem rótulo");
-  assert.deepEqual(abas(dono, "Financeiro"), ["Empresa", "Pessoal"]);
-  assert.deepEqual(abas(dono, "Aprovações"), ["Do cliente", "Da automação"]);
-  assert.deepEqual(abas(dono, "Relatórios"), ["Semanais", "Diários"]);
+  assert.deepEqual(rotulos(dono), ["Início", "Marketing", "Comercial", "Operações", "Financeiro", "Ajustes"]);
+  assert.ok(rotulos(dono).length <= 6, "menu resumido por departamento (07/12)");
+  assert.deepEqual(menuEquipe(dono).map((g) => g.items.length), [1, 4, 1], "Início, os quatro departamentos e Ajustes");
+  assert.deepEqual(abas(dono, "Financeiro"), ["Financeiro da empresa", "Financeiro pessoal"]);
+  const grupo = (s: Session, g: string) => menuEquipe(s).flatMap((x) => x.items).find((i) => i.label === "Operações")?.match?.filter((a) => a.grupo === g).map((a) => a.label);
+  assert.deepEqual(grupo(dono, "Aprovações"), ["Do cliente", "Da automação"]);
+  assert.deepEqual(grupo(dono, "Clientes"), ["Cadastro", "Relatórios semanais", "Relatórios diários"]);
   assert.deepEqual(abas(dono, "Ajustes"), ["Ajustes", "Usuários e acessos", "Simular contrato"]);
   assert.equal(menuEquipe(dono)[0].items[0].href, "/dashboards", "Início é o primeiro item");
   // Comercial: uma área só; as telas do Vendedor IA (Oportunidades, Leads…) ficam na página do Comercial e na busca
@@ -104,14 +105,15 @@ test("menu da equipe (etapa 5): cada papel vê só o que pode; Pessoal só o don
   assert.equal(com.href, "/comercial");
   assert.ok(!JSON.stringify(menuEquipe(dono)).includes("CRM antigo"));
   // Revisor: sem Comercial, sem Pessoal e sem Usuários/Simular
-  assert.deepEqual(rotulos(revisor), ["Início", "Operações", "Clientes", "Aprovações", "Relatórios", "Marketplaces", "Marketing", "Financeiro", "Rotinas", "Ajustes"]);
-  assert.deepEqual(abas(revisor, "Financeiro"), ["Empresa"]);
+  assert.deepEqual(rotulos(revisor), ["Início", "Marketing", "Operações", "Financeiro", "Ajustes"]);
+  assert.deepEqual(abas(revisor, "Financeiro"), ["Financeiro da empresa"]);
   assert.deepEqual(abas(revisor, "Ajustes"), ["Ajustes"]);
   assert.ok(!JSON.stringify(menuEquipe(revisor)).includes("/financeiro/pessoal"));
-  // Membro só com o app financeiro: Operações (Motor), Aprovações e Relatórios do cliente, Financeiro (sem Pessoal), Rotinas; sem Início/Dashboards
-  assert.deepEqual(rotulos(membroFin), ["Início", "Operações", "Aprovações", "Relatórios", "Financeiro", "Rotinas"]);
+  // Membro só com o app financeiro: Operações (Motor, com Aprovações e Relatórios do cliente e Rotinas), Financeiro (sem Pessoal)
+  assert.deepEqual(rotulos(membroFin), ["Início", "Operações", "Financeiro"]);
   assert.equal(menuEquipe(membroFin)[0].items[0].href, "/central", "sem Dashboards, Início é a Central");
-  assert.deepEqual(abas(membroFin, "Aprovações"), ["Do cliente"], "sem o app Marketplaces, sem a aba Da automação");
+  assert.deepEqual(grupo(membroFin, "Aprovações"), ["Do cliente"], "sem o app Marketplaces, sem a aba Da automação");
+  assert.deepEqual(grupo(membroFin, "Marketplaces"), [], "sem o app Marketplaces, sem Marketplaces");
   assert.ok(!JSON.stringify(menuEquipe(membroFin)).includes("/dashboards"));
   // Membro com Vendedor IA e Conteúdo
   assert.ok(rotulos(membroVendas).includes("Comercial"));

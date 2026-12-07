@@ -667,3 +667,7 @@ details.avancado[open] > summary { margin-bottom: 12px; }
 .subabas a { text-decoration: none; font-size: 14px; font-weight: 600; color: var(--muted); padding: 10px 2px; border-bottom: 2px solid transparent; }
 .subabas a:hover { color: var(--text); }
 .subabas a[aria-current="page"] { color: var(--text); font-weight: 800; border-bottom-color: currentColor; }
+/* Segunda linha de abas (grupo dentro de uma área, ex.: Operações → Marketplaces → Visão geral, Alertas, Auditoria). */
+.tabs.area-sub { margin: -6px 0 14px; padding: 0; border: 0; background: transparent; gap: 4px; }
+.tabs.area-sub a { padding: 6px 14px; font-weight: 600; color: var(--muted); }
+.tabs.area-sub a[aria-current="page"] { background: rgb(var(--tint) / 0.12); color: var(--text); font-weight: 800; }

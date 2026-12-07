@@ -16,7 +16,8 @@ function lembrarMenu(v: SidebarState) {
 
 /** `ext`: abre outro aplicativo (login único); usa <a> comum, sem pré-carregar a rota de redirecionamento. */
 /** `match`: abas da área (etapa 5). O item fica aceso em qualquer uma delas e, com duas ou mais, elas aparecem no topo da tela. */
-export type NavAba = { href: string; label: string; exact?: boolean };
+/** `grupo`: abas do mesmo grupo aparecem como uma aba só no topo (com o nome do grupo) e numa segunda linha dentro dela. */
+export type NavAba = { href: string; label: string; exact?: boolean; grupo?: string };
 export type NavItem = { href: string; label: string; icon: string; badge?: number; exact?: boolean; ext?: boolean; match?: NavAba[] };
 
 /** Tamanho do casamento do endereço com o link (0 = não casa): exato, ou prefixo seguido de "/". */
@@ -71,8 +72,14 @@ export function AppShell({
   const all = groups.flatMap((g) => g.items);
   const ativo = all.map((i) => ({ i, n: nota(i) })).filter((x) => x.n > 0).sort((a, b) => b.n - a.n)[0]?.i;
   const best = ativo?.href;
-  const abas = ativo?.match && ativo.match.length > 1 ? ativo.match : null;
-  const abaAtual = abas ? abas.map((a) => ({ a, n: casa(path, a) })).filter((x) => x.n > 0).sort((a, b) => b.n - a.n)[0]?.a.href : undefined;
+  const todas = ativo?.match ?? [];
+  const atual = todas.map((a) => ({ a, n: casa(path, a) })).filter((x) => x.n > 0).sort((a, b) => b.n - a.n)[0]?.a;
+  // Topo: uma aba por grupo (a primeira do grupo, com o nome do grupo) e as abas soltas; segunda linha: o grupo atual.
+  const topo: NavAba[] = [];
+  for (const a of todas) if (!a.grupo) topo.push(a); else if (!topo.some((t) => t.grupo === a.grupo)) topo.push({ ...a, label: a.grupo });
+  const abas = topo.length > 1 ? topo : null;
+  const abaAtual = atual ? (atual.grupo ? topo.find((t) => t.grupo === atual.grupo)?.href : atual.href) : undefined;
+  const sub = atual?.grupo ? todas.filter((a) => a.grupo === atual.grupo) : [];
 
   useEffect(() => setOpen(false), [path]);
   // O menu por departamentos é comprido: deixa o item da página atual à vista dentro da lista rolável.
@@ -167,6 +174,11 @@ export function AppShell({
           {abas && (
             <nav className="tabs area-abas" aria-label={ativo!.label}>
               {abas.map((a) => <Link key={a.href} href={a.href} aria-current={a.href === abaAtual ? "page" : undefined}>{a.label}</Link>)}
+            </nav>
+          )}
+          {sub.length > 1 && (
+            <nav className="tabs area-sub" aria-label={atual!.grupo}>
+              {sub.map((a) => <Link key={a.href} href={a.href} aria-current={a.href === atual!.href ? "page" : undefined}>{a.label}</Link>)}
             </nav>
           )}
           {children}

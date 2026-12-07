@@ -14,11 +14,11 @@ const dono: Session = { email: "dono@avanteza.com.br", role: "admin", apps: [], 
 const operador: Session = { email: "op@avanteza.com.br", role: "operador", apps: [], name: "Op" };
 const ler = (f: string) => readFileSync(new URL(`../${f}`, import.meta.url), "utf8");
 
-test("operador: Operações (com as abas que ele abre) e Aprovações", () => {
+test("operador: só Operações, com as abas que ele abre (Aprovações do cliente dentro)", () => {
   const areas = areasVisiveis(operador);
-  assert.deepEqual(areas.map((a) => a.label), ["Operações", "Aprovações"]);
+  assert.deepEqual(areas.map((a) => a.label), ["Operações"]);
   assert.deepEqual(areas.map((a) => a.abas.map((x) => x.href)), [
-    ["/operacoes/quadro", "/operacoes", "/operacoes/agenda", "/operacoes/carteira", "/operacoes/ferramentas"], ["/operacoes/aprovacoes"]]);
+    ["/operacoes/quadro", "/operacoes", "/operacoes/agenda", "/operacoes/carteira", "/operacoes/aprovacoes", "/operacoes/ferramentas"]]);
   assert.ok(!paginasDoMenu(operador).some((p) => /^\/clientes|^\/aprovacoes$|playbooks|configuracoes|entregas|onboarding|capturas/.test(p.href)));
 });
 
@@ -32,20 +32,21 @@ test("a área e a aba do endereço: as telas fora do menu acendem a área certa"
   assert.equal(onde("/operacoes/quadro"), "Operações/Quadro");
   assert.equal(onde("/operacoes/carteira/abc"), "Operações/Carteira");
   assert.equal(onde("/operacoes/ferramentas"), "Operações/Ferramentas");
-  assert.equal(onde("/operacoes/aprovacoes/1"), "Aprovações/Do cliente");
-  assert.equal(onde("/aprovacoes"), "Aprovações/Da automação");
-  assert.equal(onde("/relatorios"), "Relatórios/Diários");
-  assert.equal(onde("/operacoes/relatorios/9"), "Relatórios/Semanais");
-  assert.equal(onde("/"), "Marketplaces/Visão geral");
-  assert.equal(onde("/alertas"), "Marketplaces/Alertas");
-  assert.equal(onde("/financeiro/pessoal"), "Financeiro/Pessoal");
-  assert.equal(onde("/financeiro/lancamentos"), "Financeiro/Empresa");
-  assert.equal(onde("/operacoes/playbooks"), "Rotinas/Rotinas");
+  assert.equal(onde("/operacoes/aprovacoes/1"), "Operações/Do cliente");
+  assert.equal(onde("/aprovacoes"), "Operações/Da automação");
+  assert.equal(onde("/relatorios"), "Operações/Relatórios diários");
+  assert.equal(onde("/operacoes/relatorios/9"), "Operações/Relatórios semanais");
+  assert.equal(onde("/"), "Operações/Visão geral");
+  assert.equal(onde("/alertas"), "Operações/Alertas");
+  assert.equal(onde("/financeiro/pessoal"), "Financeiro/Financeiro pessoal");
+  assert.equal(onde("/financeiro/lancamentos"), "Financeiro/Financeiro da empresa");
+  assert.equal(onde("/operacoes/playbooks"), "Operações/Rotinas");
   assert.equal(onde("/configuracoes/simular-contrato"), "Ajustes/Simular contrato");
   assert.equal(onde("/usuarios"), "Ajustes/Usuários e acessos");
   // O menu leva as abas para o AppShell (acender o item e desenhar as abas no topo)
   const hoje = menuEquipe(dono).flatMap((g) => g.items).find((i) => i.label === "Operações")!;
-  assert.equal(hoje.match!.length, 8);
+  assert.equal(hoje.match!.length, 17);
+  assert.match(ler("src/components/shell/AppShell.tsx"), /className="tabs area-sub"/, "segunda linha para os grupos");
   assert.match(ler("src/components/shell/AppShell.tsx"), /className="tabs area-abas"/);
 });
 

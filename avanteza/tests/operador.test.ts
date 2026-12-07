@@ -28,11 +28,11 @@ test("sessão de operador é assinada e lida com o papel certo (não vira admini
   assert.equal(s?.role, "operador");
 });
 
-test("menu do operador: só Operações (Quadro, Hoje, Agenda, Carteira, Ferramentas) e Aprovações", () => {
+test("menu do operador: só Operações (Quadro, Hoje, Agenda, Carteira, Aprovações do cliente, Ferramentas)", () => {
   const itens = menuEquipe(op).flatMap((g) => g.items.map((i) => i.label));
-  assert.deepEqual(itens, ["Operações", "Aprovações"]);
+  assert.deepEqual(itens, ["Operações"]);
   const paginas = paginasDoMenu(op).map((p) => p.href);
-  assert.deepEqual(paginas, ["/operacoes/quadro", "/operacoes", "/operacoes/agenda", "/operacoes/carteira", "/operacoes/ferramentas", "/operacoes/aprovacoes"], "a busca rápida também só oferece essas telas");
+  assert.deepEqual(paginas, ["/operacoes/quadro", "/operacoes", "/operacoes/agenda", "/operacoes/carteira", "/operacoes/aprovacoes", "/operacoes/ferramentas"], "a busca rápida também só oferece essas telas");
   assert.deepEqual(acoesRapidas(op), [], "nem 'Simular contrato' nem 'Importar conversa'");
 });
 

@@ -100,16 +100,18 @@ test("acesso: admin escreve; revisor lê; membro só com o app; cliente nunca", 
   assert.match(recusaDeEscrita(membroVendas)!, /não tem acesso/);
 });
 
-test("menu (etapa 5 + Aline): Operações reúne Quadro, Hoje, Agenda, Carteira, Ferramentas, Entregas, Onboarding e Conversas importadas", () => {
+test("menu (07/12): Operações reúne Quadro, Hoje, Agenda, Carteira, Clientes, Marketplaces, Aprovações, Entregas, Rotinas e Ferramentas", () => {
   const hoje = (s: Session) => menuEquipe(s).flatMap((g) => g.items).find((i) => i.label === "Operações")!;
-  const motor = ["Quadro=/operacoes/quadro", "Hoje=/operacoes", "Agenda=/operacoes/agenda", "Carteira=/operacoes/carteira", "Ferramentas=/operacoes/ferramentas"];
-  const resto = ["Onboarding=/operacoes/onboarding", "Conversas importadas=/operacoes/capturas"];
-  assert.deepEqual(hoje(dono).match!.map((a) => `${a.label}=${a.href}`), [...motor, "Entregas=/operacoes/entregas", ...resto]);
-  assert.deepEqual(hoje(membroVendas).match!.map((a) => `${a.label}=${a.href}`), [...motor, ...resto], "sem o app Entregas, sem a aba");
-  assert.deepEqual(hoje(membroEnt).match!.map((a) => a.label).includes("Entregas"), true);
+  const topo = (s: Session) => [...new Set(hoje(s).match!.map((a) => a.grupo ?? a.label))];
+  assert.deepEqual(topo(dono), ["Quadro", "Hoje", "Agenda", "Carteira", "Clientes", "Marketplaces", "Aprovações", "Entregas", "Rotinas", "Ferramentas"]);
+  const grupo = (s: Session, g: string) => hoje(s).match!.filter((a) => a.grupo === g).map((a) => `${a.label}=${a.href}`);
+  assert.deepEqual(grupo(dono, "Clientes"), ["Cadastro=/clientes", "Relatórios semanais=/operacoes/relatorios", "Relatórios diários=/relatorios"]);
+  assert.deepEqual(grupo(dono, "Marketplaces"), ["Visão geral=/", "Alertas=/alertas", "Auditoria=/auditoria"]);
+  assert.deepEqual(grupo(dono, "Entregas"), ["Entregas=/operacoes/entregas", "Onboarding=/operacoes/onboarding", "Conversas importadas=/operacoes/capturas"]);
+  assert.deepEqual(grupo(membroVendas, "Entregas"), ["Onboarding=/operacoes/onboarding", "Conversas importadas=/operacoes/capturas"], "sem o app Entregas, sem a aba Entregas");
+  assert.equal(grupo(membroEnt, "Entregas")[0], "Entregas=/operacoes/entregas");
   assert.equal(hoje(dono).href, "/operacoes/quadro", "o item abre o Quadro; as abas acendem o item pelo match");
-  const rotinas = menuEquipe(dono).flatMap((g) => g.items).find((i) => i.label === "Rotinas")!;
-  assert.equal(rotinas.href, "/operacoes/playbooks", "Playbooks virou Rotinas (mesma rota)");
+  assert.ok(hoje(dono).match!.some((a) => a.label === "Rotinas" && a.href === "/operacoes/playbooks"), "Rotinas virou aba de Operações (mesma rota)");
   assert.deepEqual(departamentosVisiveis(membroVendas).map((d) => d.id), ["operacoes", "comercial"]);
 });
 

@@ -11,7 +11,8 @@ import { decisaoOperador } from "@/lib/operador";
 import { departamento } from "./departamentos";
 
 /** `semBusca`: fica fora da busca (Ctrl/Cmd+K), ex.: Simular contrato. */
-export interface Aba { href: string; label: string; exact?: boolean; semBusca?: boolean }
+/** `grupo`: abas do mesmo grupo viram uma só aba no topo (com o nome do grupo) e uma segunda linha dentro dela. */
+export interface Aba { href: string; label: string; exact?: boolean; semBusca?: boolean; grupo?: string }
 export interface Area {
   id: string;
   label: string;
@@ -32,6 +33,10 @@ const ajustes: Vis = (s) => s.role === "admin" || s.role === "reviewer" || s.app
 interface Def { id: string; label: string; icon: string; bloco: 1 | 2 | 3; vis?: Vis; abas: (Aba & { vis?: Vis })[] }
 
 function definicoes(): Def[] {
+  // 07/12 (pedido do dono): o menu lateral fica Início · Marketing · Comercial · Operações · Financeiro · Ajustes.
+  // Clientes (com os relatórios), Marketplaces, Aprovações e Rotinas viraram abas de Operações; abas com o mesmo
+  // `grupo` aparecem como UMA aba no topo e, dentro dela, numa segunda linha (ex.: Marketplaces → Visão geral, Alertas…).
+  const motor = podeVerMotor;
   return [
     {
       id: "inicio", label: "Início", icon: "dashboard", bloco: 1,
@@ -40,56 +45,37 @@ function definicoes(): Def[] {
         { href: "/central", label: "Todas as ferramentas", exact: true },
       ],
     },
-    {
-      // 07/12 (chegada da Aline): a área vira "Operações", com o Quadro de atividades na frente e Ferramentas no fim.
-      id: "hoje", label: "Operações", icon: "check", bloco: 1, vis: podeVerMotor,
-      abas: [
-        { href: "/operacoes/quadro", label: "Quadro" },
-        { href: "/operacoes", label: "Hoje", exact: true },
-        { href: "/operacoes/agenda", label: "Agenda" },
-        { href: "/operacoes/carteira", label: "Carteira" },
-        { href: "/operacoes/ferramentas", label: "Ferramentas", vis: (s) => s.role !== "reviewer" },
-        { href: "/operacoes/entregas", label: "Entregas", vis: podeVerEntregas },
-        { href: "/operacoes/onboarding", label: "Onboarding" },
-        { href: "/operacoes/capturas", label: "Conversas importadas" },
-      ],
-    },
-    {
-      id: "clientes", label: "Clientes", icon: "users", bloco: 1, vis: marketplaces,
-      abas: [{ href: "/clientes", label: "Clientes" }],
-    },
-    {
-      id: "aprovacoes", label: "Aprovações", icon: "check", bloco: 1,
-      abas: [
-        { href: "/operacoes/aprovacoes", label: "Do cliente", vis: podeVerMotor },
-        { href: "/aprovacoes", label: "Da automação", vis: marketplaces },
-      ],
-    },
-    {
-      id: "relatorios", label: "Relatórios", icon: "chart", bloco: 1,
-      abas: [
-        { href: "/operacoes/relatorios", label: "Semanais", vis: podeVerMotor },
-        { href: "/relatorios", label: "Diários", vis: marketplaces },
-      ],
-    },
-    {
-      id: "marketplaces", label: "Marketplaces", icon: "store", bloco: 2, vis: marketplaces,
-      abas: [
-        { href: "/", label: "Visão geral", exact: true },
-        { href: "/alertas", label: "Alertas" },
-        { href: "/auditoria", label: "Auditoria" },
-      ],
-    },
-    { id: "comercial", label: "Comercial", icon: "briefcase", bloco: 2, vis: (s) => Boolean(departamento("comercial", s)), abas: [{ href: "/comercial", label: "Comercial", exact: true }] },
     { id: "marketing", label: "Marketing", icon: "megaphone", bloco: 2, vis: (s) => Boolean(departamento("marketing", s)), abas: [{ href: "/marketing", label: "Marketing" }] },
+    { id: "comercial", label: "Comercial", icon: "briefcase", bloco: 2, vis: (s) => Boolean(departamento("comercial", s)), abas: [{ href: "/comercial", label: "Comercial", exact: true }] },
+    {
+      id: "hoje", label: "Operações", icon: "check", bloco: 2,
+      abas: [
+        { href: "/operacoes/quadro", label: "Quadro", vis: motor },
+        { href: "/operacoes", label: "Hoje", exact: true, vis: motor },
+        { href: "/operacoes/agenda", label: "Agenda", vis: motor },
+        { href: "/operacoes/carteira", label: "Carteira", vis: motor },
+        { href: "/clientes", label: "Cadastro", grupo: "Clientes", vis: marketplaces },
+        { href: "/operacoes/relatorios", label: "Relatórios semanais", grupo: "Clientes", vis: motor },
+        { href: "/relatorios", label: "Relatórios diários", grupo: "Clientes", vis: marketplaces },
+        { href: "/", label: "Visão geral", exact: true, grupo: "Marketplaces", vis: marketplaces },
+        { href: "/alertas", label: "Alertas", grupo: "Marketplaces", vis: marketplaces },
+        { href: "/auditoria", label: "Auditoria", grupo: "Marketplaces", vis: marketplaces },
+        { href: "/operacoes/aprovacoes", label: "Do cliente", grupo: "Aprovações", vis: motor },
+        { href: "/aprovacoes", label: "Da automação", grupo: "Aprovações", vis: marketplaces },
+        { href: "/operacoes/entregas", label: "Entregas", grupo: "Entregas", vis: podeVerEntregas },
+        { href: "/operacoes/onboarding", label: "Onboarding", grupo: "Entregas", vis: motor },
+        { href: "/operacoes/capturas", label: "Conversas importadas", grupo: "Entregas", vis: motor },
+        { href: "/operacoes/playbooks", label: "Rotinas", vis: motor },
+        { href: "/operacoes/ferramentas", label: "Ferramentas", vis: (s) => motor(s) && s.role !== "reviewer" },
+      ],
+    },
     {
       id: "financeiro", label: "Financeiro", icon: "wallet", bloco: 2, vis: podeVerFinanceiro,
       abas: [
-        { href: "/financeiro", label: "Empresa" },
-        { href: "/financeiro/pessoal", label: "Pessoal", vis: podeVerPessoal },
+        { href: "/financeiro", label: "Financeiro da empresa" },
+        { href: "/financeiro/pessoal", label: "Financeiro pessoal", vis: podeVerPessoal },
       ],
     },
-    { id: "rotinas", label: "Rotinas", icon: "list", bloco: 3, vis: podeVerMotor, abas: [{ href: "/operacoes/playbooks", label: "Rotinas" }] },
     {
       id: "ajustes", label: "Ajustes", icon: "settings", bloco: 3,
       abas: [
@@ -109,7 +95,7 @@ export function areasVisiveis(sess: Session | null): Area[] {
   const out: Area[] = [];
   for (const d of definicoes()) {
     if (d.vis && !d.vis(sess)) continue;
-    const abas = d.abas.filter((a) => (!a.vis || a.vis(sess)) && liberada(a.href)).map(({ href, label, exact, semBusca }) => ({ href, label, exact, semBusca }));
+    const abas = d.abas.filter((a) => (!a.vis || a.vis(sess)) && liberada(a.href)).map(({ href, label, exact, semBusca, grupo }) => ({ href, label, exact, semBusca, grupo }));
     if (!abas.length) continue;
     out.push({ id: d.id, label: d.label, icon: d.icon, bloco: d.bloco, href: abas[0].href, exact: abas[0].exact, abas });
   }

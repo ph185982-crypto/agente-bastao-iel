@@ -52,17 +52,17 @@ export function Cabecalho({ escopo, aba, mes, podePessoal, seletorMes = true }: 
   const ehAtual = mes === mesDe(hojeBrasilia());
   return (
     <>
-      <PageHeader eyebrow={escopo === "pessoal" ? "Só você vê" : undefined} title={escopo === "pessoal" ? "Pessoal" : "Financeiro"}>
+      <PageHeader
+        eyebrow={escopo === "pessoal" ? "Só você vê" : undefined}
+        title={escopo === "pessoal" ? "Pessoal" : "Financeiro"}
+        actions={podePessoal ? (escopo === "pessoal"
+          ? <Link className="btn btn-ghost" href="/financeiro">← Financeiro da empresa</Link>
+          : <Link className="btn" href="/financeiro/pessoal">Financeiro pessoal →</Link>) : undefined}
+      >
         <p className="muted small" style={{ marginTop: 6 }}>
           {escopo === "pessoal" ? "Separado da empresa: revisores e membros nunca veem esta área." : "Escopo: empresa Avanteza (o pessoal fica em outra área). Mesma base do Max, no WhatsApp."}
         </p>
       </PageHeader>
-      {podePessoal && (
-        <nav className="tabs escopo" aria-label="Área">
-          <Link href="/financeiro" aria-current={escopo === "empresa" ? "page" : undefined}>Empresa</Link>
-          <Link href="/financeiro/pessoal" aria-current={escopo === "pessoal" ? "page" : undefined}>Pessoal</Link>
-        </nav>
-      )}
       <nav className="tabs wrap" aria-label="Seções do Financeiro">
         {abasDoEscopo(escopo).map((a) => (
           <Link key={a.id} href={hrefAba(escopo, a.id, mes === mesDe(hojeBrasilia()) ? undefined : mes)} aria-current={a.id === aba ? "page" : undefined}>{a.rotulo}</Link>
