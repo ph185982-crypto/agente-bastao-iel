@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { HAS_DB, resetSchema, closeDb, mkClient } from "./_mapa-fixtures";
 import { rawQuery } from "../src/lib/db/client";
 import type { Session } from "../src/lib/session";
-import { COLUNAS, validarAtividade, agruparPorColuna, nomeDoLink, type Atividade } from "../src/lib/operacoes/quadro-base";
+import { COLUNAS, CORES, corDaEmpresa, validarAtividade, agruparPorColuna, nomeDoLink, type Atividade } from "../src/lib/operacoes/quadro-base";
 import { validarAcesso } from "../src/lib/operacoes/acessos-base";
 import { podeUsarAcessos } from "../src/lib/operacoes/acessos";
 import { podeTrabalharMotor } from "../src/lib/motor/acesso";
@@ -47,6 +47,15 @@ test("validarAtividade: nome e empresa obrigatórios; links http; limpa checklis
   assert.equal(validarAtividade({ title: "x", client_id: CLI, attachments: muitos }).ok, false);
 });
 
+test("cor da empresa: a escolhida vale; sem escolha, sempre a mesma cor da paleta para a mesma empresa", () => {
+  assert.equal(corDaEmpresa(CLI, 142), 142);
+  assert.equal(corDaEmpresa(CLI, 999), corDaEmpresa(CLI), "cor fora da paleta vira a automática");
+  assert.equal(corDaEmpresa(CLI), corDaEmpresa(CLI));
+  assert.ok(CORES.some((c) => c.hue === corDaEmpresa(CLI)));
+  const usadas = new Set(Array.from({ length: 40 }, (_, i) => corDaEmpresa(`${CLI.slice(0, -2)}${String(i).padStart(2, "0")}`)));
+  assert.ok(usadas.size >= 8, "empresas diferentes ganham cores variadas");
+});
+
 test("agruparPorColuna: cada atividade na sua coluna", () => {
   const a = (id: string, status: Atividade["status"]) => ({ id, status }) as Atividade;
   const g = agruparPorColuna([a("1", "planejada"), a("2", "bloqueada"), a("3", "planejada"), a("4", "concluida")]);
@@ -82,7 +91,7 @@ test("rotas /api/operacoes: todas exigem sessão de trabalho; escrita confere a 
   const rotas: string[] = [];
   const andar = (d: string) => { for (const f of readdirSync(d)) { const p = join(d, f); if (statSync(p).isDirectory()) andar(p); else if (f === "route.ts") rotas.push(p); } };
   andar(raiz);
-  assert.equal(rotas.length, 5);
+  assert.equal(rotas.length, 6);
   for (const f of rotas) {
     const src = readFileSync(f, "utf8");
     const handlers = [...src.matchAll(/export async function (GET|POST|PATCH|DELETE)/g)].map((m) => m[1]);
@@ -148,6 +157,12 @@ test("banco: criar, mover (bloqueado com motivo, concluído com data), marcar ch
   assert.deepEqual((await q.listarQuadro({ responsavel: ALINE })).map((x) => x.title), ["Cadastrar 12 anúncios"]);
   assert.deepEqual((await q.listarQuadro({ responsavel: "sem" })).map((x) => x.title), ["Sem dono"]);
   assert.deepEqual((await q.listarQuadro({ cliente: B })).map((x) => x.title), ["Sem dono"]);
+
+  await q.salvarCorEmpresa("aline@avanteza.com.br", A, 330);
+  assert.equal((await q.obterAtividade(id))!.client_cor, 330);
+  await assert.rejects(() => q.salvarCorEmpresa("aline@avanteza.com.br", A, 7), /Cor inválida/);
+  await q.salvarCorEmpresa("aline@avanteza.com.br", A, null);
+  assert.equal((await q.obterAtividade(id))!.client_cor, null);
 
   await q.arquivarAtividade("aline@avanteza.com.br", id);
   assert.ok(!(await q.listarQuadro()).some((x) => x.id === id), "arquivada sai do quadro");

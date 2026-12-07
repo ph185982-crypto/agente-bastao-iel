@@ -10,10 +10,25 @@ export const COLUNAS: { status: StatusQuadro; rotulo: string }[] = [
 ];
 export const isStatusQuadro = (v: unknown): v is StatusQuadro => typeof v === "string" && COLUNAS.some((c) => c.status === v);
 
+/** Cores das empresas no quadro (matiz HSL). A tela pinta o cartão com um tom claro dessa cor e uma faixa à esquerda. */
+export const CORES: { hue: number; nome: string }[] = [
+  { hue: 212, nome: "Azul" }, { hue: 4, nome: "Vermelho" }, { hue: 142, nome: "Verde" }, { hue: 30, nome: "Laranja" },
+  { hue: 272, nome: "Roxo" }, { hue: 176, nome: "Turquesa" }, { hue: 330, nome: "Rosa" }, { hue: 48, nome: "Amarelo" },
+  { hue: 236, nome: "Anil" }, { hue: 96, nome: "Lima" }, { hue: 196, nome: "Céu" }, { hue: 14, nome: "Terracota" },
+];
+export const isCor = (v: unknown): v is number => typeof v === "number" && CORES.some((c) => c.hue === v);
+/** Cor da empresa: a escolhida na Carteira ou, sem escolha, uma fixa calculada pelo id (sempre a mesma para a empresa). Pura. */
+export function corDaEmpresa(clientId: string, cor?: number | null): number {
+  if (isCor(cor)) return cor;
+  let h = 0;
+  for (const ch of String(clientId)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return CORES[h % CORES.length].hue;
+}
+
 export interface ItemChecklist { t: string; ok: boolean }
 export interface Anexo { titulo: string; url: string }
 export interface Atividade {
-  id: string; client_id: string; client_name: string; title: string; description: string | null; status: StatusQuadro;
+  id: string; client_id: string; client_name: string; client_cor: number | null; title: string; description: string | null; status: StatusQuadro;
   due_date: string | null; assignee_id: string | null; assignee_name: string | null; priority: number; origin: string;
   checklist: ItemChecklist[]; attachments: Anexo[]; blocked_reason: string | null; completed_at: string | null; visible_to_client: boolean;
 }

@@ -56,6 +56,7 @@ const EVENTOS: Record<string, string> = {
   quadro_movida: "Atividade movida de coluna",
   quadro_checklist: "Item do checklist marcado",
   quadro_arquivada: "Atividade arquivada",
+  cliente_cor: "Cor da empresa no quadro alterada",
   acesso_criado: "Acesso cadastrado",
   acesso_editado: "Acesso alterado",
   acesso_removido: "Acesso removido",

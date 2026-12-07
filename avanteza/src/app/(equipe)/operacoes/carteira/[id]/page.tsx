@@ -7,7 +7,8 @@ import { requireUser } from "@/lib/auth";
 import { rawQuery } from "@/lib/db/client";
 import { PageHeader } from "@/components/shell/GlassCard";
 import { Acessos } from "@/components/operacoes/Acessos";
-import { podeVerMotor } from "@/lib/motor/acesso";
+import { podeTrabalharMotor, podeVerMotor } from "@/lib/motor/acesso";
+import { CorEmpresa } from "@/components/operacoes/CorEmpresa";
 import { isUuid, listarQuadro, type Atividade } from "@/lib/operacoes/quadro";
 import { listarAcessos, podeUsarAcessos, type Acesso } from "@/lib/operacoes/acessos";
 import { AVISO_BANCO, faltaAtualizarBanco } from "@/lib/operacoes/banco";
@@ -25,8 +26,8 @@ export default async function ClienteCarteira({ params }: { params: Promise<{ id
   if (!podeVerMotor(sess)) redirect("/central");
   const { id } = await params;
   if (!isUuid(id)) notFound();
-  const [cli] = await rawQuery<{ id: string; name: string; contact_name: string | null; contact_phone: string | null; contact_email: string | null; drive_folder_id: string | null; drive_folder_ids: string[] | null; gerente: string | null }>(
-    `select c.id, c.name, c.contact_name, c.contact_phone, c.contact_email, c.drive_folder_id, c.drive_folder_ids, coalesce(u.name, u.email) as gerente
+  const [cli] = await rawQuery<{ id: string; name: string; contact_name: string | null; contact_phone: string | null; contact_email: string | null; drive_folder_id: string | null; drive_folder_ids: string[] | null; gerente: string | null; cor: number | null }>(
+    `select c.id, c.name, c.contact_name, c.contact_phone, c.contact_email, c.drive_folder_id, c.drive_folder_ids, c.cor, coalesce(u.name, u.email) as gerente
        from avanteza.clients c left join avanteza.admins u on u.id = c.manager_id where c.id = $1 and c.active`,
     [id],
   );
@@ -52,6 +53,12 @@ export default async function ClienteCarteira({ params }: { params: Promise<{ id
           {[cli.contact_name && `Contato: ${cli.contact_name}`, cli.contact_phone, cli.contact_email, cli.gerente && `Responsável: ${cli.gerente}`].filter(Boolean).join(" · ") || "Sem contato cadastrado."}
         </p>
       </PageHeader>
+      {!aviso && (
+        <div className="op-cor-linha">
+          <span className="small muted">Cor no quadro</span>
+          <CorEmpresa clientId={cli.id} inicial={cli.cor} leitura={!podeTrabalharMotor(sess)} />
+        </div>
+      )}
 
       <section className="mt-sec">
         <h2>Contas conectadas</h2>

@@ -35,11 +35,30 @@ body:has(.op-tela) .op-acesso, body:has(.op-tela) .card { border-color: var(--ha
 .op-novo-col { all: unset; cursor: pointer; color: var(--muted); font-size: 14px; padding: 8px 6px; border-radius: 8px; min-height: var(--avz-tap); display: flex; align-items: center; gap: 6px; }
 .op-novo-col:hover, .op-novo-col:focus-visible { background: rgb(var(--tint) / 0.06); color: var(--text); }
 
+/* Cada cartão leva a cor da empresa (--cor = matiz HSL, vem do cartão): fundo bem claro + faixa à esquerda. Escuro: tom fechado. */
 .op-card {
-  all: unset; box-sizing: border-box; display: block; width: 100%; cursor: pointer; background: var(--solid);
-  border: 1px solid var(--hairline); border-radius: 10px; padding: 10px 12px; transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  --cor: 212;
+  box-sizing: border-box; display: block; width: 100%; cursor: pointer; text-align: left; font: inherit; color: var(--text);
+  background: hsl(var(--cor) 38% 22%); border: 1px solid hsl(var(--cor) 40% 32%); border-left: 4px solid hsl(var(--cor) 60% 58%);
+  border-radius: 10px; padding: 10px 12px; transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
-.op-card:hover, .op-card:focus-visible { border-color: var(--glass-border); box-shadow: var(--shadow-sm); }
+:root[data-theme="light"] .op-card { background: hsl(var(--cor) 85% 96%); border-color: hsl(var(--cor) 50% 86%); border-left-color: hsl(var(--cor) 62% 46%); }
+.op-card:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+.op-card .cli { color: hsl(var(--cor) 70% 76%) !important; }
+:root[data-theme="light"] .op-card .cli { color: hsl(var(--cor) 65% 30%) !important; }
+.op-mover {
+  margin-top: 8px; width: 100%; min-height: 0; height: 32px; padding: 0 8px; font-size: 12px; font-weight: 700;
+  border-radius: 8px; border: 1px solid var(--hairline); background: var(--solid); color: var(--text); cursor: pointer;
+}
+.op-cor-linha { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 12px; }
+.op-cores { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.op-cor {
+  --cor: 212; width: 28px; height: 28px; min-height: 0; padding: 0; border-radius: 50%; cursor: pointer;
+  background: hsl(var(--cor) 62% 50%); border: 2px solid var(--solid); box-shadow: 0 0 0 1px var(--hairline);
+}
+.op-cor.ativa { box-shadow: 0 0 0 2px var(--heading); }
+.op-cor:disabled { cursor: default; }
+.op-card:hover { box-shadow: var(--shadow-sm); }
 .op-card[draggable="true"] { cursor: grab; }
 .op-card .cli { font-size: 12px; font-weight: 800; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
 .op-card .tit { font-weight: 700; line-height: 1.35; margin-top: 2px; word-break: break-word; color: var(--text); }

@@ -983,3 +983,6 @@ create table if not exists avanteza.acessos (
   atualizado_em timestamptz not null default now()
 );
 create index if not exists acessos_cliente_idx on avanteza.acessos(client_id, posicao, nome);
+
+-- Operações: cor da empresa nos cartões do quadro (matiz 0–359; vazio = cor automática pelo id)
+alter table avanteza.clients add column if not exists cor smallint;

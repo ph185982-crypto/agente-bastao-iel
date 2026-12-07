@@ -6,13 +6,13 @@
 import { rawQuery } from "../db/client";
 
 export * from "./quadro-base";
-import { isStatusQuadro, isUuid, validarAtividade, type Atividade, type DadosAtividade, type StatusQuadro } from "./quadro-base";
+import { isCor, isStatusQuadro, isUuid, validarAtividade, type Atividade, type DadosAtividade, type StatusQuadro } from "./quadro-base";
 
 async function audit(actor: string, event: string, clientId: string | null, details: Record<string, unknown> = {}) {
   await rawQuery("insert into avanteza.audit_log (event, actor, client_id, details) values ($1,$2,$3,$4)", [event, actor, clientId, JSON.stringify(details)]);
 }
 
-const COLS = `a.id, a.client_id, c.name as client_name, a.title, a.description, a.status, a.due_date::text as due_date, a.assignee_id,
+const COLS = `a.id, a.client_id, c.name as client_name, c.cor as client_cor, a.title, a.description, a.status, a.due_date::text as due_date, a.assignee_id,
   coalesce(u.name, u.email) as assignee_name, a.priority, a.origin, a.checklist, a.attachments, a.blocked_reason, a.completed_at, a.visible_to_client`;
 const FROM = `from avanteza.plan_actions a join avanteza.clients c on c.id = a.client_id left join avanteza.admins u on u.id = a.assignee_id`;
 
@@ -121,4 +121,13 @@ export async function arquivarAtividade(actor: string, id: string): Promise<void
   const r = await rawQuery<{ client_id: string }>("update avanteza.plan_actions set archived_at = now(), updated_at = now() where id = $1 and archived_at is null returning client_id", [id]);
   if (!r.length) throw new Error("Atividade não encontrada.");
   await audit(actor, "quadro_arquivada", r[0].client_id, { id });
+}
+
+/** Cor da empresa nos cartões (uma das CORES) ou null para voltar à automática. */
+export async function salvarCorEmpresa(actor: string, clientId: string, cor: number | null): Promise<void> {
+  if (!isUuid(clientId)) throw new Error("Empresa não encontrada.");
+  if (cor !== null && !isCor(cor)) throw new Error("Cor inválida.");
+  const r = await rawQuery<{ id: string }>("update avanteza.clients set cor = $2 where id = $1 returning id", [clientId, cor]);
+  if (!r.length) throw new Error("Empresa não encontrada.");
+  await audit(actor, "cliente_cor", clientId, { cor });
 }
