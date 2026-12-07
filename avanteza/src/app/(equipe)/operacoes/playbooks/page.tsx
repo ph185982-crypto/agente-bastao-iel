@@ -96,7 +96,7 @@ export default async function Playbooks({ searchParams }: { searchParams: Promis
       <PageHeader title="Rotinas">
         <p className="muted" style={{ marginTop: 6 }}>O que a Avanteza entrega em cada serviço: tarefas, prazos e rotinas. Os clientes recebem as ações daqui.</p>
       </PageHeader>
-      {servicos.length === 0 && <div className="empty">Nenhum serviço cadastrado. Rode <code>node db/seed-playbooks.mjs</code> para criar o catálogo padrão.</div>}
+      {servicos.length === 0 && <div className="empty">Nenhum serviço cadastrado ainda. Peça ao suporte técnico para criar o catálogo padrão.</div>}
       <nav className="tabs" aria-label="Serviços">
         {servicos.map((s) => <Link key={s.id} href={`/operacoes/playbooks?s=${s.slug}`} aria-current={s.id === atual?.id ? "page" : undefined}>{s.name}{!s.active ? " (inativo)" : ""}</Link>)}
       </nav>

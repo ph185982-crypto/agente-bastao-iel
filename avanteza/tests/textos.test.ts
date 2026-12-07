@@ -109,7 +109,7 @@ test("prazo relativo: D+n vira 'n dias após o contrato'", () => {
 });
 
 test("rótulos internos fora da tela", () => {
-  const proibidos = [/Fase 2 · Agente/, />\s*Executor\s*</, /"Executor"/, /ALERT_EMAIL_TO se vazio/, /\(dry-run\)/, /Kickoff em D\+/];
+  const proibidos = [/npm run|npx |node db\/|db:seed/, /Fase 2 · Agente/, />\s*Executor\s*</, /"Executor"/, /ALERT_EMAIL_TO se vazio/, /\(dry-run\)/, /Kickoff em D\+/];
   for (const f of telas) {
     const s = semComentarios(read(f));
     for (const r of proibidos) assert.doesNotMatch(s, r, `${f}: ${r}`);
