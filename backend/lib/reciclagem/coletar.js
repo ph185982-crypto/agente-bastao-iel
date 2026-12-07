@@ -390,6 +390,10 @@ async function coletarAlgumas({ deps = {}, n = null, agora = Date.now() } = {}) 
   } catch (e) { await salvarEstado({ leve_ate: null }).catch(() => {}); throw e; }
 }
 
+// Recusa que não passa sozinha: @ inexistente, perfil não profissional ou sem permissão de leitura.
+const RECUSA_DIAS = 7;
+const recusaFixa = (c) => c.tipo === 'permissao' || /invalid user id|cannot be found|does not exist|not a business|business or creator|nonexisting|unsupported get request/i.test(`${c.original || ''} ${c.erro || ''}`);
+
 // ── Coleta completa (cron diário ou botão "Atualizar agora") ─────────────────────
 async function coletar({ deps = {}, origem = 'manual', agora = Date.now() } = {}) {
   db();
@@ -401,7 +405,12 @@ async function coletar({ deps = {}, origem = 'manual', agora = Date.now() } = {}
   // Páginas de vídeo (lista 'video', 06/12) entram no rodízio como se tivessem sido lidas 8 h antes: são lidas com mais
   // frequência, porque são a fonte dos Reels que o Pedro quer.
   const vez = (c) => (Date.parse(lidasEm[c.handle] || 0) || 0) - (c.lista === 'video' ? 8 * 3600000 : 0);
-  const ig = [...(contasAtuais.instagram || [])].sort((a, b) => vez(a) - vez(b));
+  // Página que a Meta recusa (@ que não existe, perfil não profissional ou sem permissão) fica 7 dias fora do rodízio
+  // (07/12): antes ela nunca ganhava data de leitura, voltava sempre para a frente da fila e 18 das 40 leituras de cada
+  // varredura iam para as mesmas páginas recusadas.
+  const recusadas = { ...(estado.recusadas_ig || {}) };
+  const emQuarentena = (h) => recusadas[h] && Date.parse(recusadas[h].ate) > agora;
+  const ig = [...(contasAtuais.instagram || [])].filter((c) => !emQuarentena(c.handle)).sort((a, b) => vez(a) - vez(b));
   const avisos = [];
   let rIg = { itens: [], contas: [], parcial: false, chamadas: 0 };
   if (deps.graph || meta.faltando().filter((k) => k !== 'PUBLISH_SECRET').length === 0) {
@@ -426,12 +435,20 @@ async function coletar({ deps = {}, origem = 'manual', agora = Date.now() } = {}
   if (emAlta.length && estado.notificado_dia !== hoje) {
     try { notificacao = await (deps.notificar || require('../push').notificar)({ corpo: `Reciclagem: ${emAlta.length} ${emAlta.length === 1 ? 'tese' : 'teses'} em alta hoje`, n: emAlta.length, url: '/?tab=reciclagem', tag: 'reciclagem' }); } catch (e) { avisos.push(`Push falhou: ${String(e.message).slice(0, 80)}`); }
   }
-  for (const c of rIg.contas) if (c.ok) lidasEm[c.handle] = iso(agora);
+  for (const c of rIg.contas) {
+    if (c.ok) { lidasEm[c.handle] = iso(agora); delete recusadas[c.handle]; continue; }
+    // Limite da Meta ou token: a culpa não é da página, ela continua na frente da fila.
+    if (c.tipo === 'limite' || c.tipo === 'token') continue;
+    lidasEm[c.handle] = iso(agora); // recusada também anda na fila
+    if (recusaFixa(c)) recusadas[c.handle] = { erro: String(c.original || c.erro || '').slice(0, 160), ate: iso(agora + RECUSA_DIAS * 86400000) };
+  }
+  for (const [h, r] of Object.entries(recusadas)) if (!(Date.parse(r.ate) > agora - 30 * 86400000)) delete recusadas[h];
+  const quarentena = (contasAtuais.instagram || []).filter((c) => emQuarentena(c.handle)).length;
   const resumo = {
-    em: iso(agora), origem, instagram: { contas_lidas: rIg.contas.filter((c) => c.ok).length, recusadas: rIg.contas.filter((c) => !c.ok), chamadas: rIg.chamadas, parcial: rIg.parcial, freada_em_pct: rIg.freada_em_pct ?? null }, youtube: { canais_lidos: rYt.canais.filter((c) => c.ok).length, recusados: rYt.canais.filter((c) => !c.ok), unidades: rYt.unidades, pulado: rYt.pulado || null, parcial: !!rYt.parcial },
+    em: iso(agora), origem, instagram: { contas_lidas: rIg.contas.filter((c) => c.ok).length, recusadas: rIg.contas.filter((c) => !c.ok), em_quarentena: quarentena, chamadas: rIg.chamadas, parcial: rIg.parcial, freada_em_pct: rIg.freada_em_pct ?? null }, youtube: { canais_lidos: rYt.canais.filter((c) => c.ok).length, recusados: rYt.canais.filter((c) => !c.ok), unidades: rYt.unidades, pulado: rYt.pulado || null, parcial: !!rYt.parcial },
     ...guardados, classificados: classificados.itens.filter((i) => i.classificado_em).length, chamadas_ia: classificados.chamadas, erros_ia: classificados.erros, em_alta: emAlta.length, avisos,
   };
-  await salvarEstado({ ultima_coleta: resumo, tendencias: { em: iso(agora), itens: trends }, lidas_em: lidasEm, ...(notificacao ? { notificado_dia: hoje, notificacao } : {}) });
+  await salvarEstado({ ultima_coleta: resumo, tendencias: { em: iso(agora), itens: trends }, lidas_em: lidasEm, recusadas_ig: recusadas, ...(notificacao ? { notificado_dia: hoje, notificacao } : {}) });
   return { ...resumo, notificacao, tendencias: trends.length };
 }
 
@@ -450,7 +467,7 @@ async function tendenciasGuardadas() {
   return { em: t.em, tendencias: cruzar(t.itens || [], itens) };
 }
 
-module.exports = { RESERVA_PUBLICACAO_PCT,
+module.exports = { RESERVA_PUBLICACAO_PCT, RECUSA_DIAS, recusaFixa,
   normalizarAnalise,
   descartar, coletarAlgumas, lerHashtag, HASHTAGS,
   TIPO, TIPO_ESTADO, MATURIDADE_H, RETENCAO_DIAS, MAX_CONTAS, LOTE_IA, VL_ALTA, VL_CANDIDATO, VL_CLASSIFICAR, COTA_YOUTUBE, TRENDS_URL,

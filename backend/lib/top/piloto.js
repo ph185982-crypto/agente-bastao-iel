@@ -429,7 +429,7 @@ async function passoReposts(cfg, est, r, { agora, dia, deps, restante }) {
     if (p.barrados.some((b) => b.visao)) r.avisos.push(`Repost parado: a IA não consegue ver as imagens (${String(p.barrados.find((b) => b.visao).motivo).slice(0, 420)}). Tento de novo em 10 min.`);
     // Nada saiu: sem candidato, espera 30 min (a próxima varredura libera antes); com candidato barrado, 10 min.
     est.reposts_espera_ate = p.criados.length ? null : new Date(agora + (p.candidatos ? 10 : 30) * 60000).toISOString();
-    if (!p.criados.length && !p.candidatos) r.avisos.push(`Repost: nenhum post novo com 1 milhão de visualizações nas páginas vigiadas agora (${p.virais ?? 0} de ${p.no_radar ?? 0} no radar passam na régua); tento de novo depois da próxima varredura.`);
+    if (!p.criados.length && !p.candidatos) r.avisos.push(`Repost: nenhum viral novo nas páginas vigiadas agora (1 milhão+, ou 300 mil+ e 3× o normal nas páginas de vídeo; ${p.virais ?? 0} de ${p.no_radar ?? 0} no radar passam na régua); tento de novo depois da próxima varredura.`);
   } catch (e) { est.reposts_espera_ate = new Date(agora + 10 * 60000).toISOString(); r.avisos.push(`Reposts falharam: ${String(e.message).slice(0, 120)}`); }
 }
 

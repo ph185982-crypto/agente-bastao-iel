@@ -116,6 +116,19 @@ const AGORA = Date.parse('2026-12-02T12:00:00-03:00');
 const diasAtras = (d) => new Date(AGORA - d * 86400000).toISOString();
 const it = (o = {}) => ({ id: o.id || `i${Math.random().toString(36).slice(2, 8)}`, rede: 'instagram', tipo: 'reel', vl: 4, visualizacoes: 2000000, curtidas: 60000, comentarios: 400, publicado_em: diasAtras(5), video_url: 'https://cdn.test/v.mp4', thumbnail: `https://cdn.test/t_${o.id || 'x'}.jpg`, legenda: 'Você sabia que esse homem trabalha 12 horas e ainda estuda à noite para mudar de vida', conta: { handle: 'motivapage', idioma: 'pt' }, permalink: `https://instagram.com/p/${o.id || Math.random()}`, reciclado: [], ...o });
 
+test('página de vídeo: Reel com 300 mil+ e 3× o normal da página entra (depois dos de 1 milhão); fora da lista, não', () => {
+  const V = require('./reciclagem/paginasVideo').PAGINAS_VIDEO.find((p) => !p.confirmar).handle;
+  const doVideo = (o) => it({ conta: { handle: V, idioma: 'en' }, legenda: 'This machine was built in 1950 and still works', ...o });
+  const ok = Rp.avaliar(doVideo({ visualizacoes: 450000, vl_views: 4, curtidas: 9000, comentarios: 80 }), { agora: AGORA });
+  assert.ok(ok.ok, 'viral da própria página de vídeo entra');
+  assert.ok(ok.nota < Rp.avaliar(doVideo({ visualizacoes: 2000000 }), { agora: AGORA }).nota, 'o de 1 milhão vem antes');
+  assert.match(Rp.avaliar(doVideo({ visualizacoes: 250000, vl_views: 6 }), { agora: AGORA }).motivo, /mínimo 1 milhão/, 'abaixo de 300 mil não');
+  assert.match(Rp.avaliar(doVideo({ visualizacoes: 600000, vl_views: 2 }), { agora: AGORA }).motivo, /mínimo 1 milhão/, 'normal da página (menos de 3×) não');
+  assert.ok(!Rp.avaliar(doVideo({ visualizacoes: 600000, vl_views: 5, curtidas: 900 }), { agora: AGORA }).ok, 'pouca curtida não');
+  assert.ok(!Rp.avaliar(doVideo({ visualizacoes: 600000, vl_views: 5, curtidas: 9000, tipo: 'imagem', midias: ['https://cdn.test/1.jpg'] }), { agora: AGORA }).ok, 'só Reel');
+  assert.match(Rp.avaliar(it({ visualizacoes: 600000, vl_views: 5 }), { agora: AGORA, paginasRepost: new Set(['motivapage']) }).motivo, /mínimo 1 milhão/, 'página fora da lista de vídeo segue com 1 milhão');
+});
+
 test('varredura: só viral de 1 milhão+ com curtidas e comentários, até 60 dias, com mídia, tema fora e nicho', () => {
   const P = new Set(['motivapage']);
   assert.ok(Rp.avaliar(it(), { agora: AGORA, paginasRepost: P }).ok);
