@@ -96,3 +96,12 @@ test("ficha do cliente em 5 abas; Regenerar plano secundário com a contagem; En
   assert.equal(semDados({ ...zeros, cartoesAbertos: 2 }), false);
   assert.equal(semDados(undefined), false);
 });
+
+test("etapa 6: /api/shell/menu devolve o menu da sessão para o Comercial (só rótulos, endereços e ícones; 401 sem sessão)", () => {
+  const rota = readFileSync(new URL("../src/app/api/shell/menu/route.ts", import.meta.url), "utf8");
+  assert.match(rota, /menuEquipe\(sess\)/);
+  assert.match(rota, /status: 401/);
+  assert.match(rota, /sess\.role === "client"/, "cliente do portal não recebe o menu da equipe");
+  assert.match(rota, /\{ href: i\.href, label: i\.label, icon: i\.icon \}/, "nada além de rótulo, endereço e ícone");
+  assert.match(rota, /private, no-store/);
+});
