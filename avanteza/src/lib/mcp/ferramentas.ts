@@ -360,7 +360,7 @@ export const FERRAMENTAS: Ferramenta[] = [
     descricao: "Funil de Entrega: indicadores, entregas (contratos em execução) com saúde e renovação e os cartões atrasados. Com entrega_id, o detalhe da entrega e os cartões.",
     entrada: { entrega_id: z.string().trim().min(1).max(64).optional(), status: z.string().trim().max(30).optional().describe("Ex.: EM_ANDAMENTO, PAUSADA, CONCLUIDA.") },
     async executar(ator, a, deps) {
-      exigir(podeVerEntregas(ator.sessao), "Você não tem acesso ao Funil de Entrega.");
+      exigir(podeVerEntregas(ator.sessao), "Você não tem acesso a Entregas.");
       const prov = provedorEntregas(process.env, deps.entregas);
       try {
         if (a.entrega_id) {
@@ -393,7 +393,7 @@ export const FERRAMENTAS: Ferramenta[] = [
   // ─────────────── Ação (sem exclusão; tudo auditado com via "claude") ───────────────
   def({
     nome: "criar_tarefa", titulo: "Criar tarefa", escrita: true,
-    descricao: "Cria uma ação manual no plano do cliente (aparece em Hoje e no Mapa). Responsável da equipe por e-mail; sem ele, vai para o responsável pela conta (se o cliente não tiver, o e-mail é obrigatório).",
+    descricao: "Cria uma ação manual no plano do cliente (aparece em Hoje e no Portal do cliente). Responsável da equipe por e-mail; sem ele, vai para o responsável pela conta (se o cliente não tiver, o e-mail é obrigatório).",
     entrada: {
       cliente, titulo: z.string().trim().min(1).max(200), descricao: z.string().trim().max(2000).optional(), prazo: data.optional(),
       de_quem: z.enum(["avanteza", "cliente"]).default("avanteza").describe("Quem executa: avanteza (a equipe) ou cliente."),

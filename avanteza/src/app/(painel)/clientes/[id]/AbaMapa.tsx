@@ -55,17 +55,34 @@ export async function AbaMapa({ client, aba, owner }: { client: Client; aba: str
       <>
         <div className="card" style={{ marginTop: 12 }}>
           <div className="row"><strong>{P.length ? `${s.pct}% concluído · ${s.done}/${s.total} ações` : "Sem plano gerado"}</strong>{s.overdue > 0 && <span className="pill pill-danger">{s.overdue} atrasada(s)</span>}</div>
-          {owner && (
+          {owner && P.length === 0 && (
             <form action={gerarPlano} className="stack" style={{ marginTop: 10 }}>
               <input type="hidden" name="client_id" value={id} />
               <div className="grid two">
-                <div className="field"><label>Início do plano</label><input name="start_date" type="date" defaultValue={client.start_date ?? today} required /></div>
-                <div className="field"><label>Tipo</label><input value={KIND_LABEL[client.kind]} disabled readOnly /></div>
+                <div className="field"><label htmlFor="pl-ini">Início do plano</label><input id="pl-ini" name="start_date" type="date" defaultValue={client.start_date ?? today} required /></div>
+                <div className="field"><label htmlFor="pl-tipo">Tipo</label><input id="pl-tipo" value={KIND_LABEL[client.kind]} disabled readOnly /></div>
               </div>
-              {P.length > 0 && <label className="check small"><input type="checkbox" name="regenerate" /> Regenerar (apaga fases e ações de origem “plano”; reuniões e manuais ficam)</label>}
-              <Submit className="btn btn-orange" confirm={P.length ? "Regenerar o plano deste cliente?" : undefined}>{P.length ? "Regenerar plano" : "Gerar plano de 12 meses"}</Submit>
+              <Submit className="btn btn-orange">Gerar plano de 12 meses</Submit>
             </form>
           )}
+          {owner && P.length > 0 && (() => {
+            // Regenerar é raro e destrutivo: botão secundário, recolhido, e a confirmação diz quanto será apagado.
+            const doPlano = A.filter((a: any) => a.origin === "plano");
+            const feitas = doPlano.filter((a: any) => a.status === "concluida").length;
+            const aviso = `Regenerar apaga ${doPlano.length} ${doPlano.length === 1 ? "ação" : "ações"} do plano${feitas ? ` (${feitas} já ${feitas === 1 ? "concluída" : "concluídas"})` : ""} e as ${P.length} fases, e cria tudo de novo. Ações de reuniões, rotinas e manuais ficam. Continuar?`;
+            return (
+              <details style={{ marginTop: 10 }}>
+                <summary className="small">Regenerar plano</summary>
+                <form action={gerarPlano} className="stack" style={{ marginTop: 8 }}>
+                  <input type="hidden" name="client_id" value={id} />
+                  <input type="hidden" name="regenerate" value="on" />
+                  <p className="small muted" style={{ margin: 0 }}>Apaga {doPlano.length} {doPlano.length === 1 ? "ação" : "ações"} do plano{feitas ? `, ${feitas} já ${feitas === 1 ? "concluída" : "concluídas"}` : ""}, e as {P.length} fases. Reuniões, rotinas e ações manuais ficam.</p>
+                  <div className="field"><label htmlFor="pl-reini">Início do plano</label><input id="pl-reini" name="start_date" type="date" defaultValue={client.start_date ?? today} required /></div>
+                  <Submit className="btn btn-ghost" confirm={aviso}>Regenerar plano</Submit>
+                </form>
+              </details>
+            );
+          })()}
         </div>
         {P.map((p: any) => (
           <section key={p.id} className="phase" style={{ marginTop: 12 }}>
@@ -194,7 +211,7 @@ export async function AbaMapa({ client, aba, owner }: { client: Client; aba: str
     return (
       <>
         <div className="card" style={{ marginTop: 12 }}>
-          <h3>Quem acessa o Mapa</h3>
+          <h3>Quem acessa o Portal do cliente</h3>
           {users.length === 0 && <p className="muted">Nenhum acesso criado.</p>}
           <ul className="list">
             {users.map((u: any) => (
@@ -246,7 +263,7 @@ export async function AbaMapa({ client, aba, owner }: { client: Client; aba: str
           <div className="field"><label>WhatsApp</label><input name="contact_phone" defaultValue={client.contact_phone ?? ""} /></div>
         </div>
         <div className="field"><label>E-mail</label><input name="contact_email" type="email" defaultValue={client.contact_email ?? ""} /></div>
-        <label className="check"><input type="checkbox" name="active" defaultChecked={client.active} /> Cliente ativo (desativar bloqueia o acesso ao Mapa)</label>
+        <label className="check"><input type="checkbox" name="active" defaultChecked={client.active} /> Cliente ativo (desativar bloqueia o acesso ao Portal do cliente)</label>
       </fieldset>
       {owner ? <Submit className="btn btn-orange">Salvar</Submit> : <p className="small muted" style={{ margin: 0 }}>Somente leitura.</p>}
     </form>

@@ -13,7 +13,7 @@ export default async function Auditoria() {
   const { data } = await db.from("audit_log").select("*, clients(name)").order("created_at", { ascending: false }).limit(200);
   return (
     <>
-      <div className="page-head"><div><div className="eyebrow">Rastreabilidade</div><h1>Log de auditoria</h1></div></div>
+      <div className="page-head"><div><div className="eyebrow">Rastreabilidade</div><h1>Auditoria</h1></div></div>
       <div className="card" style={{ marginTop: 12 }}>
         {(data ?? []).length === 0 && <div className="empty">Sem eventos.</div>}
         <ul className="timeline">

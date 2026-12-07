@@ -25,9 +25,20 @@ import { mensagemAmigavel } from "@/lib/erros/amigavel";
 // “Atualizar agora” (aba Canais) coleta 90 dias na Meta dentro da própria ação do servidor.
 export const maxDuration = 120;
 
+// Ficha do cliente em 5 abas (etapa 5). Cada aba agrupa seções; os endereços antigos (?aba=canais, ?aba=reunioes…)
+// continuam valendo e abrem a aba certa.
 const ABAS = [
-  { k: "", label: "Contas e vendas" }, { k: "entregas", label: "Entregas" }, { k: "comunicacao", label: "Aprovações e relatórios" }, { k: "plano", label: "Plano" }, { k: "arquivos", label: "Arquivos" },
-  { k: "reunioes", label: "Reuniões" }, { k: "canais", label: "Canais" }, { k: "acesso", label: "Acesso do cliente" }, { k: "contato", label: "Dados e contato" },
+  { k: "", label: "Vendas" }, { k: "canais", label: "Canais" }, { k: "comunicacao", label: "Aprovações e relatórios" },
+  { k: "entregas", label: "Entregas" }, { k: "plano", label: "Plano" },
+  { k: "arquivos", label: "Arquivos" }, { k: "reunioes", label: "Reuniões" },
+  { k: "contato", label: "Dados e contato" }, { k: "acesso", label: "Portal do cliente" },
+];
+const GRUPOS = [
+  { label: "Resumo", secoes: ["", "canais", "comunicacao"] },
+  { label: "Entregas", secoes: ["entregas"] },
+  { label: "Plano", secoes: ["plano"] },
+  { label: "Arquivos e reuniões", secoes: ["arquivos", "reunioes"] },
+  { label: "Configuração", secoes: ["contato", "acesso"] },
 ];
 
 const PARAM_FIELDS: Record<RuleType, { key: string; label: string }[]> = {
@@ -56,10 +67,20 @@ export default async function Cliente({
   const abas = sessao?.role === "operador" ? ABAS.filter((a) => a.k !== "acesso") : ABAS;
   const aba = typeof sp.aba === "string" && abas.some((a) => a.k === sp.aba) ? sp.aba : "";
   const isOwner = sessao?.role === "admin";
+  const link = (k: string) => (k ? `/clientes/${id}?aba=${k}` : `/clientes/${id}`);
+  const grupos = GRUPOS.map((g) => ({ ...g, secoes: g.secoes.filter((k) => abas.some((a) => a.k === k)) })).filter((g) => g.secoes.length);
+  const grupo = grupos.find((g) => g.secoes.includes(aba)) ?? grupos[0];
   const tabs = (
-    <nav className="tabs" aria-label="Seções do cliente">
-      {abas.map((a) => <Link key={a.k} href={a.k ? `/clientes/${id}?aba=${a.k}` : `/clientes/${id}`} aria-current={aba === a.k ? "page" : undefined}>{a.label}</Link>)}
-    </nav>
+    <>
+      <nav className="tabs" aria-label="Abas do cliente">
+        {grupos.map((g) => <Link key={g.label} href={link(g.secoes[0])} aria-current={g === grupo ? "page" : undefined}>{g.label}</Link>)}
+      </nav>
+      {grupo.secoes.length > 1 && (
+        <nav className="subabas" aria-label={`Seções de ${grupo.label}`}>
+          {grupo.secoes.map((k) => <Link key={k} href={link(k)} aria-current={aba === k ? "page" : undefined}>{abas.find((a) => a.k === k)!.label}</Link>)}
+        </nav>
+      )}
+    </>
   );
   const head = (
     <div className="page-head">

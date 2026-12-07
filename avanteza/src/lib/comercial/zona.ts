@@ -35,10 +35,11 @@ export const ZONA_PUBLICA: RegExp[] = [
 
 /** Módulos do Comercial na zona (atalhos do menu por departamentos). */
 export const MODULOS_ZONA: ReadonlyArray<{ id: string; nome: string; icon: string; caminho: string; descricao: string }> = [
-  { id: "com-oportunidades", nome: "Oportunidades", icon: "funnel", caminho: "/comercial/oportunidades", descricao: "Funil, ficha da oportunidade, propostas e ganho." },
+  { id: "com-oportunidades", nome: "Oportunidades", icon: "funnel", caminho: "/comercial/oportunidades", descricao: "Negócios em andamento, com valor e etapa da venda: funil, propostas e ganho." },
   { id: "com-contatos", nome: "Contatos", icon: "users", caminho: "/comercial/contatos", descricao: "Pessoas e empresas, com a conversa do WhatsApp." },
-  { id: "com-tarefas", nome: "Tarefas e agenda", icon: "check", caminho: "/comercial/tarefas", descricao: "Tarefas, compromissos e reuniões do comercial." },
+  { id: "com-tarefas", nome: "Tarefas", icon: "check", caminho: "/comercial/tarefas", descricao: "Tarefas do comercial, com prazo e responsável." },
+  { id: "com-calendario", nome: "Calendário", icon: "calendar", caminho: "/comercial/agenda", descricao: "Compromissos do comercial e reuniões marcadas pelo Vendedor IA." },
   { id: "com-contratos", nome: "Contratos", icon: "doc", caminho: "/comercial/contratos", descricao: "Gerar o contrato, enviar para assinatura (ClickSign) e acompanhar." },
   { id: "com-conversas", nome: "Conversas", icon: "chat", caminho: "/comercial/conversas", descricao: "WhatsApp com o Vendedor IA: atendimento e prospecção." },
-  { id: "com-leads", nome: "Leads (SDR)", icon: "list", caminho: "/comercial/leads", descricao: "Kanban de leads do Vendedor IA." },
+  { id: "com-leads", nome: "Leads (SDR)", icon: "list", caminho: "/comercial/leads", descricao: "Quem chegou pelo WhatsApp e está com o Vendedor IA; quando qualifica, vira oportunidade." },
 ];

@@ -90,7 +90,7 @@ export function emailAlertaHtml(cliente: string, nivel: NivelGasto, g: GastoCicl
     ${linha("Conversas no WhatsApp", g.conversas.toLocaleString("pt-BR"))}
     ${g.custoPorConversa != null ? linha("Custo por conversa", reais(g.custoPorConversa)) : ""}
   </table>
-  <p style="margin:18px 0 0"><a href="${appUrl()}/mapa/canais" style="display:inline-block;background:#FF6A1F;color:#0B1B33;font-weight:700;padding:10px 18px;border-radius:999px;text-decoration:none">Ver no Mapa</a></p>
+  <p style="margin:18px 0 0"><a href="${appUrl()}/mapa/canais" style="display:inline-block;background:#FF6A1F;color:#0B1B33;font-weight:700;padding:10px 18px;border-radius:999px;text-decoration:none">Ver no Portal</a></p>
   <p style="color:#5b6472;font-size:12px;margin:16px 0 0">Valores desde ${ddmm(g.desde)}, só das campanhas deste cliente. Depois da recarga, a Avanteza reinicia a contagem.</p>
   </div></div>`;
 }

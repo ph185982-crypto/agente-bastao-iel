@@ -8,6 +8,7 @@ import { podeEscreverEntregas, podeVerEntregas } from "@/lib/entregas/acesso";
 import { clientesDoMapa, emFixture, tentar } from "@/lib/entregas";
 import { PILARES, ROTULO_PILAR, STATUS_ENTREGA, URL_PADRAO, type Pilar } from "@/lib/entregas/crm";
 import { Flash } from "@/components/Flash";
+import { semDados } from "@/lib/entregas/vazio";
 import { ABAS, Cabecalho, hrefEntregas, type AbaId, type FiltrosUrl } from "@/components/entregas/Cabecalho";
 import { Filtros } from "@/components/entregas/Filtros";
 import { Quadro } from "@/components/entregas/Quadro";
@@ -15,7 +16,7 @@ import { Clientes, FonteAviso, ModelosEGatilhos, Renovacoes } from "@/components
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
-export const metadata: Metadata = { title: "Funil de Entrega — Avanteza" };
+export const metadata: Metadata = { title: "Entregas — Avanteza" };
 
 type SP = Record<string, string | string[] | undefined>;
 const um = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
@@ -23,7 +24,7 @@ const um = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?
 export default async function FunilDeEntrega({ searchParams }: { searchParams: Promise<SP> }) {
   const sp = await searchParams;
   const sess = await requireUser();
-  if (!podeVerEntregas(sess)) redirect("/central?erro=" + encodeURIComponent("Você não tem acesso ao Funil de Entrega."));
+  if (!podeVerEntregas(sess)) redirect("/central?erro=" + encodeURIComponent("Você não tem acesso a Entregas."));
   const podeEscrever = podeEscreverEntregas(sess);
 
   const aba = (ABAS.find((a) => a.id === um(sp.aba))?.id ?? "quadro") as AbaId;
@@ -85,7 +86,7 @@ export default async function FunilDeEntrega({ searchParams }: { searchParams: P
     <>
       <Flash sp={sp} />
       <Cabecalho f={f} ind={indicadores} emFixture={emFixture()} />
-      {corpo}
+      {aba === "quadro" && semDados(indicadores) ? null : corpo}
     </>
   );
 }

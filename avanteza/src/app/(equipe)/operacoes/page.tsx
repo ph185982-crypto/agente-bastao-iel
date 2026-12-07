@@ -113,7 +113,7 @@ export default async function Hoje({ searchParams }: { searchParams: Promise<SP>
   return (
     <>
       <Flash sp={sp} />
-      <PageHeader eyebrow="Operações" title={<>Ho<span className="accent">je</span></>}>
+      <PageHeader title="Hoje">
         <p className="muted" style={{ marginTop: 6, textTransform: "none" }}>{dataLonga.charAt(0).toUpperCase() + dataLonga.slice(1)} · o que fazer, para quem e até quando.</p>
       </PageHeader>
 

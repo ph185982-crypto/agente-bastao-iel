@@ -83,8 +83,9 @@ test("Finanças pessoais: só o dono da conta (primeiro de ADMIN_EMAILS ou DONO_
   assert.equal(emailDoDono(), "dono@avanteza.com.br");
   assert.equal(podeVerPessoal(dono), true);
   assert.equal(podeVerPessoal(socio), false, "outro administrador não vê o Pessoal");
-  assert.ok(!menuEquipe(socio).flatMap((g) => g.items).some((i) => i.href === "/financeiro/pessoal"), "nem no menu");
-  assert.ok(menuEquipe(dono).flatMap((g) => g.items).some((i) => i.href === "/financeiro/pessoal"));
+  const hrefsMenu = (s: Session) => menuEquipe(s).flatMap((g) => g.items).flatMap((i) => [i.href, ...(i.match ?? []).map((a) => a.href)]);
+  assert.ok(!hrefsMenu(socio).includes("/financeiro/pessoal"), "nem no menu (nem como aba)");
+  assert.ok(hrefsMenu(dono).includes("/financeiro/pessoal"));
   process.env.DONO_EMAIL = "socio@avanteza.com.br";
   try {
     assert.equal(isDono("socio@avanteza.com.br"), true);

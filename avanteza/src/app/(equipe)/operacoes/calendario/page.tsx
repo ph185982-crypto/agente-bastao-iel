@@ -81,7 +81,7 @@ export default async function Calendario({ searchParams }: { searchParams: Promi
 
   return (
     <>
-      <PageHeader eyebrow="Operações" title={<>Calen<span className="accent">dário</span></>}>
+      <PageHeader title="Calendário">
         <p className="muted" style={{ marginTop: 6 }}>{total} entrega(s) no período.</p>
       </PageHeader>
       <nav className="tabs" aria-label="Visão">

@@ -69,7 +69,7 @@ export async function salvarRevisaoForm(fd: FormData) {
   const r = await rel.salvarRevisao(sess.email, id, { abertura: str(fd, "abertura"), destaques });
   if (r.ok && str(fd, "publicar") === "1") {
     const p = await rel.publicarRelatorio(id, sess.email);
-    voltar(fd, `/operacoes/relatorios/${id}`, p.ok ? "ok" : "erro", p.ok ? `Publicado no Mapa${p.email === "enviado" ? " e enviado por e-mail" : ""}.` : p.erro ?? "Não foi possível.");
+    voltar(fd, `/operacoes/relatorios/${id}`, p.ok ? "ok" : "erro", p.ok ? `Publicado no Portal do cliente${p.email === "enviado" ? " e enviado por e-mail" : ""}.` : p.erro ?? "Não foi possível.");
   }
   voltar(fd, `/operacoes/relatorios/${id}`, r.ok ? "ok" : "erro", r.ok ? "Revisão salva." : r.erro ?? "Não foi possível.");
 }
@@ -78,7 +78,7 @@ export async function publicarRelatorioForm(fd: FormData) {
   const sess = await trabalhador("/operacoes/relatorios");
   const id = str(fd, "id");
   const p = await rel.publicarRelatorio(id, sess.email);
-  voltar(fd, `/operacoes/relatorios/${id}`, p.ok ? "ok" : "erro", p.ok ? `Publicado no Mapa${p.email === "enviado" ? " e enviado por e-mail" : ""}.` : p.erro ?? "Não foi possível.");
+  voltar(fd, `/operacoes/relatorios/${id}`, p.ok ? "ok" : "erro", p.ok ? `Publicado no Portal do cliente${p.email === "enviado" ? " e enviado por e-mail" : ""}.` : p.erro ?? "Não foi possível.");
 }
 
 export async function descartarRelatorioForm(fd: FormData) {

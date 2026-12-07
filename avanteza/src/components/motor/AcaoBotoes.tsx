@@ -44,7 +44,7 @@ export function AcaoBotoes({ a, back }: { a: AcaoMin; back: string }) {
               {a.ai_generated ? (
                 <form action={acaoRapidaForm}><Hidden id={a.id} tipo="desfazer_ia" back={back} /><Submit className="perigo" confirm="Desfazer esta ação criada pela IA? Ela é apagada.">Desfazer (IA)</Submit></form>
               ) : !a.feita ? (
-                <form action={acaoRapidaForm}><Hidden id={a.id} tipo="dispensar" back={back} /><Submit className="perigo" confirm="Dispensar esta ação? Ela some das listas e do Mapa e não volta na próxima geração.">Dispensar</Submit></form>
+                <form action={acaoRapidaForm}><Hidden id={a.id} tipo="dispensar" back={back} /><Submit className="perigo" confirm="Dispensar esta ação? Ela some das listas e do Portal do cliente e não volta na próxima geração.">Dispensar</Submit></form>
               ) : null}
             </div>
           )}

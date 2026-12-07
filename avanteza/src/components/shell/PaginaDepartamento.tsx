@@ -12,7 +12,7 @@ export async function PaginaDepartamento({ id, atalhos = [] }: { id: DepId; atal
   if (!d) redirect("/central?erro=" + encodeURIComponent("Você não tem acesso a este departamento."));
   return (
     <>
-      <PageHeader eyebrow="Departamento" title={<>{d.nome.slice(0, -2)}<span className="accent">{d.nome.slice(-2)}</span></>}>
+      <PageHeader title={d.nome}>
         <p className="muted" style={{ marginTop: 6 }}>{d.descricao}</p>
       </PageHeader>
       <div className="grid three" style={{ marginTop: 18 }}>

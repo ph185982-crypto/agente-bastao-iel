@@ -727,3 +727,12 @@ details.novo > summary { font-size: 15px; }
 .rev-resp p { margin: 0; font-size: 13.5px; overflow-wrap: anywhere; }
 .rev-resp .dest-lab { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); font-weight: 700; }
 .gbp-sup .aud-r { white-space: normal; overflow: visible; }
+
+/* Abas da área (etapa 5): telas que saíram do menu ficam aqui, no topo do conteúdo. */
+.tabs.area-abas { margin: 0 0 14px; }
+
+/* Seções dentro de uma aba (ex.: Resumo → Vendas, Canais, Aprovações e relatórios). */
+.subabas { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 2px 0 10px; padding: 0 4px; }
+.subabas a { text-decoration: none; font-size: 14px; font-weight: 600; color: var(--muted); padding: 10px 2px; border-bottom: 2px solid transparent; }
+.subabas a:hover { color: var(--text); }
+.subabas a[aria-current="page"] { color: var(--text); font-weight: 800; border-bottom-color: currentColor; }

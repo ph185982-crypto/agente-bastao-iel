@@ -48,7 +48,7 @@ export async function AbaComunicacao({ client }: { client: Record<string, any> }
           </div>
           {admin && <div><Submit className="btn btn-sm">Salvar</Submit></div>}
         </div>
-        <p className="small muted" style={{ marginBottom: 0 }}>E-mails vão para {client.contact_email || "— (sem e-mail de contato: só no Mapa)"} quando o envio de e-mail estiver configurado.</p>
+        <p className="small muted" style={{ marginBottom: 0 }}>E-mails vão para {client.contact_email || "— (sem e-mail de contato: só no Portal do cliente)"} quando o envio de e-mail estiver configurado.</p>
       </form>
 
       <h2>Aprovações</h2>

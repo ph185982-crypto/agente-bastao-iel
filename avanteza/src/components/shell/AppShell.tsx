@@ -15,7 +15,15 @@ function lembrarMenu(v: SidebarState) {
 }
 
 /** `ext`: abre outro aplicativo (login único); usa <a> comum, sem pré-carregar a rota de redirecionamento. */
-export type NavItem = { href: string; label: string; icon: string; badge?: number; exact?: boolean; ext?: boolean };
+/** `match`: abas da área (etapa 5). O item fica aceso em qualquer uma delas e, com duas ou mais, elas aparecem no topo da tela. */
+export type NavAba = { href: string; label: string; exact?: boolean };
+export type NavItem = { href: string; label: string; icon: string; badge?: number; exact?: boolean; ext?: boolean; match?: NavAba[] };
+
+/** Tamanho do casamento do endereço com o link (0 = não casa): exato, ou prefixo seguido de "/". */
+function casa(path: string, a: { href: string; exact?: boolean }): number {
+  if (a.exact) return path === a.href ? a.href.length : 0;
+  return path === a.href || path.startsWith(a.href + "/") ? a.href.length : 0;
+}
 /** `href`: o rótulo do grupo vira link para a página de entrada do departamento. */
 export type NavGroup = { label?: string; href?: string; items: NavItem[] };
 
@@ -58,10 +66,13 @@ export function AppShell({
     lembrarMenu(prox);
     setRecolhido(prox === "collapsed");
   };
-  const current = (i: NavItem) => (i.ext ? false : i.exact ? path === i.href : path === i.href || path.startsWith(i.href + "/"));
-  // Em vários itens com prefixo comum, vale o mais específico.
+  // Em vários itens com prefixo comum, vale o mais específico (contando as abas de cada área).
+  const nota = (i: NavItem) => (i.ext ? 0 : Math.max(casa(path, i), ...(i.match ?? []).map((a) => casa(path, a))));
   const all = groups.flatMap((g) => g.items);
-  const best = all.filter(current).sort((a, b) => b.href.length - a.href.length)[0]?.href;
+  const ativo = all.map((i) => ({ i, n: nota(i) })).filter((x) => x.n > 0).sort((a, b) => b.n - a.n)[0]?.i;
+  const best = ativo?.href;
+  const abas = ativo?.match && ativo.match.length > 1 ? ativo.match : null;
+  const abaAtual = abas ? abas.map((a) => ({ a, n: casa(path, a) })).filter((x) => x.n > 0).sort((a, b) => b.n - a.n)[0]?.a.href : undefined;
 
   useEffect(() => setOpen(false), [path]);
   // O menu por departamentos é comprido: deixa o item da página atual à vista dentro da lista rolável.
@@ -152,7 +163,14 @@ export function AppShell({
           </div>
         </header>
         {banner}
-        <main className="main">{children}</main>
+        <main className="main">
+          {abas && (
+            <nav className="tabs area-abas" aria-label={ativo!.label}>
+              {abas.map((a) => <Link key={a.href} href={a.href} aria-current={a.href === abaAtual ? "page" : undefined}>{a.label}</Link>)}
+            </nav>
+          )}
+          {children}
+        </main>
       </div>
     </div>
   );

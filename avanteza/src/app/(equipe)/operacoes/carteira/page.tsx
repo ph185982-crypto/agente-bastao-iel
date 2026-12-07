@@ -26,7 +26,7 @@ export default async function Carteira() {
   const link = canUseApp(sess, "marketplaces");
   return (
     <>
-      <PageHeader eyebrow="Operações" title={<>Car<span className="accent">teira</span></>}>
+      <PageHeader title="Carteira">
         <p className="muted" style={{ marginTop: 6 }}>Saúde de cada cliente pelas entregas, reuniões e canais. Os em risco vêm primeiro.</p>
       </PageHeader>
       <div className="mt-kpis" style={{ gridTemplateColumns: "repeat(3, minmax(0, 1fr))" }}>

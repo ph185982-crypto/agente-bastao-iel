@@ -40,7 +40,7 @@ export default async function Usuarios({ searchParams }: { searchParams: Promise
   return (
     <EquipeShell sess={sess}>
       <Flash sp={sp} />
-      <PageHeader eyebrow="Avanteza ID" title={<>Usuários e <span className="accent">acessos</span></>}>
+      <PageHeader title="Usuários e acessos">
         <p className="muted small" style={{ marginTop: 6 }}>Mudanças valem no próximo login do usuário.</p>
       </PageHeader>
       <h2>Equipe</h2>

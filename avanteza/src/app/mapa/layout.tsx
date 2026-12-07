@@ -20,11 +20,11 @@ export default async function MapaLayout({ children }: { children: React.ReactNo
   const { scope } = await requireMapa();
   const [client, companies, paraAprovar] = await Promise.all([getClient(scope), listCompanies(scope), contarParaAprovar(scope)]);
   const items = navFor(client?.kind ?? "marketplace").map((i) => ({ ...i, icon: ICON[i.href] ?? "grid", exact: i.href === "/mapa", ...(i.href === "/mapa/aprovacoes" && paraAprovar ? { badge: paraAprovar } : {}) }));
-  const groups: NavGroup[] = [{ label: client?.name ? `Mapa · ${client.name}` : "Mapa", items }];
+  const groups: NavGroup[] = [{ label: client?.name ? `Portal · ${client.name}` : "Portal", items }];
   return (
     <AppShell
       groups={groups}
-      tag="Mapa"
+      tag="Portal"
       homeHref="/mapa"
       top={companies.length > 1 && !scope.previewBy ? <CompanySwitch companies={companies} current={scope.clientId} /> : undefined}
       banner={

@@ -21,7 +21,7 @@ export default async function FichaCartao({ params, searchParams }: { params: Pr
   const { id, cartaoId } = await params;
   const sp = await searchParams;
   const sess = await requireUser();
-  if (!podeVerEntregas(sess)) redirect("/central?erro=" + encodeURIComponent("Você não tem acesso ao Funil de Entrega."));
+  if (!podeVerEntregas(sess)) redirect("/central?erro=" + encodeURIComponent("Você não tem acesso a Entregas."));
   const podeEscrever = podeEscreverEntregas(sess);
   const [fonte, usuarios] = await Promise.all([tentar((p) => p.cartao(id, cartaoId)), tentar((p) => p.usuarios())]);
   if (fonte.estado === "indisponivel" && fonte.codigo === "nao-encontrado") notFound();

@@ -31,7 +31,7 @@ async function trabalhador() {
 }
 async function admin() {
   const sess = await requireUser();
-  if (!podeEditarPlaybooks(sess)) redirect(`/operacoes/playbooks?erro=${encodeURIComponent("Só administradores editam playbooks e serviços.")}`);
+  if (!podeEditarPlaybooks(sess)) redirect(`/operacoes/playbooks?erro=${encodeURIComponent("Só administradores editam rotinas e serviços.")}`);
   return sess;
 }
 
@@ -137,7 +137,7 @@ export async function salvarServicoClienteForm(fd: FormData) {
   } catch (e) {
     voltar(fd, back, "erro", e instanceof Error ? e.message : "Falha ao salvar.");
   }
-  voltar(fd, back, "ok", "Serviço salvo. Use “Aplicar playbooks” para gerar as ações.");
+  voltar(fd, back, "ok", "Serviço salvo. Use “Aplicar rotinas” para gerar as ações.");
 }
 
 export async function removerServicoClienteForm(fd: FormData) {

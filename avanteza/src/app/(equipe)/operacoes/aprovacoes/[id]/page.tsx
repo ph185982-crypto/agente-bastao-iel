@@ -70,7 +70,7 @@ export default async function AprovacaoEquipe({ params, searchParams }: { params
             </form>
             <form action={cancelarAprovacaoForm} aria-label="Cancelar" style={{ marginTop: 16, borderTop: "1px solid var(--hairline)", paddingTop: 12 }}>
               <input type="hidden" name="id" value={a.id} />
-              <div className="field"><label htmlFor="cc-m">Cancelar a aprovação (some do Mapa)</label><input id="cc-m" name="motivo" maxLength={500} placeholder="Motivo (opcional)" /></div>
+              <div className="field"><label htmlFor="cc-m">Cancelar a aprovação (some do Portal do cliente)</label><input id="cc-m" name="motivo" maxLength={500} placeholder="Motivo (opcional)" /></div>
               <div style={{ marginTop: 10 }}><Submit className="btn btn-sm btn-danger" confirm="Cancelar esta aprovação?">Cancelar aprovação</Submit></div>
             </form>
           </div>

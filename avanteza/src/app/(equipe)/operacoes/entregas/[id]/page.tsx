@@ -21,7 +21,7 @@ export default async function FichaEntrega({ params, searchParams }: { params: P
   const { id } = await params;
   const sp = await searchParams;
   const sess = await requireUser();
-  if (!podeVerEntregas(sess)) redirect("/central?erro=" + encodeURIComponent("Você não tem acesso ao Funil de Entrega."));
+  if (!podeVerEntregas(sess)) redirect("/central?erro=" + encodeURIComponent("Você não tem acesso a Entregas."));
   const podeEscrever = podeEscreverEntregas(sess);
   const [fonte, usuarios] = await Promise.all([tentar((p) => p.entrega(id)), tentar((p) => p.usuarios())]);
   if (fonte.estado === "indisponivel" && fonte.codigo === "nao-encontrado") notFound();
@@ -34,7 +34,7 @@ export default async function FichaEntrega({ params, searchParams }: { params: P
   return (
     <>
       <Flash sp={sp} />
-      <Link href="/operacoes/entregas" className="ent-voltar">‹ Funil de Entrega</Link>
+      <Link href="/operacoes/entregas" className="ent-voltar">‹ Entregas</Link>
       {emFixture() && <div className="notice" role="note" style={{ margin: "6px 0 10px" }}><b>Dados simulados</b> (ENTREGAS_FIXTURE).</div>}
       <FonteAviso f={fonte} />
       {e && (

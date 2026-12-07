@@ -19,7 +19,7 @@ import "@/components/capturas/capturas.css";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
-export const metadata: Metadata = { title: "Capturas — Operações — Avanteza" };
+export const metadata: Metadata = { title: "Conversas importadas — Avanteza" };
 
 type SP = Record<string, string | string[] | undefined>;
 const one = (v: string | string[] | undefined) => (typeof v === "string" ? v : "");
@@ -41,7 +41,7 @@ export default async function Capturas({ searchParams }: { searchParams: Promise
 
   return (
     <>
-      <PageHeader eyebrow="Operações" title="Capturas">
+      <PageHeader title="Conversas importadas">
         <p className="muted" style={{ margin: "6px 0 0" }}>Conversas do WhatsApp viram combinados: as ações entram direto no plano do cliente com o selo IA e podem ser desfeitas.</p>
       </PageHeader>
       <Flash sp={sp} />
@@ -53,7 +53,7 @@ export default async function Capturas({ searchParams }: { searchParams: Promise
 
       <section className="mt-sec" aria-labelledby="lista">
         <div className="row">
-          <h2 id="lista" style={{ margin: 0 }}>Capturas recebidas</h2>
+          <h2 id="lista" style={{ margin: 0 }}>Conversas recebidas</h2>
           <form className="cp-filtros" method="get">
             <label className="sr-only" htmlFor="f-cli">Cliente</label>
             <select id="f-cli" name="cliente" defaultValue={cliente ?? ""}>

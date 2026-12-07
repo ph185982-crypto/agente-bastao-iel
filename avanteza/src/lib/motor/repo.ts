@@ -263,7 +263,7 @@ export async function aplicarPlaybooks(
   if (!isUuid(clientId)) throw new Error("Cliente inválido.");
   if (o.exigirResponsavel && !o.previa) {
     const [g] = await rawQuery<{ manager_id: string | null }>("select manager_id from avanteza.clients where id = $1", [clientId]);
-    if (g && !g.manager_id) throw new ErroSemResponsavel("Escolha o responsável pela conta antes de aplicar os playbooks (as tarefas vão para ele).");
+    if (g && !g.manager_id) throw new ErroSemResponsavel("Escolha o responsável pela conta antes de aplicar as rotinas (as tarefas vão para ele).");
   }
   const [c] = await rawQuery<{ start_date: string | null; active: boolean }>("select start_date, active from avanteza.clients where id = $1", [clientId]);
   if (!c) throw new Error("Cliente não encontrado.");
@@ -292,7 +292,7 @@ export async function aplicarPlaybooks(
   if (semDono.length) {
     const dono = await idDoDono();
     for (const d of semDono) d.assigneeId = dono;
-    await avisarSemResponsavel(clientId, semDono.length, "rotina dos playbooks");
+    await avisarSemResponsavel(clientId, semDono.length, "rotinas");
   }
   const gravado = await gravarPlano(clientId, plano);
   await rawQuery(
@@ -589,7 +589,7 @@ function validarTarefa(d: DadosTarefa): string | null {
 }
 
 export async function salvarTarefa(actor: string, playbookId: string, tarefaId: string | null, d: DadosTarefa) {
-  if (!isUuid(playbookId) || (tarefaId && !isUuid(tarefaId))) throw new Error("Playbook inválido.");
+  if (!isUuid(playbookId) || (tarefaId && !isUuid(tarefaId))) throw new Error("Rotina inválida.");
   const erro = validarTarefa(d);
   if (erro) throw new Error(erro);
   const vals = [d.title.trim().slice(0, 200), d.description?.trim() || null, d.phase_position, d.role, d.offset_days, d.recurrence, d.recurrence === "none" ? null : d.recurrence_day ?? null,

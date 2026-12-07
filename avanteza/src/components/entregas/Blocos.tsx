@@ -12,7 +12,7 @@ export function FonteAviso({ f }: { f: Fonte<unknown> }) {
   if (f.estado === "ok") return null;
   return (
     <div className="notice danger" role="status" style={{ marginTop: 12 }}>
-      <b>{f.estado === "nao-configurado" ? "Funil de Entrega não configurado" : "CRM indisponível"}</b>
+      <b>{f.estado === "nao-configurado" ? "Entregas não configuradas" : "CRM indisponível"}</b>
       <p className="small muted" style={{ margin: "4px 0 0" }}>{f.motivo} Os dados voltam quando a conexão normalizar; nada foi perdido.</p>
     </div>
   );
@@ -24,7 +24,7 @@ export const SaudeChip = ({ r, nota }: { r: "SAUDAVEL" | "ATENCAO" | "EM_RISCO";
 
 export function LinkMapa({ c }: { c?: ClienteMapa }) {
   if (!c) return null;
-  return <Link href={`/clientes/${c.id}?aba=plano`} className="small">Abrir no Mapa ›</Link>;
+  return <Link href={`/clientes/${c.id}?aba=plano`} className="small">Abrir no Portal do cliente ›</Link>;
 }
 
 export function Clientes({ entregas, mapa }: { entregas: EntregaResumo[]; mapa: Map<string, ClienteMapa> }) {

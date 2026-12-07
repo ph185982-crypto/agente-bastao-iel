@@ -17,7 +17,7 @@ import "@/components/motor/motor.css";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
-export const metadata: Metadata = { title: "Playbooks — Operações — Avanteza" };
+export const metadata: Metadata = { title: "Rotinas — Avanteza" };
 
 type SP = Record<string, string | string[] | undefined>;
 const one = (v: string | string[] | undefined) => (typeof v === "string" ? v : "");
@@ -43,8 +43,8 @@ function TarefaForm({ t, playbookId, back }: { t?: TarefaRow; playbookId: string
       </div>
       <div className="field"><label>Checklist (um item por linha)</label><textarea name="checklist" defaultValue={(t?.checklist ?? []).join("\n")} style={{ minHeight: 70 }} /></div>
       <div className="field"><label>Critério de pronto</label><input name="done_criteria" defaultValue={t?.done_criteria ?? ""} /></div>
-      <label className="check"><input type="checkbox" name="client_dependent" defaultChecked={t?.client_dependent ?? false} /> Depende do cliente (a tarefa é do cliente; aparece em “Depende de você” no Mapa)</label>
-      <label className="check"><input type="checkbox" name="client_visible" defaultChecked={t?.client_visible ?? true} /> Visível ao cliente no Mapa</label>
+      <label className="check"><input type="checkbox" name="client_dependent" defaultChecked={t?.client_dependent ?? false} /> Depende do cliente (a tarefa é do cliente; aparece em “Depende de você” no Portal do cliente)</label>
+      <label className="check"><input type="checkbox" name="client_visible" defaultChecked={t?.client_visible ?? true} /> Visível ao cliente no Portal do cliente</label>
       <label className="check"><input type="checkbox" name="active" defaultChecked={t?.active ?? true} /> Ativa</label>
       <Submit className="btn btn-sm btn-orange">{t ? "Salvar tarefa" : "Criar tarefa"}</Submit>
     </form>
@@ -92,7 +92,7 @@ export default async function Playbooks({ searchParams }: { searchParams: Promis
   return (
     <>
       <Flash sp={sp} />
-      <PageHeader eyebrow="Operações" title={<>Play<span className="accent">books</span></>}>
+      <PageHeader title="Rotinas">
         <p className="muted" style={{ marginTop: 6 }}>O que a Avanteza entrega em cada serviço: tarefas, prazos e rotinas. Os clientes recebem as ações daqui.</p>
       </PageHeader>
       {servicos.length === 0 && <div className="empty">Nenhum serviço cadastrado. Rode <code>node db/seed-playbooks.mjs</code> para criar o catálogo padrão.</div>}
@@ -157,7 +157,7 @@ export default async function Playbooks({ searchParams }: { searchParams: Promis
                         </div>
                       ))}
                     </div>
-                    {previa.length > 0 && <div className="btn-row" style={{ marginTop: 12 }}><Submit className="btn btn-orange" confirm="Aplicar os playbooks aos clientes marcados?">Aplicar agora</Submit><Link className="btn btn-ghost" href={back}>Cancelar</Link></div>}
+                    {previa.length > 0 && <div className="btn-row" style={{ marginTop: 12 }}><Submit className="btn btn-orange" confirm="Aplicar as rotinas aos clientes marcados?">Aplicar agora</Submit><Link className="btn btn-ghost" href={back}>Cancelar</Link></div>}
                   </form>
                 )}
               </div>

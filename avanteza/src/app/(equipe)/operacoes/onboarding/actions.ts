@@ -10,9 +10,10 @@ import { rawQuery } from "@/lib/db/client";
 
 const str = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
 const numOuNull = (v: string) => (v === "" ? null : Number(v.includes(",") ? v.replace(/\./g, "").replace(",", ".") : v));
-function voltar(kind: "ok" | "erro", msg: string): never {
+const SIMULAR = "/configuracoes/simular-contrato";
+function voltar(kind: "ok" | "erro", msg: string, para = "/operacoes/onboarding"): never {
   revalidatePath("/operacoes/onboarding");
-  redirect(`/operacoes/onboarding?${kind}=${encodeURIComponent(msg)}`);
+  redirect(`${para}?${kind}=${encodeURIComponent(msg)}`);
 }
 async function admin() {
   const sess = await requireUser();
@@ -24,7 +25,7 @@ export async function simularContratoForm(fd: FormData) {
   const sess = await admin();
   if (emProducao()) {
     if (fd.get("confirma1") !== "on" || str(fd, "confirma2").toUpperCase() !== FRASE_PRODUCAO) {
-      voltar("erro", `Em produção, marque a confirmação e digite ${FRASE_PRODUCAO}.`);
+      voltar("erro", `Em produção, marque a confirmação e digite ${FRASE_PRODUCAO}.`, SIMULAR);
     }
   }
   const envelopeId = str(fd, "envelopeId") || `sim-${randomBytes(6).toString("hex")}`;
@@ -55,9 +56,9 @@ export async function simularContratoForm(fd: FormData) {
     },
   };
   const v = validarEvento(evento);
-  if (!v.ok) voltar("erro", `${v.erro}${v.detalhes ? `: ${v.detalhes.slice(0, 3).join("; ")}` : ""}`);
+  if (!v.ok) voltar("erro", `${v.erro}${v.detalhes ? `: ${v.detalhes.slice(0, 3).join("; ")}` : ""}`, SIMULAR);
   const r = await receberEvento(v.evento);
-  if (r.duplicado) voltar("erro", "Esse envelope já foi recebido (o evento é idempotente). Use outro identificador.");
+  if (r.duplicado) voltar("erro", "Esse envelope já foi recebido (o evento é idempotente). Use outro identificador.", SIMULAR);
   const p = await processarEvento(r.id).catch((e) => ({ status: "pendente", erro: e instanceof Error ? e.message : "falha" }) as const);
   await rawQuery("insert into avanteza.audit_log (event, actor, details) values ('contrato_simulado', $1, $2)", [sess.email, JSON.stringify({ envelopeId, lancarReceita: lancar })]);
   if (p?.status === "processado") voltar("ok", "Contrato simulado: cliente, serviços, plano, Kickoff e acesso prontos. Veja o sino para a senha inicial.");

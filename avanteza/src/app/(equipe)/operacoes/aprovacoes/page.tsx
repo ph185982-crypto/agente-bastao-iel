@@ -38,8 +38,8 @@ export default async function Aprovacoes({ searchParams }: { searchParams: Promi
   return (
     <>
       <Flash sp={sp} />
-      <PageHeader eyebrow="Operações" title={<>Aprova<span className="accent">ções</span></>}>
-        <p className="muted" style={{ marginTop: 6, textTransform: "none" }}>Peças enviadas aos clientes pelo Mapa: o que está com eles, o que atrasou e os ajustes pedidos.</p>
+      <PageHeader title="Aprovações">
+        <p className="muted" style={{ marginTop: 6, textTransform: "none" }}>Peças enviadas aos clientes pelo Portal do cliente: o que está com eles, o que atrasou e os ajustes pedidos.</p>
       </PageHeader>
 
       <div className="mt-kpis" role="list" aria-label="Contadores">

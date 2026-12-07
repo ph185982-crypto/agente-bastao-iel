@@ -52,7 +52,7 @@ export function Cabecalho({ escopo, aba, mes, podePessoal, seletorMes = true }: 
   const ehAtual = mes === mesDe(hojeBrasilia());
   return (
     <>
-      <PageHeader eyebrow={escopo === "pessoal" ? "Financeiro · só você vê" : "Financeiro"} title={escopo === "pessoal" ? <>Finanças <span className="accent">pessoais</span></> : <>Financeiro da <span className="accent">Avanteza</span></>}>
+      <PageHeader eyebrow={escopo === "pessoal" ? "Só você vê" : undefined} title={escopo === "pessoal" ? "Pessoal" : "Financeiro"}>
         <p className="muted small" style={{ marginTop: 6 }}>
           {escopo === "pessoal" ? "Separado da empresa: revisores e membros nunca veem esta área." : "Escopo: empresa Avanteza (o pessoal fica em outra área). Mesma base do Max, no WhatsApp."}
         </p>

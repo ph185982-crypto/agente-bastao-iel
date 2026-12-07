@@ -82,7 +82,7 @@ export async function AbaEntregas({ client, previa }: { client: Record<string, a
         )}
         {admin && (
           <div className="btn-row" style={{ marginTop: 12 }}>
-            <form action={aplicarPlaybooksClienteForm}><input type="hidden" name="client_id" value={id} /><input type="hidden" name="back" value={back} /><Submit className="btn btn-orange">Aplicar playbooks</Submit></form>
+            <form action={aplicarPlaybooksClienteForm}><input type="hidden" name="client_id" value={id} /><input type="hidden" name="back" value={back} /><Submit className="btn btn-orange">Aplicar rotinas</Submit></form>
             {!prev && <a className="btn btn-ghost" href={`${back}&previa=1#previa`}>Ver prévia</a>}
           </div>
         )}
@@ -109,7 +109,7 @@ export async function AbaEntregas({ client, previa }: { client: Record<string, a
       )}
 
       <h2>Quadro por fase</h2>
-      {grupos.length === 0 && <div className="empty">Sem ações ainda. Aplique os playbooks para montar as entregas.</div>}
+      {grupos.length === 0 && <div className="empty">Sem ações ainda. Aplique as rotinas para montar as entregas.</div>}
       {grupos.map((g) => (
         <section key={g.key} style={{ marginTop: 12 }} aria-label={g.nome}>
           <div className="row"><h3>{g.nome}</h3><span className="small muted">{g.itens.filter((a) => a.status === "concluida").length}/{g.itens.length} concluídas</span></div>

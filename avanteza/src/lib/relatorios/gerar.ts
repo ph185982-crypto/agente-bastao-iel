@@ -107,7 +107,7 @@ export async function coletarDados(clientId: string, de: string, ate: string, ho
     rawQuery<{ titulo: string; prazo: string | null }>("select titulo, prazo from avanteza.aprovacoes where client_id = $1 and status = 'pendente' order by prazo nulls last limit 10", [clientId]),
   ]);
   const dependeDoCliente: ItemRelatorio[] = [
-    ...aprovar.map((a) => ({ titulo: `Aprovar: ${a.titulo}`, data: a.prazo, detalhe: "Em “Para aprovar” no Mapa" })),
+    ...aprovar.map((a) => ({ titulo: `Aprovar: ${a.titulo}`, data: a.prazo, detalhe: "Em “Para aprovar” no Portal do cliente" })),
     ...depende.map((a) => ({ titulo: a.title, data: a.due_date, detalhe: a.status === "bloqueada" ? a.blocked_reason : null })),
   ];
   return {

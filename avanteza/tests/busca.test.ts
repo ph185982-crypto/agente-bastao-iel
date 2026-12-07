@@ -77,9 +77,10 @@ test("páginas do menu na paleta: Pessoal do Financeiro só para o dono; membro 
   assert.deepEqual(paginasDoMenu(null), []);
 });
 
-test("ações rápidas: revisor não tem nenhuma (só lê); membro só importa conversa; dono tem as três", () => {
+test("ações rápidas: revisor não tem nenhuma (só lê); membro só importa conversa; Simular contrato saiu da busca (etapa 5)", () => {
   const ids = (s: Session) => acoesRapidas(s).map((a) => a.id);
-  assert.deepEqual(ids(S.dono), ["rapida:nova-acao", "rapida:simular-contrato", "rapida:importar-conversa"]);
+  assert.deepEqual(ids(S.dono), ["rapida:nova-acao", "rapida:importar-conversa"]);
+  assert.ok(!paginasDoMenu(S.dono).some((p) => p.href.includes("simular")), "Simular contrato só em Ajustes, fora do Ctrl+K");
   assert.deepEqual(ids(S.revisor), []);
   assert.deepEqual(ids(S.membro), ["rapida:importar-conversa"]);
   assert.deepEqual(ids(S.cliente), []);

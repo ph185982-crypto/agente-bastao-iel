@@ -100,14 +100,19 @@ test("acesso: admin escreve; revisor lê; membro só com o app; cliente nunca", 
   assert.match(recusaDeEscrita(membroVendas)!, /não tem acesso/);
 });
 
-test("menu: Motor de Entregas (Hoje, Carteira, Calendário, Playbooks) e o Funil de Entrega distintos", () => {
-  const itens = (s: Session) => menuEquipe(s).find((g) => g.label === "Operações")?.items.map((i) => `${i.label}=${i.href}`);
-  const motor = ["Hoje=/operacoes", "Carteira=/operacoes/carteira", "Calendário=/operacoes/calendario", "Capturas=/operacoes/capturas", "Onboarding=/operacoes/onboarding", "Aprovações=/operacoes/aprovacoes", "Relatórios de clientes=/operacoes/relatorios", "Playbooks=/operacoes/playbooks"];
-  assert.deepEqual(itens(dono), [...motor, "Funil de Entrega=/operacoes/entregas", "Clientes e Mapa=/clientes", "Marketplaces=/"]);
-  assert.deepEqual(itens(membroEnt), [...motor, "Funil de Entrega=/operacoes/entregas"]);
+test("menu (etapa 5): Hoje reúne Calendário, Carteira, Entregas, Onboarding e Conversas importadas como abas", () => {
+  const hoje = (s: Session) => menuEquipe(s).flatMap((g) => g.items).find((i) => i.label === "Hoje")!;
+  const motor = ["Hoje=/operacoes", "Calendário=/operacoes/calendario", "Carteira=/operacoes/carteira"];
+  const resto = ["Onboarding=/operacoes/onboarding", "Conversas importadas=/operacoes/capturas"];
+  assert.deepEqual(hoje(dono).match!.map((a) => `${a.label}=${a.href}`), [...motor, "Entregas=/operacoes/entregas", ...resto]);
+  assert.deepEqual(hoje(membroVendas).match!.map((a) => `${a.label}=${a.href}`), [...motor, ...resto], "sem o app Entregas, sem a aba");
+  assert.deepEqual(hoje(membroEnt).match!.map((a) => a.label).includes("Entregas"), true);
+  assert.equal(hoje(dono).exact, true, "Hoje (/operacoes) é exato; as abas acendem o item pelo match");
+  const rotinas = menuEquipe(dono).flatMap((g) => g.items).find((i) => i.label === "Rotinas")!;
+  assert.equal(rotinas.href, "/operacoes/playbooks", "Playbooks virou Rotinas (mesma rota)");
   assert.deepEqual(departamentosVisiveis(membroVendas).map((d) => d.id), ["operacoes", "comercial"]);
-  assert.equal(menuEquipe(dono).find((g) => g.label === "Operações")!.items[0].exact, true, "Hoje (/operacoes) não acende nas subpáginas");
 });
+
 
 test("vínculo com o Mapa: nome/slug, sem acento nem sufixo; em dúvida não vincula; falha = vazio", async () => {
   const mapa = [{ id: "1", name: "Casa Ambos Ltda." }, { id: "2", name: "Showman" }, { id: "3", name: "Vulk Jeans Brasil" }, { id: "4", name: "Vulk Jeans Kids" }];

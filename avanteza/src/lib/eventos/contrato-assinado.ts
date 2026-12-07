@@ -282,16 +282,16 @@ export async function onboardingContrato(ev: { id: string; ocorrido_em?: string;
     await audit("onboarding_acesso", clientId, { status: a.status });
     if (a.status === "criado") {
       const n = await notificar({
-        tipo: "acesso_cliente", titulo: `Acesso ao Mapa criado: ${nome}`, para: "admin", clientId, dedupKey: `acesso:${p.envelopeId}`,
+        tipo: "acesso_cliente", titulo: `Acesso ao Portal do cliente criado: ${nome}`, para: "admin", clientId, dedupKey: `acesso:${p.envelopeId}`,
         corpo: `Usuário ${p.emailCliente}. A senha inicial aparece uma única vez ao abrir esta notificação; envie por canal seguro.`, link: `/clientes/${clientId}`,
         segredo: a.senha,
       });
       if (!n.segredoGuardado) {
-        await notificar({ tipo: "acesso_cliente", titulo: `Acesso ao Mapa de ${nome}: gere a senha`, para: "admin", clientId, dedupKey: `acesso-sem-senha:${p.envelopeId}`,
+        await notificar({ tipo: "acesso_cliente", titulo: `Acesso ao Portal do cliente de ${nome}: gere a senha`, para: "admin", clientId, dedupKey: `acesso-sem-senha:${p.envelopeId}`,
           corpo: "ENCRYPTION_KEY ausente: a senha inicial não pôde ser guardada. Use “Redefinir senha” na tela do cliente.", link: `/clientes/${clientId}` });
       }
     } else if (a.status !== "vinculado") {
-      await notificar({ tipo: "acesso_cliente", titulo: `Acesso ao Mapa de ${nome} pendente`, para: "admin", clientId, dedupKey: `acesso-pendente:${p.envelopeId}`,
+      await notificar({ tipo: "acesso_cliente", titulo: `Acesso ao Portal do cliente de ${nome} pendente`, para: "admin", clientId, dedupKey: `acesso-pendente:${p.envelopeId}`,
         corpo: a.status === "sem_email" ? "O contrato veio sem e-mail do cliente: crie o acesso na tela do cliente." : "O e-mail do contrato é da equipe Avanteza: crie o acesso com o e-mail do cliente.", link: `/clientes/${clientId}` });
     }
     o = await onb();

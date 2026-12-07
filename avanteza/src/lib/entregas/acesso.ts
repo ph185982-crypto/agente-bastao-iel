@@ -14,7 +14,7 @@ export function podeEscreverEntregas(sess: Session | null): boolean {
 
 /** Mensagem de recusa de uma escrita pedida pela tela, ou null se pode. */
 export function recusaDeEscrita(sess: Session | null): string | null {
-  if (!podeVerEntregas(sess)) return "Você não tem acesso ao Funil de Entrega.";
-  if (!podeEscreverEntregas(sess)) return "Acesso somente leitura: só administradores alteram o Funil de Entrega.";
+  if (!podeVerEntregas(sess)) return "Você não tem acesso a Entregas.";
+  if (!podeEscreverEntregas(sess)) return "Acesso somente leitura: só administradores alteram Entregas.";
   return null;
 }
