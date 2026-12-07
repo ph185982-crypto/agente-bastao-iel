@@ -241,7 +241,7 @@ function JanelaAtividade({ inicial, equipe, empresas, fechar, salvo, arquivada, 
         </div>
         <div className="field">
           <label htmlFor="at-desc">Descrição</label>
-          <textarea id="at-desc" rows={4} value={r.description} onChange={(e) => set("description", e.target.value)} placeholder="O que precisa ser feito, detalhes, combinados…" />
+          <textarea id="at-desc" rows={3} value={r.description} onChange={(e) => set("description", e.target.value)} placeholder="O que precisa ser feito, detalhes, combinados…" />
         </div>
 
         <div className="op-sub">Checklist {r.checklist.length > 0 && `(${r.checklist.filter((i) => i.ok).length}/${r.checklist.length})`}</div>
