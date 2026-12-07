@@ -42,8 +42,8 @@ export async function buscar(sess: Session | null, qBruto: unknown, o: OpcoesBus
     : Promise.resolve(null);
 
   const [clientes, acoes, aprovacoes, com] = await Promise.all([
-    quer("clientes") ? local(buscarClientes(q, limite)) : [],
-    quer("acoes") ? local(buscarAcoes(q, limite, abreFichaCliente(sess))) : [],
+    quer("clientes") ? local(buscarClientes(q, limite, sess.role === "operador" ? "/operacoes/carteira" : "/clientes")) : [],
+    quer("acoes") ? local(buscarAcoes(q, limite, sess.role === "operador" ? "quadro" : abreFichaCliente(sess))) : [],
     quer("aprovacoes") ? local(buscarAprovacoes(q, limite)) : [],
     comercial,
   ]);

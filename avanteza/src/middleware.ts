@@ -22,7 +22,7 @@ export async function middleware(req: NextRequest) {
     if (path.startsWith("/api/")) return NextResponse.json({ error: "acesso negado" }, { status: 403 });
     return NextResponse.redirect(new URL("/mapa", req.url));
   }
-  // Operador: só Hoje, Clientes e Aprovações. O resto é negado aqui, no servidor (não basta sumir do menu).
+  // Operador: só Operações (Quadro, Hoje, Calendário, Carteira, Ferramentas) e Aprovações. O resto é negado aqui, no servidor (não basta sumir do menu).
   if (sess!.role === "operador") {
     const d = decisaoOperador(path);
     if (d === "inicio") return NextResponse.redirect(new URL(INICIO_OPERADOR, req.url));

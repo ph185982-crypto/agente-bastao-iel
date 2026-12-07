@@ -91,7 +91,7 @@ test("menu da equipe (etapa 5): cada papel vê só o que pode; Pessoal só o don
   process.env.SSO_APPS = "vendas,crm";
   const rotulos = (s: Session) => menuEquipe(s).flatMap((g) => g.items.map((i) => i.label));
   const abas = (s: Session, l: string) => menuEquipe(s).flatMap((g) => g.items).find((i) => i.label === l)?.match?.map((a) => a.label);
-  assert.deepEqual(rotulos(dono), ["Início", "Hoje", "Clientes", "Aprovações", "Relatórios", "Marketplaces", "Comercial", "Marketing", "Financeiro", "Rotinas", "Ajustes"]);
+  assert.deepEqual(rotulos(dono), ["Início", "Operações", "Clientes", "Aprovações", "Relatórios", "Marketplaces", "Comercial", "Marketing", "Financeiro", "Rotinas", "Ajustes"]);
   assert.ok(rotulos(dono).length <= 12, "cerca de 12 itens");
   assert.deepEqual(menuEquipe(dono).map((g) => g.items.length), [5, 4, 2], "três blocos sem rótulo");
   assert.deepEqual(abas(dono, "Financeiro"), ["Empresa", "Pessoal"]);
@@ -104,12 +104,12 @@ test("menu da equipe (etapa 5): cada papel vê só o que pode; Pessoal só o don
   assert.equal(com.href, "/comercial");
   assert.ok(!JSON.stringify(menuEquipe(dono)).includes("CRM antigo"));
   // Revisor: sem Comercial, sem Pessoal e sem Usuários/Simular
-  assert.deepEqual(rotulos(revisor), ["Início", "Hoje", "Clientes", "Aprovações", "Relatórios", "Marketplaces", "Marketing", "Financeiro", "Rotinas", "Ajustes"]);
+  assert.deepEqual(rotulos(revisor), ["Início", "Operações", "Clientes", "Aprovações", "Relatórios", "Marketplaces", "Marketing", "Financeiro", "Rotinas", "Ajustes"]);
   assert.deepEqual(abas(revisor, "Financeiro"), ["Empresa"]);
   assert.deepEqual(abas(revisor, "Ajustes"), ["Ajustes"]);
   assert.ok(!JSON.stringify(menuEquipe(revisor)).includes("/financeiro/pessoal"));
-  // Membro só com o app financeiro: Hoje (Motor), Aprovações e Relatórios do cliente, Financeiro (sem Pessoal), Rotinas; sem Início/Dashboards
-  assert.deepEqual(rotulos(membroFin), ["Início", "Hoje", "Aprovações", "Relatórios", "Financeiro", "Rotinas"]);
+  // Membro só com o app financeiro: Operações (Motor), Aprovações e Relatórios do cliente, Financeiro (sem Pessoal), Rotinas; sem Início/Dashboards
+  assert.deepEqual(rotulos(membroFin), ["Início", "Operações", "Aprovações", "Relatórios", "Financeiro", "Rotinas"]);
   assert.equal(menuEquipe(membroFin)[0].items[0].href, "/central", "sem Dashboards, Início é a Central");
   assert.deepEqual(abas(membroFin, "Aprovações"), ["Do cliente"], "sem o app Marketplaces, sem a aba Da automação");
   assert.ok(!JSON.stringify(menuEquipe(membroFin)).includes("/dashboards"));

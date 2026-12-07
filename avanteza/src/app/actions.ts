@@ -53,7 +53,7 @@ export async function login(_prev: { error?: string; email?: string } | null, fd
   });
   const next = str(fd, "next");
   if (r.role === "client") redirect(next.startsWith("/mapa") && !next.startsWith("//") ? next : "/mapa");
-  if (r.role === "operador") redirect(destinoOperador(next)); // tela inicial = Hoje; `next` só se for tela liberada
+  if (r.role === "operador") redirect(destinoOperador(next)); // tela inicial = Quadro; `next` só se for tela liberada
   redirect(next.startsWith("/") && !next.startsWith("//") ? next : destinoPadrao(r.role));
 }
 

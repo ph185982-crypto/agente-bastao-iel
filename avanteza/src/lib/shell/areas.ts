@@ -41,18 +41,21 @@ function definicoes(): Def[] {
       ],
     },
     {
-      id: "hoje", label: "Hoje", icon: "check", bloco: 1, vis: podeVerMotor,
+      // 07/12 (chegada da Aline): a área vira "Operações", com o Quadro de atividades na frente e Ferramentas no fim.
+      id: "hoje", label: "Operações", icon: "check", bloco: 1, vis: podeVerMotor,
       abas: [
+        { href: "/operacoes/quadro", label: "Quadro" },
         { href: "/operacoes", label: "Hoje", exact: true },
         { href: "/operacoes/calendario", label: "Calendário" },
         { href: "/operacoes/carteira", label: "Carteira" },
+        { href: "/operacoes/ferramentas", label: "Ferramentas", vis: (s) => s.role !== "reviewer" },
         { href: "/operacoes/entregas", label: "Entregas", vis: podeVerEntregas },
         { href: "/operacoes/onboarding", label: "Onboarding" },
         { href: "/operacoes/capturas", label: "Conversas importadas" },
       ],
     },
     {
-      id: "clientes", label: "Clientes", icon: "users", bloco: 1, vis: (s) => marketplaces(s) || s.role === "operador",
+      id: "clientes", label: "Clientes", icon: "users", bloco: 1, vis: marketplaces,
       abas: [{ href: "/clientes", label: "Clientes" }],
     },
     {
@@ -101,7 +104,7 @@ function definicoes(): Def[] {
 /** Áreas que a sessão vê, cada uma só com as abas que pode abrir (some a área sem nenhuma aba). */
 export function areasVisiveis(sess: Session | null): Area[] {
   if (!sess || sess.role === "client") return [];
-  // Operador: o middleware decide (Hoje, Clientes e Aprovações do cliente); o menu mostra só o que ele abre.
+  // Operador: o middleware decide (Operações e Aprovações do cliente); o menu mostra só o que ele abre.
   const liberada = (href: string) => sess.role !== "operador" || decisaoOperador(href) === "liberar";
   const out: Area[] = [];
   for (const d of definicoes()) {

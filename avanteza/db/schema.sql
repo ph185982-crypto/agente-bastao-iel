@@ -962,3 +962,24 @@ begin
     alter table avanteza.capturas add constraint capturas_origem_check check (origem in ('whatsapp_max','whatsapp_export','extensao','reuniao','manual','claude'));
   end if;
 end $$;
+
+-- Operações (07/12, chegada da Aline): quadro de atividades e cofre de acessos.
+-- Anexos de uma atividade: links (Drive, imagem, planilha) [{"titulo":"","url":""}].
+alter table avanteza.plan_actions add column if not exists attachments jsonb not null default '[]'::jsonb;
+-- Cofre de acessos: logins de marketplaces/contas do cliente (client_id) e ferramentas da equipe (client_id nulo).
+-- A senha fica cifrada (AES-256-GCM, ENCRYPTION_KEY); a tela mostra só "••••" e revela sob pedido, com registro na auditoria.
+create table if not exists avanteza.acessos (
+  id uuid primary key default gen_random_uuid(),
+  client_id uuid references avanteza.clients(id) on delete cascade,
+  categoria text not null default 'outro',
+  nome text not null,
+  url text,
+  login text,
+  senha_enc text,
+  notas text,
+  posicao integer not null default 0,
+  criado_por text,
+  criado_em timestamptz not null default now(),
+  atualizado_em timestamptz not null default now()
+);
+create index if not exists acessos_cliente_idx on avanteza.acessos(client_id, posicao, nome);

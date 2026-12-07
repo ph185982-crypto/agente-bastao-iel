@@ -16,7 +16,8 @@ const TIPO_CLIENTE: Record<string, string> = { marketplace: "Marketplace", midia
 
 const juntar = (...p: Array<string | null | undefined | false>) => p.filter(Boolean).join(" · ");
 
-export async function buscarClientes(q: string, limite: number): Promise<ItemBusca[]> {
+/** `base`: "/clientes" (ficha) ou "/operacoes/carteira" (operador, que só abre Operações). */
+export async function buscarClientes(q: string, limite: number, base = "/clientes"): Promise<ItemBusca[]> {
   const rows = await rawQuery<{ id: string; name: string; kind: string | null; active: boolean; inicio: boolean }>(
     `select id, name, kind, active, (${norm("name")} like $2 escape '\\') as inicio
        from avanteza.clients
@@ -25,11 +26,12 @@ export async function buscarClientes(q: string, limite: number): Promise<ItemBus
       limit $3`,
     [padraoLike(q), padraoLike(q).slice(1), limite],
   );
-  return rows.map((r) => ({ id: r.id, titulo: r.name, detalhe: juntar(TIPO_CLIENTE[r.kind ?? ""] ?? "Cliente", !r.active && "inativo"), href: `/clientes/${r.id}`, icon: "users" }));
+  return rows.map((r) => ({ id: r.id, titulo: r.name, detalhe: juntar(TIPO_CLIENTE[r.kind ?? ""] ?? "Cliente", !r.active && "inativo"), href: `${base}/${r.id}`, icon: "users" }));
 }
 
 /** Ações do Motor (plan_actions) de clientes ativos, sem as dispensadas; abertas primeiro, por prazo. */
-export async function buscarAcoes(q: string, limite: number, abreFicha: boolean): Promise<ItemBusca[]> {
+/** `abreFicha`: leva à ficha do cliente; "quadro": ao Quadro de Operações (operador); false: à fila Hoje. */
+export async function buscarAcoes(q: string, limite: number, abreFicha: boolean | "quadro"): Promise<ItemBusca[]> {
   const rows = await rawQuery<{ id: string; title: string; status: string; prazo: string | null; client_id: string; cliente: string; atrasada: boolean }>(
     `select a.id, a.title, a.status, to_char(a.due_date, 'DD/MM') as prazo, a.client_id, c.name as cliente,
             (a.status <> 'concluida' and a.due_date < (now() at time zone 'America/Sao_Paulo')::date) as atrasada
@@ -42,7 +44,7 @@ export async function buscarAcoes(q: string, limite: number, abreFicha: boolean)
   return rows.map((r) => ({
     id: r.id, titulo: r.title, icon: "check",
     detalhe: juntar(r.cliente, STATUS_ACAO[r.status] ?? r.status, r.prazo && `${r.atrasada ? "atrasada desde" : "prazo"} ${r.prazo}`),
-    href: abreFicha ? `/clientes/${r.client_id}?aba=entregas` : "/operacoes",
+    href: abreFicha === "quadro" ? `/operacoes/quadro?cli=${r.client_id}` : abreFicha ? `/clientes/${r.client_id}?aba=entregas` : "/operacoes",
   }));
 }
 

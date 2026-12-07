@@ -1,0 +1,92 @@
+/* Operações → Quadro, Carteira (ficha de acessos) e Ferramentas. Fundo branco, linhas finas, sem sombra pesada.
+   Só tokens do tema: claro = branco/creme; escuro = marinho (o quadro acompanha o tema). */
+/* Fundo branco nas telas de Operações (pedido do dono): a página fica lisa e as colunas ganham um cinza bem leve. */
+/* display: contents — o invólucro só marca a tela; sem caixa, a animação de entrada não prende a janela lateral (position: fixed). */
+.op-tela { display: contents; }
+body:has(.op-tela) { background: var(--solid); }
+body:has(.op-tela) .op-col { background: color-mix(in srgb, var(--heading) 4%, var(--solid)); }
+body:has(.op-tela) .op-acesso, body:has(.op-tela) .card { border-color: var(--hairline); }
+.op-barra { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; margin-top: 14px; }
+.op-barra .field { margin: 0; min-width: 160px; flex: 1 1 160px; max-width: 260px; }
+.op-barra .acoes { margin-left: auto; display: flex; gap: 8px; }
+
+.op-quadro {
+  display: grid; grid-auto-flow: column; grid-auto-columns: minmax(260px, 1fr); gap: 12px; margin-top: 16px;
+  overflow-x: auto; padding-bottom: 8px; scroll-snap-type: x mandatory;
+}
+@media (max-width: 699px) { .op-quadro { grid-auto-columns: 86%; } }
+.op-col {
+  background: var(--solid); border: 1px solid var(--hairline); border-radius: var(--radius); padding: 10px; min-height: 240px;
+  display: flex; flex-direction: column; gap: 8px; scroll-snap-align: start; min-width: 0;
+}
+.op-col.alvo { outline: 2px dashed var(--navy-3); outline-offset: -4px; }
+.op-col > header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 4px 6px; border-bottom: 1px solid var(--hairline); }
+.op-col > header h2 { margin: 0; font-size: 14px; font-weight: 800; letter-spacing: 0.02em; display: flex; align-items: center; gap: 8px; }
+.op-col > header .n { font-size: 12px; font-weight: 700; color: var(--muted); }
+.op-col > header .ponto { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); display: inline-block; }
+.op-col.em_execucao > header .ponto { background: var(--blue); }
+.op-col.bloqueada > header .ponto { background: var(--warn); }
+.op-col.concluida > header .ponto { background: var(--ok); }
+.op-mais {
+  all: unset; cursor: pointer; width: var(--avz-tap); height: var(--avz-tap); border-radius: 50%; display: inline-grid; place-items: center;
+  font-size: 20px; line-height: 1; color: var(--text);
+}
+.op-mais:hover, .op-mais:focus-visible { background: rgb(var(--tint) / 0.1); }
+.op-novo-col { all: unset; cursor: pointer; color: var(--muted); font-size: 14px; padding: 8px 6px; border-radius: 8px; min-height: var(--avz-tap); display: flex; align-items: center; gap: 6px; }
+.op-novo-col:hover, .op-novo-col:focus-visible { background: rgb(var(--tint) / 0.06); color: var(--text); }
+
+.op-card {
+  all: unset; box-sizing: border-box; display: block; width: 100%; cursor: pointer; background: var(--solid);
+  border: 1px solid var(--hairline); border-radius: 10px; padding: 10px 12px; transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.op-card:hover, .op-card:focus-visible { border-color: var(--glass-border); box-shadow: var(--shadow-sm); }
+.op-card[draggable="true"] { cursor: grab; }
+.op-card .cli { font-size: 12px; font-weight: 800; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+.op-card .tit { font-weight: 700; line-height: 1.35; margin-top: 2px; word-break: break-word; color: var(--text); }
+.op-card .rodape { display: flex; align-items: center; gap: 10px; margin-top: 8px; font-size: 12px; color: var(--muted); flex-wrap: wrap; }
+.op-card .rodape .late { color: var(--danger); font-weight: 800; }
+.op-card .rodape .quem { margin-left: auto; width: 24px; height: 24px; border-radius: 50%; display: inline-grid; place-items: center; background: var(--sand); color: var(--navy); font-size: 12px; font-weight: 800; }
+.op-card .motivo { font-size: 12px; margin-top: 6px; padding: 4px 8px; border-radius: 8px; background: rgb(var(--tint) / 0.07); }
+.op-card.feita .tit { text-decoration: line-through; color: var(--muted); }
+
+/* Janela da atividade (criar / editar) */
+.op-fundo { position: fixed; inset: 0; background: color-mix(in srgb, var(--navy) 45%, transparent); z-index: 60; display: flex; justify-content: flex-end; }
+.op-janela {
+  background: var(--solid); width: min(560px, 100%); height: 100%; overflow-y: auto; padding: 20px 20px 28px; box-shadow: var(--shadow);
+  display: flex; flex-direction: column; gap: 12px;
+}
+.op-janela h2 { margin: 0; font-size: 20px; }
+.op-janela .topo { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.op-janela .grade { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+@media (max-width: 499px) { .op-janela .grade { grid-template-columns: 1fr; } }
+.op-janela .field { margin: 0; }
+.op-janela .titulo-grande input { font-size: 16px; font-weight: 700; }
+.op-lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.op-lista li { display: flex; align-items: center; gap: 8px; min-height: var(--avz-tap); }
+.op-lista li input[type="text"], .op-lista li input[type="url"] { flex: 1; min-width: 0; }
+.op-lista li input[type="checkbox"], .op-check input[type="checkbox"] { width: 18px; height: 18px; min-height: 0; flex: none; padding: 0; }
+.op-lista li a { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.op-x { all: unset; cursor: pointer; width: 32px; height: 32px; display: inline-grid; place-items: center; border-radius: 50%; color: var(--muted); flex: none; }
+.op-x:hover, .op-x:focus-visible { background: rgb(var(--tint) / 0.1); color: var(--text); }
+.op-sub { font-size: 12px; font-weight: 800; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; margin-top: 4px; }
+.op-add { display: flex; gap: 8px; }
+.op-add input { flex: 1; min-width: 0; }
+.op-erro { color: var(--danger); font-size: 14px; }
+.op-rodape { display: flex; gap: 8px; flex-wrap: wrap; margin-top: auto; padding-top: 8px; border-top: 1px solid var(--hairline); }
+.op-rodape .dir { margin-left: auto; }
+
+/* Carteira: ficha de acessos e Ferramentas */
+.op-acessos { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); margin-top: 12px; }
+.op-acesso { background: var(--solid); border: 1px solid var(--hairline); border-radius: var(--radius); padding: 14px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.op-acesso .cab { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.op-acesso .cab h3 { margin: 0; font-size: 16px; word-break: break-word; }
+.op-campo { display: flex; align-items: center; gap: 8px; border: 1px solid var(--hairline); border-radius: 8px; padding: 4px 4px 4px 10px; min-height: var(--avz-tap); }
+.op-campo .rot { font-size: 12px; color: var(--muted); width: 44px; flex: none; }
+.op-campo code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: inherit; font-size: 14px; }
+.op-campo .btn { padding: 4px 12px; }
+.op-acesso .notas { font-size: 14px; color: var(--muted); white-space: pre-wrap; }
+.op-contas { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.op-cli-cards { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); margin-top: 14px; }
+.op-cli-card { background: var(--solid); border: 1px solid var(--hairline); border-radius: var(--radius); padding: 14px; text-decoration: none; color: var(--text); display: flex; flex-direction: column; gap: 6px; }
+.op-cli-card:hover, .op-cli-card:focus-visible { border-color: var(--glass-border); box-shadow: var(--shadow-sm); }
+.op-cli-card h3 { margin: 0; font-size: 16px; }

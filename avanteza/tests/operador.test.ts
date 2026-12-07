@@ -1,4 +1,4 @@
-// Etapa 3: perfil Operador (Hoje, Clientes, Aprovações), bloqueio no servidor e Pessoal só para o dono da conta.
+// Etapa 3 (+ Operações da Aline, dez/2026): perfil Operador (só Operações e Aprovações), bloqueio no servidor e Pessoal só para o dono da conta.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -28,11 +28,11 @@ test("sessão de operador é assinada e lida com o papel certo (não vira admini
   assert.equal(s?.role, "operador");
 });
 
-test("menu do operador: exatamente Hoje, Clientes e Aprovações", () => {
+test("menu do operador: só Operações (Quadro, Hoje, Calendário, Carteira, Ferramentas) e Aprovações", () => {
   const itens = menuEquipe(op).flatMap((g) => g.items.map((i) => i.label));
-  assert.deepEqual(itens, ["Hoje", "Clientes", "Aprovações"]);
+  assert.deepEqual(itens, ["Operações", "Aprovações"]);
   const paginas = paginasDoMenu(op).map((p) => p.href);
-  assert.deepEqual(paginas, ["/operacoes", "/clientes", "/operacoes/aprovacoes"], "a busca rápida também só oferece as 3 telas");
+  assert.deepEqual(paginas, ["/operacoes/quadro", "/operacoes", "/operacoes/calendario", "/operacoes/carteira", "/operacoes/ferramentas", "/operacoes/aprovacoes"], "a busca rápida também só oferece essas telas");
   assert.deepEqual(acoesRapidas(op), [], "nem 'Simular contrato' nem 'Importar conversa'");
 });
 
@@ -44,17 +44,20 @@ test("operador: trabalha nas tarefas, busca clientes/ações/aprovações, nunca
 });
 
 test("rotas do operador: liberadas, tela inicial e negadas", () => {
-  for (const p of ["/operacoes", "/operacoes/aprovacoes", "/clientes", "/clientes/abc?aba=plano", "/mapa", "/api/busca", "/api/notificacoes", "/sem-acesso"]) assert.equal(decisaoOperador(p.split("?")[0]), "liberar", p);
+  const uuid = "0b1b33f5-f0e6-4ad9-8c2a-ff6a1f000001";
+  for (const p of ["/operacoes", "/operacoes/quadro", "/operacoes/calendario", "/operacoes/carteira", `/operacoes/carteira/${uuid}`, "/operacoes/ferramentas",
+    "/operacoes/aprovacoes", "/api/operacoes/atividades", `/api/operacoes/acessos/${uuid}/senha`, "/api/busca", "/api/notificacoes", "/sem-acesso"]) assert.equal(decisaoOperador(p.split("?")[0]), "liberar", p);
   for (const p of ["/", "/central", "/dashboards"]) assert.equal(decisaoOperador(p), "inicio", p);
   for (const p of ["/financeiro", "/financeiro/pessoal", "/comercial", "/comercial/oportunidades", "/configuracoes", "/usuarios", "/auditoria",
-    "/operacoes/onboarding", "/operacoes/carteira", "/operacoes/playbooks", "/operacoes/capturas", "/marketing", "/aprovacoes", "/alertas", "/relatorios", "/api/mcp/x", "/api/eventos/x"]) {
+    "/clientes", "/clientes/abc", "/mapa", "/operacoes/carteira/abc", "/operacoes/onboarding", "/operacoes/playbooks", "/operacoes/entregas", "/operacoes/capturas", "/marketing", "/aprovacoes", "/alertas", "/relatorios", "/api/mcp/x", "/api/eventos/x"]) {
     assert.equal(decisaoOperador(p), "negar", p);
   }
-  assert.equal(destinoOperador(""), "/operacoes");
-  assert.equal(destinoOperador("/financeiro/pessoal"), "/operacoes");
-  assert.equal(destinoOperador("//evil.com"), "/operacoes");
-  assert.equal(destinoOperador("/clientes/x?aba=plano"), "/clientes/x?aba=plano");
-  assert.equal(destinoPadrao("operador"), "/operacoes");
+  assert.equal(destinoOperador(""), "/operacoes/quadro");
+  assert.equal(destinoOperador("/financeiro/pessoal"), "/operacoes/quadro");
+  assert.equal(destinoOperador("//evil.com"), "/operacoes/quadro");
+  assert.equal(destinoOperador("/clientes/x?aba=plano"), "/operacoes/quadro", "a ficha antiga de clientes não é mais dela");
+  assert.equal(destinoOperador(`/operacoes/carteira/${uuid}`), `/operacoes/carteira/${uuid}`);
+  assert.equal(destinoPadrao("operador"), "/operacoes/quadro");
 });
 
 async function pedir(path: string, sess: { email: string; role: "admin" | "operador"; apps: string[]; name: string } = op) {
@@ -64,7 +67,7 @@ async function pedir(path: string, sess: { email: string; role: "admin" | "opera
 }
 
 test("middleware: endereço direto fora do perfil devolve 'sem acesso' (página) e 403 (API)", async () => {
-  for (const p of ["/financeiro/pessoal", "/usuarios", "/configuracoes", "/operacoes/onboarding", "/comercial/oportunidades", "/auditoria"]) {
+  for (const p of ["/financeiro/pessoal", "/usuarios", "/configuracoes", "/operacoes/onboarding", "/comercial/oportunidades", "/auditoria", "/clientes/abc", "/mapa"]) {
     const r = await pedir(p);
     assert.equal(r.status, 307, p);
     assert.equal(new URL(r.headers.get("location")!).pathname, "/sem-acesso", p);
@@ -73,8 +76,8 @@ test("middleware: endereço direto fora do perfil devolve 'sem acesso' (página)
   assert.equal(api.status, 403);
   assert.equal((await api.json()).error, "sem acesso");
   const inicio = await pedir("/central");
-  assert.equal(new URL(inicio.headers.get("location")!).pathname, "/operacoes");
-  for (const p of ["/operacoes", "/clientes/abc", "/operacoes/aprovacoes"]) assert.equal((await pedir(p)).headers.get("location"), null, p);
+  assert.equal(new URL(inicio.headers.get("location")!).pathname, "/operacoes/quadro");
+  for (const p of ["/operacoes", "/operacoes/quadro", "/operacoes/carteira", "/operacoes/ferramentas", "/operacoes/aprovacoes"]) assert.equal((await pedir(p)).headers.get("location"), null, p);
   // administrador continua passando
   assert.equal((await pedir("/financeiro/pessoal", dono)).headers.get("location"), null);
 });

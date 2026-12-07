@@ -100,14 +100,14 @@ test("acesso: admin escreve; revisor lê; membro só com o app; cliente nunca", 
   assert.match(recusaDeEscrita(membroVendas)!, /não tem acesso/);
 });
 
-test("menu (etapa 5): Hoje reúne Calendário, Carteira, Entregas, Onboarding e Conversas importadas como abas", () => {
-  const hoje = (s: Session) => menuEquipe(s).flatMap((g) => g.items).find((i) => i.label === "Hoje")!;
-  const motor = ["Hoje=/operacoes", "Calendário=/operacoes/calendario", "Carteira=/operacoes/carteira"];
+test("menu (etapa 5 + Aline): Operações reúne Quadro, Hoje, Calendário, Carteira, Ferramentas, Entregas, Onboarding e Conversas importadas", () => {
+  const hoje = (s: Session) => menuEquipe(s).flatMap((g) => g.items).find((i) => i.label === "Operações")!;
+  const motor = ["Quadro=/operacoes/quadro", "Hoje=/operacoes", "Calendário=/operacoes/calendario", "Carteira=/operacoes/carteira", "Ferramentas=/operacoes/ferramentas"];
   const resto = ["Onboarding=/operacoes/onboarding", "Conversas importadas=/operacoes/capturas"];
   assert.deepEqual(hoje(dono).match!.map((a) => `${a.label}=${a.href}`), [...motor, "Entregas=/operacoes/entregas", ...resto]);
   assert.deepEqual(hoje(membroVendas).match!.map((a) => `${a.label}=${a.href}`), [...motor, ...resto], "sem o app Entregas, sem a aba");
   assert.deepEqual(hoje(membroEnt).match!.map((a) => a.label).includes("Entregas"), true);
-  assert.equal(hoje(dono).exact, true, "Hoje (/operacoes) é exato; as abas acendem o item pelo match");
+  assert.equal(hoje(dono).href, "/operacoes/quadro", "o item abre o Quadro; as abas acendem o item pelo match");
   const rotinas = menuEquipe(dono).flatMap((g) => g.items).find((i) => i.label === "Rotinas")!;
   assert.equal(rotinas.href, "/operacoes/playbooks", "Playbooks virou Rotinas (mesma rota)");
   assert.deepEqual(departamentosVisiveis(membroVendas).map((d) => d.id), ["operacoes", "comercial"]);

@@ -50,6 +50,16 @@ const EVENTOS: Record<string, string> = {
   meeting_ingested: "Reunião registrada",
   meeting_filled: "Resumo da reunião preenchido",
   meeting_deleted: "Reunião removida",
+  // ── quadro de atividades e acessos (Operações) ──
+  quadro_criada: "Atividade criada no quadro",
+  quadro_editada: "Atividade alterada no quadro",
+  quadro_movida: "Atividade movida de coluna",
+  quadro_checklist: "Item do checklist marcado",
+  quadro_arquivada: "Atividade arquivada",
+  acesso_criado: "Acesso cadastrado",
+  acesso_editado: "Acesso alterado",
+  acesso_removido: "Acesso removido",
+  acesso_senha_vista: "Senha de acesso vista",
   // ── rotinas de entrega (motor) e combinados ──
   motor_playbooks_aplicados: "Rotina aplicada",
   motor_editada: "Tarefa alterada",

@@ -13,5 +13,5 @@ export function podeVerDashboards(sess: Session | null): boolean {
  *  equipe cai em "Hoje" (Operações), a fila do dia dele; o resto na Central. */
 export function destinoPadrao(role: string | undefined): string {
   if (role === "admin" || role === "reviewer") return DESTINO_PADRAO_EQUIPE;
-  return role === "member" || role === "operador" ? "/operacoes" : "/central";
+  return role === "operador" ? "/operacoes/quadro" : role === "member" ? "/operacoes" : "/central";
 }

@@ -27,7 +27,7 @@ export default async function Carteira() {
   return (
     <>
       <PageHeader title="Carteira">
-        <p className="muted" style={{ marginTop: 6 }}>Saúde de cada cliente pelas entregas, reuniões e canais. Os em risco vêm primeiro.</p>
+        <p className="muted" style={{ marginTop: 6 }}>Os clientes ativos. Clique no nome para ver as contas e os acessos. Os em risco vêm primeiro.</p>
       </PageHeader>
       <div className="mt-kpis" style={{ gridTemplateColumns: "repeat(3, minmax(0, 1fr))" }}>
         <div className={`kpi ${n.vermelho ? "alerta" : ""}`}><div className="label">Em risco</div><div className="value">{n.vermelho}</div></div>
@@ -39,7 +39,7 @@ export default async function Carteira() {
         {cartoes.map((c) => (
           <article key={c.id} className={`card mt-cli ${c.saude.nivel}`} aria-label={`${c.nome}: ${c.saude.nivel}`}>
             <div className="row">
-              <h3>{link ? <Link href={`/clientes/${c.id}?aba=entregas`}>{c.nome}</Link> : c.nome}</h3>
+              <h3><Link href={`/operacoes/carteira/${c.id}`}>{c.nome}</Link></h3>
               <Semaforo nivel={c.saude.nivel} />
             </div>
             <div className="small muted">{c.servicos.length ? c.servicos.join(" · ") : "Sem serviços cadastrados"} · {c.gerente ? `responsável: ${c.gerente}` : "sem responsável"}</div>
@@ -57,7 +57,8 @@ export default async function Carteira() {
               </div>
             )}
             <div className="btn-row" style={{ marginTop: "auto" }}>
-              <Link className="btn btn-sm btn-ghost" href={`/operacoes?resp=todos&cli=${c.id}`}>Fila do cliente</Link>
+              <Link className="btn btn-sm" href={`/operacoes/carteira/${c.id}`}>Contas e acessos</Link>
+              <Link className="btn btn-sm btn-ghost" href={`/operacoes/quadro?resp=todos&cli=${c.id}`}>Atividades</Link>
               {link && <Link className="btn btn-sm btn-ghost" href={`/clientes/${c.id}?aba=entregas`}>Entregas</Link>}
             </div>
           </article>
