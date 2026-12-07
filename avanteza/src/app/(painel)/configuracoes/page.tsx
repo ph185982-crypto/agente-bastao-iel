@@ -7,6 +7,8 @@ import { ACTION_LABEL, ACTION_TYPES } from "@/lib/executor/policy";
 import { appUrl, missingConfig } from "@/lib/env";
 import { redirectUri } from "@/lib/oauth";
 import { dt } from "@/lib/format";
+import { pillEstado, rotuloEstado, rotulosEstados } from "@/lib/rotulos/estados";
+import { rotuloRotina } from "@/lib/rotulos/auditoria";
 
 export default async function Configuracoes({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const sp = await searchParams;
@@ -31,13 +33,15 @@ export default async function Configuracoes({ searchParams }: { searchParams: Pr
       <Flash sp={sp} />
       <div className="page-head"><div><div className="eyebrow">Sistema</div><h1>Ajustes</h1></div></div>
 
+      {missing.length > 0 && <div className="notice danger" style={{ marginTop: 12 }}>Falta configuração no servidor: veja <strong>Avançado</strong>, no fim da página.</div>}
+
       <h2>Travas globais</h2>
       <form action={saveSettings} className="card stack">
         <label className="check"><input type="checkbox" name="global_pause" defaultChecked={settings?.global_pause} /> Pausa geral (nenhuma escrita é executada)</label>
-        <label className="check"><input type="checkbox" name="dry_run" defaultChecked={settings?.dry_run} /> Modo simulação global (dry-run): aprova e registra, mas não altera nada no marketplace</label>
+        <label className="check"><input type="checkbox" name="dry_run" defaultChecked={settings?.dry_run} /> Modo simulação: aprova e registra, mas não altera nada no marketplace</label>
         <label className="check"><input type="checkbox" name="ai_enabled" defaultChecked={settings?.ai_enabled !== false} /> Agente de IA diário ligado</label>
         <div className="field"><label htmlFor="ma">Máximo de ações automáticas por cliente/dia (acima disso, vira pedido de aprovação)</label><input id="ma" name="max_auto_actions_per_day" inputMode="numeric" defaultValue={settings?.max_auto_actions_per_day ?? 20} /></div>
-        <div className="field"><label htmlFor="ae">E-mail para alertas</label><input id="ae" name="alert_email" type="email" defaultValue={settings?.alert_email ?? ""} placeholder="(usa ALERT_EMAIL_TO se vazio)" /></div>
+        <div className="field"><label htmlFor="ae">E-mail para alertas</label><input id="ae" name="alert_email" type="email" defaultValue={settings?.alert_email ?? ""} placeholder="Se vazio, vai para o e-mail padrão da equipe" /></div>
         <Submit className="btn">Salvar</Submit>
       </form>
       <form action={sendTestEmail} style={{ marginTop: 8 }}>
@@ -73,27 +77,6 @@ export default async function Configuracoes({ searchParams }: { searchParams: Pr
         </ul>
       </div>
 
-      <h2>Endereços para cadastrar nos marketplaces</h2>
-      <div className="card stack">
-        {urls.map(([label, url]) => (
-          <div key={label} className="row">
-            <div><div className="small muted">{label}</div><div className="mono">{url}</div></div>
-            <CopyButton text={url} />
-          </div>
-        ))}
-        <div className="small muted">Tópicos de notificação: orders_v2, questions, items, messages (opcionais: shipments, payments).</div>
-      </div>
-
-      <h2>Configuração do servidor</h2>
-      <div className="card">
-        {missing.length === 0 ? (
-          <div className="notice ok">Todas as variáveis obrigatórias estão configuradas.</div>
-        ) : (
-          <div className="notice danger">Faltam na Vercel: <strong>{missing.join(", ")}</strong></div>
-        )}
-        {optional.length > 0 && <p className="small muted" style={{ marginTop: 8 }}>Opcionais ainda vazias: {optional.join(", ")}</p>}
-      </div>
-
       <h2>Minha senha</h2>
       <form action={changePassword} className="card stack">
         <div className="field"><label htmlFor="cp">Senha atual</label><input id="cp" name="current_password" type="password" autoComplete="current-password" required /></div>
@@ -107,12 +90,35 @@ export default async function Configuracoes({ searchParams }: { searchParams: Pr
         <ul className="list">
           {(runs ?? []).map((r, i) => (
             <li key={i} className="row">
-              <span><strong>{r.job}</strong> <span className="small muted">{dt(r.started_at)}</span></span>
-              <span className={`pill ${r.status === "ok" ? "pill-ok" : r.status === "error" ? "pill-danger" : "pill-sand"}`}>{r.status}</span>
+              <span><strong>{rotuloRotina(r.job)}</strong> <span className="small muted">{dt(r.started_at)}</span></span>
+              <span className={`pill ${pillEstado(r.status)}`}>{rotuloEstado(r.status)}</span>
             </li>
           ))}
         </ul>
       </div>
+      <details className="card avancado" style={{ marginTop: 16 }}>
+        <summary><strong>Avançado</strong> <span className="small muted">endereços para os marketplaces e configuração do servidor</span></summary>
+        <h3>Endereços para cadastrar nos marketplaces</h3>
+        <div className="card stack">
+          {urls.map(([label, url]) => (
+            <div key={label} className="row">
+              <div><div className="small muted">{label}</div><div className="mono">{url}</div></div>
+              <CopyButton text={url} />
+            </div>
+          ))}
+          <div className="small muted">Tópicos de notificação: orders_v2, questions, items, messages (opcionais: shipments, payments).</div>
+        </div>
+
+        <h3>Configuração do servidor</h3>
+        <div className="card">
+          {missing.length === 0 ? (
+            <div className="notice ok">Todas as variáveis obrigatórias estão configuradas.</div>
+          ) : (
+            <div className="notice danger">Faltam na Vercel: <strong>{missing.join(", ")}</strong></div>
+          )}
+          {optional.length > 0 && <p className="small muted" style={{ marginTop: 8 }}>Opcionais ainda vazias: {optional.join(", ")}</p>}
+        </div>
+      </details>
     </>
   );
 }

@@ -13,7 +13,7 @@ import { collectNow, disconnectAccount, saveRule, savePolicy, updateClient, runA
 import { CopyButton } from "@/components/CopyButton";
 import { enabledMarketplaces, MARKETPLACE_LABEL } from "@/lib/marketplaces";
 import { RULE_LABEL, DEFAULT_RULES, type RuleType } from "@/lib/alerts/rules";
-import { ACTION_LABEL, ACTION_TYPES } from "@/lib/executor/policy";
+import { ACTION_LABEL, ACTION_TYPES, MODE_LABEL, type Mode } from "@/lib/executor/policy";
 import { currentSession } from "@/lib/auth";
 import { AbaMapa } from "./AbaMapa";
 import { AbaCanais } from "./AbaCanais";
@@ -21,6 +21,7 @@ import { AbaEntregas } from "./AbaEntregas";
 import { AbaComunicacao } from "./AbaComunicacao";
 import { verComoCliente } from "../mapa-actions";
 import { mensagemAmigavel } from "@/lib/erros/amigavel";
+import { pillEstado, rotuloEstado, rotulosEstados } from "@/lib/rotulos/estados";
 
 // “Atualizar agora” (aba Canais) coleta 90 dias na Meta dentro da própria ação do servidor.
 export const maxDuration = 120;
@@ -295,7 +296,7 @@ export default async function Cliente({
                         </ul>
                       </details>
                     )}</td>
-                  <td><span className={`pill ${l.status === "active" ? "pill-ok" : "pill-sand"}`}>{l.status}</span>{(l.sub_status ?? []).length > 0 && <div className="small muted">{(l.sub_status ?? []).join(", ")}</div>}</td>
+                  <td><span className={`pill ${pillEstado(l.status)}`}>{rotuloEstado(l.status)}</span>{(l.sub_status ?? []).length > 0 && <div className="small muted">{rotulosEstados(l.sub_status)}</div>}</td>
                   <td className="num">{brl(l.price)}</td>
                   <td className="num" style={(l.available_quantity ?? 0) === 0 ? { color: "var(--danger)", fontWeight: 700 } : undefined}>{int(l.available_quantity)}</td>
                   <td className="num">{int(l.sold_quantity)}</td>
@@ -319,7 +320,7 @@ export default async function Cliente({
                 {(campaigns.data ?? []).map((c) => (
                   <tr key={c.account_id + c.external_id}>
                     <td>{c.name}<div className="small muted mono">{c.external_id}</div></td>
-                    <td>{c.status}</td>
+                    <td>{rotuloEstado(c.status)}</td>
                     <td className="num">{brl(c.budget)}</td>
                     <td className="num">{brl(c.metrics_7d?.cost)}</td>
                     <td className="num">{int(c.metrics_7d?.clicks)}</td>
@@ -401,7 +402,7 @@ export default async function Cliente({
                   <input type="hidden" name="client_id" value={id} />
                   <input type="hidden" name="action_type" value={t} />
                   <input type="hidden" name="back" value={back} />
-                  <div style={{ minWidth: 180 }}><strong>{ACTION_LABEL[t]}</strong><div className="small muted">Global: {glob?.mode ?? "approval"}{glob?.max_change_pct_per_day != null ? ` · máx ${glob.max_change_pct_per_day}%/dia` : ""}</div></div>
+                  <div style={{ minWidth: 180 }}><strong>{ACTION_LABEL[t]}</strong><div className="small muted">Padrão geral: {MODE_LABEL[(glob?.mode ?? "approval") as Mode] ?? "Pedir aprovação"}{glob?.max_change_pct_per_day != null ? ` · máx ${glob.max_change_pct_per_day}%/dia` : ""}</div></div>
                   <div className="btn-row">
                     <select name="mode" defaultValue={own?.mode ?? "inherit"} style={{ width: 150 }}>
                       <option value="inherit">Herdar</option>

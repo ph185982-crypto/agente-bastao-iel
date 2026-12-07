@@ -141,7 +141,10 @@ export async function AbaMapa({ client, aba, owner }: { client: Client; aba: str
                 <div className="field"><label>Tipo</label><select name="kind"><option value="relatorio">Relatório</option><option value="contrato">Contrato</option><option value="plano">Plano</option><option value="apresentacao">Apresentação</option><option value="planilha">Planilha</option><option value="outro">Outro</option></select></div>
                 <div className="field"><label>Data</label><input name="file_date" type="date" defaultValue={today} /></div>
               </div>
-              <div className="field"><label>ID do arquivo no Drive (opcional)</label><input name="drive_file_id" /></div>
+              <details className="avancado">
+                <summary><strong>Avançado</strong> <span className="small muted">opcional</span></summary>
+                <div className="field"><label>ID do arquivo no Drive</label><input name="drive_file_id" /></div>
+              </details>
               <Submit className="btn btn-orange">Adicionar</Submit>
             </form>
           </>
@@ -255,14 +258,19 @@ export async function AbaMapa({ client, aba, owner }: { client: Client; aba: str
         <div className="grid two">
           <div className="field"><label>Tipo de cliente</label><select name="kind" defaultValue={client.kind}>{Object.entries(KIND_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>
           <div className="field"><label>Início do plano</label><input name="start_date" type="date" defaultValue={client.start_date ?? ""} /></div>
-          <div className="field"><label>Slug</label><input name="slug" defaultValue={client.slug ?? ""} /></div>
-          <div className="field"><label>Pasta no Drive (ID)</label><input name="drive_folder_id" defaultValue={client.drive_folder_id ?? ""} /></div>
-          <div className="field"><label>Grupo (mesmo titular)</label><input name="group_slug" defaultValue={client.group_slug ?? ""} placeholder="ex.: rodrigo" /></div>
           <div className="field"><label>Titular</label><input name="owner_name" defaultValue={client.owner_name ?? ""} /></div>
           <div className="field"><label>Contato</label><input name="contact_name" defaultValue={client.contact_name ?? ""} /></div>
           <div className="field"><label>WhatsApp</label><input name="contact_phone" defaultValue={client.contact_phone ?? ""} /></div>
         </div>
         <div className="field"><label>E-mail</label><input name="contact_email" type="email" defaultValue={client.contact_email ?? ""} /></div>
+        <details className="avancado">
+          <summary><strong>Avançado</strong> <span className="small muted">identificadores técnicos</span></summary>
+          <div className="grid two">
+            <div className="field"><label>Identificador no endereço (slug)</label><input name="slug" defaultValue={client.slug ?? ""} /></div>
+            <div className="field"><label>Pasta no Drive (ID)</label><input name="drive_folder_id" defaultValue={client.drive_folder_id ?? ""} /></div>
+            <div className="field"><label>Grupo (mesmo titular)</label><input name="group_slug" defaultValue={client.group_slug ?? ""} placeholder="ex.: rodrigo" /></div>
+          </div>
+        </details>
         <label className="check"><input type="checkbox" name="active" defaultChecked={client.active} /> Cliente ativo (desativar bloqueia o acesso ao Portal do cliente)</label>
       </fieldset>
       {owner ? <Submit className="btn btn-orange">Salvar</Submit> : <p className="small muted" style={{ margin: 0 }}>Somente leitura.</p>}

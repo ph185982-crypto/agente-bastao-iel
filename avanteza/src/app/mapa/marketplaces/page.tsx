@@ -8,6 +8,7 @@ import { sumPeriod, variation } from "@/lib/mapa/metrics";
 import { MARKETPLACE_LABEL } from "@/lib/marketplaces";
 import { Bars } from "@/components/Bars";
 import { ListingThumb } from "@/components/ListingThumb";
+import { pillEstado, rotuloEstado, rotulosEstados } from "@/lib/rotulos/estados";
 
 export default async function Marketplaces() {
   const { scope } = await requireMapa();
@@ -81,7 +82,7 @@ export default async function Marketplaces() {
                   <tr key={l.account_id + l.external_id}>
                     <td><div className="item-main"><ListingThumb url={l.thumbnail} title={l.title} /><span className="ttl grow">{l.permalink ? <a href={l.permalink} target="_blank" rel="noreferrer">{l.title}</a> : l.title}</span></div></td>
                     <td>{name(l.account_id)}</td>
-                    <td><span className={`pill ${l.status === "active" ? "pill-ok" : "pill-sand"}`}>{l.status === "active" ? "Ativo" : l.status === "paused" ? "Pausado" : l.status}</span></td>
+                    <td><span className={`pill ${pillEstado(l.status)}`}>{rotuloEstado(l.status)}</span></td>
                     <td className="num">{brl(l.price)}</td>
                     <td className="num" style={(l.available_quantity ?? 0) === 0 ? { color: "var(--danger)", fontWeight: 700 } : undefined}>{int(l.available_quantity)}</td>
                     <td className="num">{int(l.sold_quantity)}</td>
@@ -98,7 +99,7 @@ export default async function Marketplaces() {
           <h2>Product Ads</h2>
           <div className="card table-wrap"><table className="t">
             <thead><tr><th>Campanha</th><th>Status</th><th>Verba/dia</th><th>Custo 7d</th><th>ROAS 7d</th><th>Meta</th></tr></thead>
-            <tbody>{d.campaigns.map((c) => <tr key={c.account_id + c.external_id}><td>{c.name}</td><td>{c.status}</td><td className="num">{brl(c.budget)}</td><td className="num">{brl(c.metrics_7d?.cost)}</td><td className="num">{dec(c.metrics_7d?.roas)}</td><td className="num">{dec(c.roas_target)}</td></tr>)}</tbody>
+            <tbody>{d.campaigns.map((c) => <tr key={c.account_id + c.external_id}><td>{c.name}</td><td>{rotuloEstado(c.status)}</td><td className="num">{brl(c.budget)}</td><td className="num">{brl(c.metrics_7d?.cost)}</td><td className="num">{dec(c.metrics_7d?.roas)}</td><td className="num">{dec(c.roas_target)}</td></tr>)}</tbody>
           </table></div>
         </>
       )}

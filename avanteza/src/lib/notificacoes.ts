@@ -4,6 +4,7 @@
 import { rawQuery } from "./db/client";
 import { decrypt, encrypt } from "./crypto";
 import type { Session } from "./session";
+import { DIAS_PARADA, estaParada, idadeTexto, ordenarNotificacoes } from "./notificacoes-idade";
 
 export type DestinoNotificacao = "admin" | "equipe";
 
@@ -35,6 +36,10 @@ export async function notificar(n: NovaNotificacao): Promise<{ id: string | null
 
 export interface Notificacao {
   id: string; tipo: string; titulo: string; corpo: string | null; link: string | null; criado_em: string; lida: boolean; temSegredo: boolean;
+  /** Sem ação há 7 dias ou mais (vai para o topo). */
+  parada?: boolean;
+  /** "há 15 dias". */
+  idade?: string;
 }
 
 const destinos = (s: Session) => (s.role === "admin" ? ["admin", "equipe"] : ["equipe"]);
@@ -44,11 +49,15 @@ export async function listarNotificacoes(s: Session, limite = 30): Promise<{ ite
   const itens = await rawQuery<Notificacao>(
     `select id, tipo, titulo, corpo, link, to_char(criado_em at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as criado_em, ($2 = any(lidas_por)) as lida,
             (segredo_enc is not null and segredo_revelado_em is null) as "temSegredo"
-       from avanteza.notificacoes where para = any($1::text[]) order by criado_em desc limit $3`,
+       from avanteza.notificacoes where para = any($1::text[])
+      order by (not ($2 = any(lidas_por)) and criado_em <= now() - interval '${DIAS_PARADA} days') desc, criado_em desc limit $3`,
     [destinos(s), s.email, limite],
   );
   const [c] = await rawQuery<{ n: number }>("select count(*)::int n from avanteza.notificacoes where para = any($1::text[]) and not ($2 = any(lidas_por))", [destinos(s), s.email]);
-  return { itens: itens.map((i) => ({ ...i, temSegredo: s.role === "admin" && i.temSegredo })), naoLidas: c.n };
+  // Sem ação há mais de 7 dias sobe para o topo (a mais antiga primeiro), com a idade escrita (etapa 7).
+  const agora = Date.now();
+  const lista = ordenarNotificacoes(itens, agora).map((i) => ({ ...i, temSegredo: s.role === "admin" && i.temSegredo, parada: estaParada(i, agora), idade: idadeTexto(i.criado_em, agora) }));
+  return { itens: lista, naoLidas: c.n };
 }
 
 export async function marcarLida(s: Session, id: string | "todas") {

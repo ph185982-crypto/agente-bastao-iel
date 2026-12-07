@@ -61,7 +61,7 @@ export async function simularContratoForm(fd: FormData) {
   if (r.duplicado) voltar("erro", "Esse envelope já foi recebido (o evento é idempotente). Use outro identificador.", SIMULAR);
   const p = await processarEvento(r.id).catch((e) => ({ status: "pendente", erro: e instanceof Error ? e.message : "falha" }) as const);
   await rawQuery("insert into avanteza.audit_log (event, actor, details) values ('contrato_simulado', $1, $2)", [sess.email, JSON.stringify({ envelopeId, lancarReceita: lancar })]);
-  if (p?.status === "processado") voltar("ok", "Contrato simulado: cliente, serviços, plano, Kickoff e acesso prontos. Veja o sino para a senha inicial.");
+  if (p?.status === "processado") voltar("ok", "Contrato simulado: cliente, serviços, plano, reunião de início e acesso prontos. Veja o sino para a senha inicial.");
   voltar("erro", `Evento recebido, mas ficou pendente: ${p && "erro" in p && p.erro ? p.erro : (p && "pendencias" in p && p.pendencias?.join("; ")) || "tentará de novo"}.`);
 }
 

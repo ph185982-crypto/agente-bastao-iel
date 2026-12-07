@@ -217,6 +217,7 @@ a.card:hover, .card.hover:hover { border-color: rgb(var(--tint) / 0.35); }
 .pill-orange { background: var(--sand); color: var(--navy); } /* etiqueta não é laranja (etapa 6): areia */
 .pill-ok { background: var(--ok-bg); color: var(--ok); border: 1px solid var(--ok-border); }
 .pill-danger { background: var(--danger-bg); color: var(--danger); border: 1px solid var(--danger-border); }
+.pill-warn { background: transparent; color: var(--warn); border: 1px solid var(--warn); } /* estado "atenção" (amarelo), texto AA sobre o cartão */
 .pill-outline { border: 1px solid rgb(var(--tint) / 0.28); color: var(--text); }
 
 /* Listas */
@@ -532,6 +533,8 @@ details.mini[open] > summary { background: rgb(var(--tint) / 0.12); }
 .filtros { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; align-items: end; margin-top: 14px; }
 .filtros .field + .field { margin-top: 0; }
 details.novo > summary { font-size: 14px; }
+details.avancado > summary { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-height: var(--avz-tap); }
+details.avancado[open] > summary { margin-bottom: 12px; }
 .meta-bar { height: 10px; border-radius: var(--radius-pill); background: rgb(var(--tint) / 0.12); overflow: hidden; margin-top: 8px; }
 .meta-bar > span { display: block; height: 100%; border-radius: var(--radius-pill); background: var(--ok); }
 .dre td:first-child { overflow-wrap: anywhere; }

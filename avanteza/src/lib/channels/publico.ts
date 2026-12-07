@@ -31,6 +31,8 @@ export interface LocalAlvo {
 export interface PublicoConfigurado {
   conjunto: string;
   campanha: string | null;
+  /** Estado do conjunto como a fonte devolveu (ex.: PAUSED, CAMPAIGN_PAUSED); a tela traduz com rotuloEstado(). */
+  status?: string | null;
   /** false quando a fonte disse que o conjunto não está ativo. */
   ativo: boolean | null;
   /** false = a segmentação não pôde ser lida (formato desconhecido). */
@@ -205,7 +207,7 @@ export function interpretarTargeting(bruto: unknown, ctx: { conjunto: string; ca
   const campanha = ctx.campanha ? limparNome(ctx.campanha) || null : null;
   const ativo = ctx.status ? ctx.status === "ACTIVE" : null;
   const json = typeof bruto === "string" ? bruto : JSON.stringify(bruto ?? null, null, 2);
-  const vazio: PublicoConfigurado = { conjunto, campanha, ativo, legivel: false, idade: null, genero: "Homens e mulheres", locais: [], locaisExcluidos: [], publicos: [], publicosExcluidos: [], interesses: [], interessesExcluidos: [], posicionamentos: null, notas: [] };
+  const vazio: PublicoConfigurado = { conjunto, campanha, status: ctx.status ?? null, ativo, legivel: false, idade: null, genero: "Homens e mulheres", locais: [], locaisExcluidos: [], publicos: [], publicosExcluidos: [], interesses: [], interessesExcluidos: [], posicionamentos: null, notas: [] };
   if (!t) return { publico: vazio, tecnico: { conjunto: ctx.conjunto, campanha: ctx.campanha ?? null, json: json.slice(0, 20_000), naoInterpretados: ["(formato não reconhecido)"] } };
   const negocio = ctx.negocio ?? null;
   const ageRange = Array.isArray(t.age_range) ? t.age_range.map(num) : [];

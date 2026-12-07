@@ -46,7 +46,7 @@ export default async function Onboarding({ searchParams }: { searchParams: Promi
   return (
     <>
       <PageHeader title="Onboarding">
-        <p className="muted" style={{ margin: "6px 0 0" }}>Contrato assinado vira cliente, serviços, plano de 12 meses, Kickoff em D+2, acesso ao Portal do cliente e receita no Financeiro — sem duplicar nada.</p>
+        <p className="muted" style={{ margin: "6px 0 0" }}>Contrato assinado vira cliente, serviços, plano de 12 meses, reunião de início 2 dias após o contrato, acesso ao Portal do cliente e receita no Financeiro — sem duplicar nada.</p>
       </PageHeader>
       <Flash sp={sp} />
 
@@ -69,7 +69,7 @@ export default async function Onboarding({ searchParams }: { searchParams: Promi
                 <div className="mt-acao" style={{ border: 0, boxShadow: "none", padding: "8px 0 0", background: "transparent" }}>
                   <div className="tags">
                     <span className="pill pill-outline">{o.cliente_criado ? "Cliente novo" : o.client_id ? "Cliente existente" : "—"}</span>
-                    {o.kickoff && <span className="pill pill-outline">Kickoff {o.kickoff.split("-").reverse().join("/")}</span>}
+                    {o.kickoff && <span className="pill pill-outline">Reunião de início {o.kickoff.split("-").reverse().join("/")}</span>}
                     <span className="pill pill-outline">{ACESSO[o.acesso_status ?? ""] ?? "Acesso pendente"}</span>
                     <span className={`pill ${o.financeiro_status === "pendente" ? "pill-danger" : "pill-outline"}`}>{FIN[o.financeiro_status] ?? o.financeiro_status}</span>
                   </div>

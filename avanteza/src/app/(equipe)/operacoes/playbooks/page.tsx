@@ -1,4 +1,4 @@
-// Operações → Playbooks: serviços vendidos, tarefas-modelo (fase, papel, prazo D+n, recorrência, checklist) e
+// Operações → Playbooks: serviços vendidos, tarefas-modelo (fase, papel, prazo em dias após o contrato, recorrência, checklist) e
 // "aplicar a clientes existentes" com prévia do que será criado. Só o administrador edita; a equipe consulta.
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -13,6 +13,7 @@ import { podeEditarPlaybooks, podeVerMotor } from "@/lib/motor/acesso";
 import { listarCatalogo, listarEquipe, previaDoServico, type TarefaRow } from "@/lib/motor/repo";
 import { DIAS_SEMANA, PAPEIS, ROTULO_PAPEL, ROTULO_PRIORIDADE, ROTULO_RECORRENCIA, RECORRENCIAS, descreverRecorrencia, type Papel } from "@/lib/motor/tipos";
 import { aplicarServicoForm, salvarPapeisForm, salvarServicoCatalogoForm, salvarTarefaForm } from "../motor-actions";
+import { prazoTexto } from "@/lib/rotulos/prazo";
 import "@/components/motor/motor.css";
 
 export const dynamic = "force-dynamic";
@@ -35,7 +36,7 @@ function TarefaForm({ t, playbookId, back }: { t?: TarefaRow; playbookId: string
       <div className="fgrid">
         <div className="field"><label>Fase do plano</label><select name="phase_position" defaultValue={String(t?.phase_position ?? 1)}>{[1, 2, 3, 4].map((f) => <option key={f} value={f}>{f} · {FASES[f]}</option>)}</select></div>
         <div className="field"><label>Papel responsável</label><select name="role" defaultValue={t?.role ?? "gestor_conta"}>{PAPEIS.map((p) => <option key={p} value={p}>{ROTULO_PAPEL[p]}</option>)}</select></div>
-        <div className="field"><label>Prazo (dias após o início)</label><input name="offset_days" type="number" min={0} max={400} defaultValue={t?.offset_days ?? 7} required /></div>
+        <div className="field"><label>Prazo (dias após o contrato)</label><input name="offset_days" type="number" min={0} max={400} defaultValue={t?.offset_days ?? 7} required /></div>
         <div className="field"><label>Recorrência</label><select name="recurrence" defaultValue={t?.recurrence ?? "none"}>{RECORRENCIAS.map((r) => <option key={r} value={r}>{ROTULO_RECORRENCIA[r]}</option>)}</select></div>
         <div className="field"><label>Dia preferido (semana: 1=seg…7=dom; mês: 1–28)</label><input name="recurrence_day" type="number" min={1} max={28} defaultValue={t?.recurrence_day ?? ""} /></div>
         <div className="field"><label>Prioridade</label><select name="priority" defaultValue={String(t?.priority ?? 2)}>{([1, 2, 3] as const).map((p) => <option key={p} value={p}>{ROTULO_PRIORIDADE[p]}</option>)}</select></div>
@@ -73,7 +74,7 @@ export default async function Playbooks({ searchParams }: { searchParams: Promis
         <div style={{ minWidth: 0, flex: "1 1 260px" }}>
           <strong>{t.title}</strong>
           <div className="small muted">
-            {t.recurrence === "none" ? `D+${t.offset_days}` : `${descreverRecorrencia(t.recurrence, t.recurrence_day)} · a partir de D+${t.offset_days}`} · fase {t.phase_position} · {ROTULO_PAPEL[t.role as Papel] ?? t.role}
+            {t.recurrence === "none" ? prazoTexto(t.offset_days) : `${descreverRecorrencia(t.recurrence, t.recurrence_day)} · começa ${prazoTexto(t.offset_days)}`} · fase {t.phase_position} · {ROTULO_PAPEL[t.role as Papel] ?? t.role}
             {t.estimated_min ? ` · ~${t.estimated_min} min` : ""}
           </div>
         </div>

@@ -4,6 +4,7 @@
 import { LogoMarca, MarcaRotulo, type Marca } from "@/components/brand";
 import { brl, compacto, inteiro, percentual } from "@/lib/dashboards/format";
 import type { FaixaIdade, LocalAlvo, Metrica, PublicoConfigurado, RelIdadeGenero, RelPosicionamento, RelPublico, RelRegioes, SegmentoPublico } from "@/lib/channels/publico";
+import { pillEstado, rotuloEstado, rotulosEstados } from "@/lib/rotulos/estados";
 
 type Rotulo = { um: string; plural: string };
 const custo = (m: Metrica | null | undefined) => (m?.custoPorConversa != null ? brl(m.custoPorConversa, true) : "—");
@@ -142,7 +143,7 @@ function Conjunto({ c }: { c: PublicoConfigurado }) {
     <article className="card pub-conj" aria-label={c.conjunto}>
       <div className="row" style={{ alignItems: "flex-start" }}>
         <div><h4 style={{ margin: 0 }}>{c.conjunto}</h4>{c.campanha && <div className="small muted">{c.campanha}</div>}</div>
-        {c.ativo === false && <span className="pill pill-outline">Pausado</span>}
+        {c.ativo === false && <span className={`pill ${pillEstado(c.status)}`}>{c.status ? rotuloEstado(c.status) : "Pausado"}</span>}
       </div>
       {!c.legivel ? <p className="small muted" style={{ margin: "8px 0 0" }}>Não foi possível ler a configuração deste conjunto. A equipe já pode conferir.</p> : (
         <ul className="plist">

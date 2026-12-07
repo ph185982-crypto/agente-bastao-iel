@@ -30,3 +30,4 @@
 .sino-pe { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
 .sino-segredo { margin-top: 8px; display: grid; gap: 4px; }
 .sino-segredo code { font-size: 14px; font-weight: 800; letter-spacing: 0.04em; padding: 8px 10px; border-radius: 12px; background: rgb(var(--tint) / 0.1); user-select: all; word-break: break-all; }
+.sino-lista li.parada { border-left: 3px solid var(--warn); padding-left: 10px; }
