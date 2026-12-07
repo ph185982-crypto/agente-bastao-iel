@@ -1,5 +1,5 @@
 // Perfil "Operador" (etapa 3; 07/12, chegada da Aline): quem executa as entregas. Abre SÓ Operações — Quadro, Hoje,
-// Calendário, Carteira (com os acessos de cada cliente), Ferramentas — e as aprovações do cliente; nada de Financeiro,
+// Agenda (Google), Carteira (com os acessos de cada cliente), Ferramentas — e as aprovações do cliente; nada de Financeiro,
 // Pessoal, Comercial, Ajustes, Usuários, Auditoria, Onboarding nem a ficha administrativa do
 // cliente (/clientes). A regra vale NO SERVIDOR (middleware), não só no menu: endereço direto fora da lista cai em "Sem acesso" (página) ou 403 (API).
 // Sem dependências de servidor: usada também no middleware (Edge).
@@ -8,11 +8,14 @@
 const PERMITIDAS: RegExp[] = [
   /^\/operacoes\/?$/, // Hoje
   /^\/operacoes\/quadro\/?$/, // Quadro de atividades
-  /^\/operacoes\/calendario\/?$/, // Calendário (agenda)
+  /^\/operacoes\/agenda\/?$/, // Agenda (o Google Agenda de cada um)
+  /^\/operacoes\/calendario\/?$/, // Calendário de entregas (fora do menu, endereço mantido)
   /^\/operacoes\/carteira(\/[0-9a-f-]{36})?\/?$/, // Carteira e a ficha de acessos de cada cliente
   /^\/operacoes\/ferramentas\/?$/, // Ferramentas da equipe (Drive, ChatGPT…)
   /^\/operacoes\/aprovacoes(\/|$)/, // Aprovações do cliente
   /^\/api\/operacoes\//, // quadro e cofre de acessos (as rotas conferem o papel de novo)
+  /^\/api\/agenda\//, // eventos do próprio Google Agenda
+  /^\/api\/google\/(conectar|callback|desconectar)\/?$/, // conexão do próprio Google Agenda
   /^\/sem-acesso\/?$/,
   /^\/api\/busca\/?$/, // busca global (só clientes, ações e aprovações para este papel)
   /^\/api\/notificacoes(\/|$)/,

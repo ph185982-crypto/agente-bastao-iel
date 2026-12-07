@@ -100,9 +100,9 @@ test("acesso: admin escreve; revisor lê; membro só com o app; cliente nunca", 
   assert.match(recusaDeEscrita(membroVendas)!, /não tem acesso/);
 });
 
-test("menu (etapa 5 + Aline): Operações reúne Quadro, Hoje, Calendário, Carteira, Ferramentas, Entregas, Onboarding e Conversas importadas", () => {
+test("menu (etapa 5 + Aline): Operações reúne Quadro, Hoje, Agenda, Carteira, Ferramentas, Entregas, Onboarding e Conversas importadas", () => {
   const hoje = (s: Session) => menuEquipe(s).flatMap((g) => g.items).find((i) => i.label === "Operações")!;
-  const motor = ["Quadro=/operacoes/quadro", "Hoje=/operacoes", "Calendário=/operacoes/calendario", "Carteira=/operacoes/carteira", "Ferramentas=/operacoes/ferramentas"];
+  const motor = ["Quadro=/operacoes/quadro", "Hoje=/operacoes", "Agenda=/operacoes/agenda", "Carteira=/operacoes/carteira", "Ferramentas=/operacoes/ferramentas"];
   const resto = ["Onboarding=/operacoes/onboarding", "Conversas importadas=/operacoes/capturas"];
   assert.deepEqual(hoje(dono).match!.map((a) => `${a.label}=${a.href}`), [...motor, "Entregas=/operacoes/entregas", ...resto]);
   assert.deepEqual(hoje(membroVendas).match!.map((a) => `${a.label}=${a.href}`), [...motor, ...resto], "sem o app Entregas, sem a aba");

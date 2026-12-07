@@ -46,7 +46,7 @@ function definicoes(): Def[] {
       abas: [
         { href: "/operacoes/quadro", label: "Quadro" },
         { href: "/operacoes", label: "Hoje", exact: true },
-        { href: "/operacoes/calendario", label: "Calendário" },
+        { href: "/operacoes/agenda", label: "Agenda" },
         { href: "/operacoes/carteira", label: "Carteira" },
         { href: "/operacoes/ferramentas", label: "Ferramentas", vis: (s) => s.role !== "reviewer" },
         { href: "/operacoes/entregas", label: "Entregas", vis: podeVerEntregas },

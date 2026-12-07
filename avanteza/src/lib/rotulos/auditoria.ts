@@ -51,6 +51,10 @@ const EVENTOS: Record<string, string> = {
   meeting_filled: "Resumo da reunião preenchido",
   meeting_deleted: "Reunião removida",
   // ── quadro de atividades e acessos (Operações) ──
+  agenda_conectada: "Google Agenda conectado",
+  agenda_desconectada: "Google Agenda desconectado",
+  reuniao_criada: "Reunião criada no Google Agenda",
+  reuniao_cancelada: "Reunião cancelada no Google Agenda",
   quadro_criada: "Atividade criada no quadro",
   quadro_editada: "Atividade alterada no quadro",
   quadro_movida: "Atividade movida de coluna",

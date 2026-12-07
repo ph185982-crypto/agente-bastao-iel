@@ -40,11 +40,11 @@ export function departamentos(): Departamento[] {
   return [
     {
       id: "operacoes", nome: "Operações", icon: "truck", href: "/operacoes",
-      descricao: "O que fazer hoje, para quem e até quando: entregas de cada cliente, carteira, calendário e rotinas.",
+      descricao: "O que fazer hoje, para quem e até quando: entregas de cada cliente, carteira, agenda e rotinas.",
       modulos: [
         { id: "hoje", nome: "Hoje", icon: "check", href: "/operacoes", descricao: "Sua fila do dia: atrasadas, hoje e próximos 7 dias, com ações rápidas.", requer: "motor" },
         { id: "carteira", nome: "Carteira", icon: "shield", href: "/operacoes/carteira", descricao: "Saúde de cada cliente (semáforo), motivos e próximos marcos.", requer: "motor" },
-        { id: "calendario", nome: "Calendário", icon: "calendar", href: "/operacoes/calendario", descricao: "Entregas da semana e do mês, por cliente e responsável.", requer: "motor" },
+        { id: "agenda", nome: "Agenda", icon: "calendar", href: "/operacoes/agenda", descricao: "Sua agenda do Google: reuniões da semana e nova reunião com Meet e convites.", requer: "motor" },
         { id: "capturas", nome: "Conversas importadas", icon: "chat", href: "/operacoes/capturas", descricao: "Conversas do WhatsApp (Max e exportadas) viram combinados e ações dos clientes.", requer: "motor" },
         { id: "onboarding", nome: "Onboarding", icon: "flag", href: "/operacoes/onboarding", descricao: "Contratos assinados viram cliente, serviços, plano, acesso e receita — com o andamento de cada um.", requer: "motor" },
         { id: "aprovacoes", nome: "Aprovações", icon: "check", href: "/operacoes/aprovacoes", descricao: "Do cliente (peças e criativos) e da automação (ações dos marketplaces).", requer: "motor" },

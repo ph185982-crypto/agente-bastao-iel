@@ -986,3 +986,14 @@ create index if not exists acessos_cliente_idx on avanteza.acessos(client_id, po
 
 -- Operações: cor da empresa nos cartões do quadro (matiz 0–359; vazio = cor automática pelo id)
 alter table avanteza.clients add column if not exists cor smallint;
+
+-- Agenda (07/12): Google Agenda de cada pessoa da equipe conectado à Central (Operações → Agenda).
+-- Só o refresh token, cifrado (AES-256-GCM, ENCRYPTION_KEY); nunca aparece em tela nem em log.
+create table if not exists avanteza.google_agenda (
+  user_email text primary key,
+  google_email text,
+  refresh_token_enc text not null,
+  calendar_id text not null default 'primary',
+  conectado_em timestamptz not null default now(),
+  atualizado_em timestamptz not null default now()
+);

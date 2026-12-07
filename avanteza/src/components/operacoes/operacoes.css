@@ -117,3 +117,26 @@ body:has(.op-tela) .op-acesso, body:has(.op-tela) .card { border-color: var(--ha
 .op-cli-card { background: var(--solid); border: 1px solid var(--hairline); border-radius: var(--radius); padding: 14px; text-decoration: none; color: var(--text); display: flex; flex-direction: column; gap: 6px; }
 .op-cli-card:hover, .op-cli-card:focus-visible { border-color: var(--glass-border); box-shadow: var(--shadow-sm); }
 .op-cli-card h3 { margin: 0; font-size: 16px; }
+
+/* Agenda (Google Agenda da pessoa logada): 7 dias lado a lado no computador, um embaixo do outro no celular. */
+.ag-semana { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 10px; margin-top: 14px; align-items: start; }
+.ag-dia { background: var(--solid); border: 1px solid var(--hairline); border-radius: var(--radius); padding: 10px; min-height: 160px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+body:has(.op-tela) .ag-dia { background: color-mix(in srgb, var(--heading) 4%, var(--solid)); }
+.ag-dia.hoje { outline: 2px solid var(--accent-text); outline-offset: -2px; }
+.ag-dia.passado { opacity: 0.75; }
+.ag-dia > header { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 0 2px 6px; border-bottom: 1px solid var(--hairline); font-size: 14px; font-weight: 800; text-transform: capitalize; }
+.ag-dia .vazio { margin: 4px 2px; }
+.ag-mais { all: unset; cursor: pointer; color: var(--muted); font-size: 20px; line-height: 1; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 8px; }
+.ag-mais:hover, .ag-mais:focus-visible { background: rgb(var(--tint) / 0.06); color: var(--text); }
+.ag-ev { --cor: 212; background: var(--solid); border: 1px solid var(--hairline); border-left: 4px solid var(--muted); border-radius: 10px; padding: 8px 10px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ag-ev.com-cor { background: hsl(var(--cor) 38% 22%); border-color: hsl(var(--cor) 40% 32%); border-left-color: hsl(var(--cor) 60% 58%); }
+:root[data-theme="light"] .ag-ev.com-cor { background: hsl(var(--cor) 85% 96%); border-color: hsl(var(--cor) 50% 86%); border-left-color: hsl(var(--cor) 62% 46%); }
+.ag-ev .hora { font-size: 12px; font-weight: 800; color: var(--muted); }
+.ag-ev .cli { font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: hsl(var(--cor) 70% 76%); }
+:root[data-theme="light"] .ag-ev .cli { color: hsl(var(--cor) 65% 30%); }
+.ag-ev .tit { font-size: 14px; font-weight: 700; line-height: 1.35; overflow-wrap: break-word; hyphens: auto; }
+.ag-ev .acoes { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+.ag-ev .acoes .btn { height: 32px; min-height: 0; padding: 0 12px; font-size: 12px; }
+@media (max-width: 1699px) { .ag-semana { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 1099px) { .ag-semana { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 599px) { .ag-semana { grid-template-columns: 1fr; } .ag-dia { min-height: 0; } .ag-ev .acoes .btn { height: var(--avz-tap); } }

@@ -18,7 +18,7 @@ test("operador: Operações (com as abas que ele abre) e Aprovações", () => {
   const areas = areasVisiveis(operador);
   assert.deepEqual(areas.map((a) => a.label), ["Operações", "Aprovações"]);
   assert.deepEqual(areas.map((a) => a.abas.map((x) => x.href)), [
-    ["/operacoes/quadro", "/operacoes", "/operacoes/calendario", "/operacoes/carteira", "/operacoes/ferramentas"], ["/operacoes/aprovacoes"]]);
+    ["/operacoes/quadro", "/operacoes", "/operacoes/agenda", "/operacoes/carteira", "/operacoes/ferramentas"], ["/operacoes/aprovacoes"]]);
   assert.ok(!paginasDoMenu(operador).some((p) => /^\/clientes|^\/aprovacoes$|playbooks|configuracoes|entregas|onboarding|capturas/.test(p.href)));
 });
 
@@ -26,7 +26,7 @@ test("a área e a aba do endereço: as telas fora do menu acendem a área certa"
   const areas = areasVisiveis(dono);
   const onde = (p: string) => { const r = areaDoCaminho(areas, p); return r ? `${r.area.label}/${r.aba.label}` : null; };
   assert.equal(onde("/operacoes"), "Operações/Hoje");
-  assert.equal(onde("/operacoes/calendario"), "Operações/Calendário");
+  assert.equal(onde("/operacoes/agenda"), "Operações/Agenda");
   assert.equal(onde("/operacoes/entregas/abc"), "Operações/Entregas");
   assert.equal(onde("/operacoes/capturas"), "Operações/Conversas importadas");
   assert.equal(onde("/operacoes/quadro"), "Operações/Quadro");
