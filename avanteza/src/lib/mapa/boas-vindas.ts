@@ -23,7 +23,7 @@ export function emailBoasVindasHtml(b: BoasVindas): string {
   const passo = (n: number, titulo: string, texto: string) =>
     `<tr><td style="vertical-align:top;padding:8px 10px 8px 0"><span style="display:inline-block;width:26px;height:26px;line-height:26px;text-align:center;border-radius:999px;background:#FF6A1F;color:#0B1B33;font-weight:800">${n}</span></td><td style="padding:8px 0"><strong>${titulo}</strong><br><span style="color:#5b6472">${texto}</span></td></tr>`;
   const menu = (item: string, texto: string) => `<li style="margin:4px 0"><strong>${item}</strong>: ${texto}</li>`;
-  return `<div style="font-family:'Plus Jakarta Sans',Manrope,Arial,sans-serif;background:#F5F0E6;padding:24px;color:#0B1B33">
+  return `<div style="font-family:Manrope,Arial,sans-serif;background:#F5F0E6;padding:24px;color:#0B1B33">
   <div style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:22px;padding:24px;border:1px solid #EAD9C2">
   <p style="margin:0 0 12px;font-size:20px;font-weight:800">avanteza<span style="color:#FF6A1F">.</span></p>
   <h2 style="margin:0 0 8px;font-size:18px">${ola} O painel da ${esc(b.cliente)} está pronto</h2>

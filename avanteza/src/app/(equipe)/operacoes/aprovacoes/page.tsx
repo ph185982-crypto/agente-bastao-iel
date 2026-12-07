@@ -47,7 +47,7 @@ export default async function Aprovacoes({ searchParams }: { searchParams: Promi
         <a role="listitem" href="#cliente" className={`kpi ${atrasadas.length ? "alerta" : ""}`}><div className="label">Atrasadas</div><div className="value">{atrasadas.length}</div></a>
         <a role="listitem" href="#ajustes" className={`kpi ${fila.ajustes.length ? "alerta" : ""}`}><div className="label">Ajustes pedidos</div><div className="value">{fila.ajustes.length}</div></a>
         <a role="listitem" href="#recentes" className={`kpi ${aprovadas ? "feito" : ""}`}><div className="label">Aprovadas (30 dias)</div><div className="value">{aprovadas}</div></a>
-        <Link role="listitem" href="/operacoes/relatorios" className="kpi"><div className="label">Relatórios</div><div className="value" style={{ fontSize: 15, marginTop: 8 }}>Revisar ›</div></Link>
+        <Link role="listitem" href="/operacoes/relatorios" className="kpi"><div className="label">Relatórios</div><div className="value" style={{ fontSize: 16, marginTop: 8 }}>Revisar ›</div></Link>
       </div>
 
       <form className="mt-filtros card" method="get" aria-label="Filtro" style={{ padding: 14 }}>

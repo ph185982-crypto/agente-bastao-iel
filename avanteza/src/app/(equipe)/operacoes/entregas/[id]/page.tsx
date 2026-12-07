@@ -56,7 +56,7 @@ export default async function FichaEntrega({ params, searchParams }: { params: P
             <div className="kpi"><div className="label">Progresso</div><div className="value">{e.saude.progresso}%</div></div>
             <div className="kpi"><div className="label">Concluídos</div><div className="value">{e.saude.concluidos}/{e.saude.total}</div></div>
             <div className={`kpi ${e.saude.atrasados ? "alerta" : ""}`}><div className="label">Atrasados</div><div className="value">{e.saude.atrasados}</div></div>
-            <div className={`kpi ${e.saude.renovacaoProxima ? "atencao" : ""}`}><div className="label">Renovação</div><div className="value" style={{ fontSize: 18 }}>{e.renovacaoEm ? (e.saude.renovacaoProxima ? `em ${Math.max(0, e.saude.diasParaRenovar ?? 0)} d` : fmtDia(e.renovacaoEm)) : "—"}</div></div>
+            <div className={`kpi ${e.saude.renovacaoProxima ? "atencao" : ""}`}><div className="label">Renovação</div><div className="value" style={{ fontSize: 20 }}>{e.renovacaoEm ? (e.saude.renovacaoProxima ? `em ${Math.max(0, e.saude.diasParaRenovar ?? 0)} d` : fmtDia(e.renovacaoEm)) : "—"}</div></div>
           </div>
 
           <div className="ent-ficha">

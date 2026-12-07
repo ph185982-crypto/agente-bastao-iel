@@ -72,7 +72,7 @@ export default async function Cliente({
   const grupo = grupos.find((g) => g.secoes.includes(aba)) ?? grupos[0];
   const tabs = (
     <>
-      <nav className="tabs" aria-label="Abas do cliente">
+      <nav className="tabs wrap" aria-label="Abas do cliente">
         {grupos.map((g) => <Link key={g.label} href={link(g.secoes[0])} aria-current={g === grupo ? "page" : undefined}>{g.label}</Link>)}
       </nav>
       {grupo.secoes.length > 1 && (

@@ -102,7 +102,7 @@ test("níveis do alerta: abaixo de 80% nada; 80% = aviso; 100% = limite; soma s�
 test("e-mail do alerta: português, curto, identidade Avanteza, gasto, limite, conversas e link para o Mapa", () => {
   const g = { desde: "2026-11-01", ate: HOJE, limite: 400, avisoPct: 80, gasto: 365.15, conversas: 66, custoPorConversa: 5.53, pct: 91.3, restante: 34.85, nivel: "aviso" as const };
   const html = emailAlertaHtml("Showman", "aviso", g);
-  for (const t of ["avanteza", "O saldo dos anúncios está acabando", "R$ 365,15", "R$ 400,00", "66", "R$ 5,53", "/mapa/canais", "Ver no Mapa", "01/11"]) assert.ok(html.includes(t), t);
+  for (const t of ["avanteza", "O saldo dos anúncios está acabando", "R$ 365,15", "R$ 400,00", "66", "R$ 5,53", "/mapa/canais", "Ver no Portal", "01/11"]) assert.ok(html.includes(t), t);
   assert.equal(assuntoAlerta("Showman", "aviso", g), "Showman: saldo dos anúncios acabando (R$ 365,15 de R$ 400,00)");
   assert.match(assuntoAlerta("Showman", "limite", { ...g, gasto: 401.2 }), /faça a recarga/);
   assert.ok(emailAlertaHtml("Showman", "limite", g).includes("Hora de recarregar"));

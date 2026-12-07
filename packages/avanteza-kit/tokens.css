@@ -1,8 +1,9 @@
-/* Avanteza — tokens de design do "vidro" (fonte única para TODOS os apps da plataforma).
-   Origem: a Central (avanteza/src/app/globals.css). Identidade v2.0 com a regra nova do dono (nov/2026): vidro moderno,
-   bordas arredondadas, sombras suaves, transparência, Plus Jakarta Sans, menu lateral recolhível, tema claro e escuro.
-   Marca: Marinho #0B1B33 · Creme #F5F0E6 · Areia #EAD9C2 · Laranja #FF6A1F (acento; sobre ele, texto marinho).
-   Guia de uso: GUIA.md. Os nomes abaixo são estáveis: apps copiam este arquivo (não editem a cópia; mudem aqui).
+/* Avanteza — tokens de design (fonte única para TODOS os apps da plataforma). Versão 3 "plana" (etapa 6, dez/2026):
+   fundo creme liso, cartões brancos sólidos (sem desfoque nem degradê), Manrope, escala 12/14/16/20/28, raios 8/14/pílula,
+   laranja só na ação principal e no item ativo do menu; vermelho, amarelo e verde só para estado. Tema claro e escuro.
+   Marca: Marinho #0B1B33 · Creme #F5F0E6 · Areia #EAD9C2 · Laranja #FF6A1F (preenchimento; sobre ele, texto marinho).
+   Guia de uso: GUIA.md. Os nomes são estáveis (os da versão "vidro" continuam, agora com valores planos): apps copiam este
+   arquivo sem editar (Central: avanteza/src/styles/avanteza-tokens.css; Vendedor IA: vendedoria/src/styles/avanteza-tokens.css).
 
    Tema: [data-theme="dark"] (padrão quando não há atributo) ou [data-theme="light"] no <html>.
    O app aplica o tema antes da pintura (chave "avanteza-tema" em localStorage/cookie; sem escolha, segue o sistema). */
@@ -15,41 +16,42 @@
   --avz-sand: #EAD9C2;
   --avz-orange: #FF6A1F;
   --avz-orange-hover: #FF7A36;   /* hover do preenchimento laranja (texto marinho passa em AA) */
-  --avz-blue: #3B82F6;           /* só a orbe azul do fundo */
+  --avz-blue: #3B82F6;           /* reservado (gráficos); sem orbes no fundo */
 
   /* ── fundo e texto do tema ── */
-  --avz-bg: #0B1B33;
+  --avz-bg: #0B1B33;             /* fundo liso */
   --avz-text: #F5F0E6;
   --avz-muted: #CBD4E2;          /* texto secundário */
-  --avz-heading: #EAD9C2;        /* títulos de seção, rótulos, cabeçalho de tabela */
-  --avz-accent-text: #FFB48C;    /* laranja como TEXTO/ícone/foco: claro no escuro, queimado no claro */
+  --avz-heading: #F5F0E6;        /* títulos em uma cor só: a do texto */
+  --avz-accent-text: #FFB48C;    /* só contorno de foco; laranja não é cor de texto de rótulo */
   --avz-ok: #8FF0C8;
+  --avz-ok-rgb: 16 185 129;
   --avz-danger: #FECACA;
   --avz-warn: #FCD34D;
   --avz-placeholder: #9AA6B9;
 
-  /* ── ambiente: duas orbes de gradiente (opacidade no centro; o contraste é conferido no pior caso) ── */
-  --avz-orb-orange-a: 0.20;
-  --avz-orb-blue-a: 0.22;
+  /* ── fundo liso: sem orbes ── */
+  --avz-orb-orange-a: 0;
+  --avz-orb-blue-a: 0;
 
-  /* ── vidro ── */
-  --avz-glass-rgb: 255 255 255;  /* cor do vidro (triplet RGB para rgb(... / alfa)) */
-  --avz-glass-a: 0.06;           /* preenchimento padrão */
-  --avz-glass-strong-a: 0.09;    /* sidebar, barra superior, cartões */
+  /* ── superfícies sólidas (os nomes "glass" ficaram por compatibilidade; o alfa é 1) ── */
+  --avz-glass-rgb: 19 42 76;     /* cartão no escuro: marinho 2 */
+  --avz-glass-a: 1;
+  --avz-glass-strong-a: 1;
   --avz-glass: rgb(var(--avz-glass-rgb) / var(--avz-glass-a));
   --avz-glass-strong: rgb(var(--avz-glass-rgb) / var(--avz-glass-strong-a));
   --avz-glass-border: rgba(255, 255, 255, 0.14);
   --avz-tint: 255 255 255;       /* realces: hover, trilhas, divisórias (triplet RGB) */
-  --avz-shade: 7 15 30;          /* campos e superfícies afundadas (triplet RGB) */
-  --avz-field-a: 0.5;
+  --avz-shade: 7 15 30;          /* campos (triplet RGB) */
+  --avz-field-a: 0.6;
   --avz-hairline: rgba(255, 255, 255, 0.10);
-  --avz-shadow: 0 10px 34px rgba(2, 8, 20, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.10);
-  --avz-shadow-sm: 0 4px 16px rgba(2, 8, 20, 0.28);
-  --avz-glow: 0 6px 22px rgba(255, 106, 31, 0.35);   /* só no laranja (botão principal, item ativo) */
-  --avz-blur: 14px;
-  --avz-solid: rgba(19, 42, 76, 0.94);    /* vidro sem backdrop-filter (fallback) */
-  --avz-solid-2: rgba(14, 32, 60, 0.96);  /* diálogos, popovers, menus */
-  --avz-drawer-bg: rgba(14, 31, 58, 0.94);
+  --avz-shadow: none;
+  --avz-shadow-sm: none;
+  --avz-glow: none;
+  --avz-blur: 0px;
+  --avz-solid: #132A4C;
+  --avz-solid-2: #132A4C;        /* diálogos, popovers, menus */
+  --avz-drawer-bg: #132A4C;
   --avz-scrim: rgba(3, 9, 20, 0.62);
   --avz-option-bg: #0F2342;
   --avz-ok-bg: rgba(16, 185, 129, 0.2);
@@ -58,47 +60,52 @@
   --avz-danger-bg-hover: rgba(239, 68, 68, 0.3);
   --avz-danger-border: rgba(252, 165, 165, 0.4);
 
-  /* ── forma ── */
-  --avz-radius: 22px;            /* cartões */
-  --avz-radius-lg: 26px;         /* sidebar, diálogos */
-  --avz-radius-md: 14px;         /* campos */
-  --avz-radius-sm: 10px;         /* miniaturas, etiquetas */
-  --avz-radius-item: 16px;       /* itens do menu lateral */
-  --avz-radius-pill: 999px;      /* botões e pílulas */
-  --avz-sidebar-w: 264px;
+  /* ── forma: 8 nos campos, 14 nos cartões, pílula nas etiquetas e botões ── */
+  --avz-radius: 14px;            /* cartões */
+  --avz-radius-lg: 14px;         /* menu lateral, diálogos */
+  --avz-radius-md: 8px;          /* campos */
+  --avz-radius-sm: 8px;          /* miniaturas */
+  --avz-radius-item: 999px;      /* itens do menu lateral */
+  --avz-radius-pill: 999px;      /* botões e etiquetas */
+  --avz-sidebar-w: 248px;
   --avz-sidebar-w-collapsed: 72px;
 
-  /* ── tipografia ── */
-  --avz-font: var(--font-jakarta), "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  --avz-tap: 44px;               /* alvo mínimo de toque */
-}
+  /* ── tipografia: Manrope, escala 12/14/16/20/28; corpo 14, etiqueta 12, nunca abaixo de 12 ── */
+  --avz-font: var(--font-manrope), "Manrope", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --avz-fs-12: 12px;
+  --avz-fs-14: 14px;
+  --avz-fs-16: 16px;
+  --avz-fs-20: 20px;
+  --avz-fs-28: 28px;
+  --avz-fs-body: 14px;
+  --avz-fs-label: 12px;
 
-/* Tema claro: creme com orbes suaves, painéis brancos translúcidos, texto marinho, laranja só como acento. */
+  /* ── alvo mínimo: 44 px no celular, 40 px no computador ── */
+  --avz-tap: 44px;
+}
+@media (min-width: 768px) { :root, :root[data-theme="dark"], :root[data-theme="light"] { --avz-tap: 40px; } }
+
+/* Tema claro: creme liso, cartões brancos sólidos, texto marinho. */
 :root[data-theme="light"] {
   --avz-bg: #F5F0E6;
   --avz-text: #0B1B33;
   --avz-muted: #475670;
-  --avz-heading: #33435F;
+  --avz-heading: #0B1B33;
   --avz-accent-text: #9A3B00;
   --avz-ok: #08603F;
+  --avz-ok-rgb: 8 96 63;
   --avz-danger: #A51D14;
   --avz-warn: #7A4A00;
   --avz-placeholder: #5F6C82;
-  --avz-orb-orange-a: 0.26;
-  --avz-orb-blue-a: 0.22;
-  --avz-glass-a: 0.50;
-  --avz-glass-strong-a: 0.74;
-  --avz-glass-border: rgba(11, 27, 51, 0.11);
+  --avz-glass-rgb: 255 255 255;
+  --avz-glass-border: rgba(11, 27, 51, 0.12);
   --avz-tint: 11 27 51;
   --avz-shade: 255 255 255;
-  --avz-field-a: 0.8;
+  --avz-field-a: 1;
   --avz-hairline: rgba(11, 27, 51, 0.10);
-  --avz-shadow: 0 10px 34px rgba(11, 27, 51, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.9);
-  --avz-shadow-sm: 0 4px 14px rgba(11, 27, 51, 0.08);
-  --avz-glow: 0 6px 20px rgba(255, 106, 31, 0.28);
-  --avz-solid: rgba(255, 253, 249, 0.97);
-  --avz-solid-2: rgba(255, 253, 249, 0.98);
-  --avz-drawer-bg: rgba(255, 252, 246, 0.97);
+  --avz-solid: #FFFFFF;
+  --avz-solid-2: #FFFFFF;
+  --avz-drawer-bg: #FFFFFF;
   --avz-scrim: rgba(11, 27, 51, 0.45);
   --avz-option-bg: #FFFFFF;
   --avz-ok-bg: rgba(16, 185, 129, 0.15);

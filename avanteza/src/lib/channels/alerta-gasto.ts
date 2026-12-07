@@ -78,7 +78,7 @@ export function emailAlertaHtml(cliente: string, nivel: NivelGasto, g: GastoCicl
     : `Os anúncios da ${esc(cliente)} já usaram ${g.pct.toLocaleString("pt-BR")}% do valor combinado desde ${ddmm(g.desde)}. Programe a recarga para as campanhas não pararem.`;
   const linha = (rotulo: string, valor: string) => `<tr><td style="padding:6px 0;color:#5b6472">${rotulo}</td><td style="padding:6px 0;text-align:right;font-weight:700">${valor}</td></tr>`;
   const barra = Math.min(100, Math.max(0, g.pct));
-  return `<div style="font-family:'Plus Jakarta Sans',Manrope,Arial,sans-serif;background:#F5F0E6;padding:24px;color:#0B1B33">
+  return `<div style="font-family:Manrope,Arial,sans-serif;background:#F5F0E6;padding:24px;color:#0B1B33">
   <div style="max-width:520px;margin:0 auto;background:#ffffff;border-radius:22px;padding:24px;border:1px solid #EAD9C2">
   <p style="margin:0 0 12px;font-size:20px;font-weight:800">avanteza<span style="color:#FF6A1F">.</span></p>
   <h2 style="margin:0 0 8px;font-size:18px">${titulo}</h2>
