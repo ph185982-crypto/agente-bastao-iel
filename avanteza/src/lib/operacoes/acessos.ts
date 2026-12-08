@@ -74,3 +74,33 @@ export async function revelarSenha(actor: string, id: string): Promise<string | 
   await audit(actor, "acesso_senha_vista", r[0].client_id, { id, nome: r[0].nome });
   return r[0].senha_enc ? decrypt(r[0].senha_enc) : null;
 }
+
+/** Todos os acessos (aba Operações → Acessos): ferramentas da equipe e de cada empresa. Nunca devolve a senha. */
+export async function listarTodosAcessos(): Promise<Acesso[]> {
+  return rawQuery<Acesso>(`select ${COLS} from avanteza.acessos order by client_id nulls first, posicao, categoria, nome`);
+}
+
+/** Empresas ativas para agrupar e escolher no "Importar lista". */
+export async function empresasDoCofre(): Promise<{ id: string; nome: string }[]> {
+  return rawQuery<{ id: string; nome: string }>("select id, name as nome from avanteza.clients where active order by name");
+}
+
+export const LIMITE_IMPORTACAO = 100;
+
+/** Importa vários acessos de uma vez (lista colada e revisada na tela). Cada um passa pelo `salvarAcesso` (validação,
+ *  senha cifrada, auditoria). Pula o que já existe (mesma empresa, mesmo nome e mesmo login) para colar de novo sem duplicar. */
+export async function importarAcessos(actor: string, itens: DadosAcesso[]): Promise<{ criados: number; repetidos: number; erros: { indice: number; erro: string }[] }> {
+  if (!Array.isArray(itens) || !itens.length) throw new Error("Nada para importar.");
+  if (itens.length > LIMITE_IMPORTACAO) throw new Error(`No máximo ${LIMITE_IMPORTACAO} acessos por vez.`);
+  let criados = 0; let repetidos = 0;
+  const erros: { indice: number; erro: string }[] = [];
+  for (let i = 0; i < itens.length; i++) {
+    const v = validarAcesso(itens[i] ?? ({} as DadosAcesso));
+    if (!v.ok) { erros.push({ indice: i, erro: v.erro }); continue; }
+    const x = v.dados;
+    const ja = await rawQuery("select 1 from avanteza.acessos where client_id is not distinct from $1 and lower(nome) = lower($2) and coalesce(lower(login), '') = coalesce(lower($3), '')", [x.client_id ?? null, x.nome, x.login ?? null]);
+    if (ja.length) { repetidos++; continue; }
+    try { await salvarAcesso(actor, null, x); criados++; } catch (e) { erros.push({ indice: i, erro: e instanceof Error ? e.message : "Não foi possível." }); }
+  }
+  return { criados, repetidos, erros };
+}

@@ -18,8 +18,17 @@ async function copiar(texto: string): Promise<boolean> {
 interface Form { id: string | null; categoria: string; nome: string; url: string; login: string; senha: string; notas: string; trocarSenha: boolean }
 const vazio = (categoria: string): Form => ({ id: null, categoria, nome: "", url: "", login: "", senha: "", notas: "", trocarSenha: true });
 
-export function Acessos({ inicial, clientId, podeEditar, categoriaPadrao, textoVazio }: {
-  inicial: Acesso[]; clientId: string | null; podeEditar: boolean; categoriaPadrao: string; textoVazio: string;
+/** Confere se o acesso bate com a busca (nome, tipo, login ou observação), sem acento e sem caixa. */
+export function bateBusca(a: Acesso, busca: string): boolean {
+  const n = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const q = n(busca.trim());
+  return !q || n([a.nome, rotuloCategoria(a.categoria), a.login ?? "", a.notas ?? ""].join(" ")).includes(q);
+}
+
+export function Acessos({ inicial, clientId, podeEditar, categoriaPadrao, textoVazio, busca = "", discreto = false }: {
+  inicial: Acesso[]; clientId: string | null; podeEditar: boolean; categoriaPadrao: string; textoVazio: string; busca?: string;
+  /** Na aba Acessos (vários grupos) o "+ Novo acesso" de cada grupo não é a ação principal: botão contornado. */
+  discreto?: boolean;
 }) {
   const [itens, setItens] = useState(inicial);
   const [form, setForm] = useState<Form | null>(null);
@@ -64,7 +73,7 @@ export function Acessos({ inicial, clientId, podeEditar, categoriaPadrao, textoV
   return (
     <>
       <div className="op-barra" style={{ marginTop: 8 }}>
-        {podeEditar && <button className="btn btn-orange" onClick={() => { setErro(null); setForm(vazio(categoriaPadrao)); }}>+ Novo acesso</button>}
+        {podeEditar && <button className={discreto ? "btn btn-sm" : "btn btn-orange"} onClick={() => { setErro(null); setForm(vazio(categoriaPadrao)); }}>+ Novo acesso</button>}
         {aviso && <span className="small" role="status">{aviso}</span>}
       </div>
       {itens.length === 0 && !form && <div className="empty" style={{ marginTop: 12 }}>{textoVazio}</div>}
@@ -90,7 +99,7 @@ export function Acessos({ inicial, clientId, podeEditar, categoriaPadrao, textoV
             <div className="btn-row"><button className="btn btn-orange" type="submit">Salvar</button><button className="btn btn-ghost" type="button" onClick={() => setForm(null)}>Cancelar</button></div>
           </form>
         )}
-        {itens.map((a) => (
+        {itens.filter((a) => bateBusca(a, busca)).map((a) => (
           <article key={a.id} className="op-acesso" aria-label={a.nome}>
             <div className="cab">
               <h3>{a.nome}</h3>

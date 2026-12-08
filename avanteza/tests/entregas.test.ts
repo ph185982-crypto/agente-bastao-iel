@@ -100,10 +100,10 @@ test("acesso: admin escreve; revisor lê; membro só com o app; cliente nunca", 
   assert.match(recusaDeEscrita(membroVendas)!, /não tem acesso/);
 });
 
-test("menu (07/12): Operações reúne Quadro, Hoje, Agenda, Carteira, Clientes, Marketplaces, Aprovações, Entregas, Rotinas e Ferramentas", () => {
+test("menu (07/12): Operações reúne Quadro, Hoje, Agenda, Carteira, Acessos, Clientes, Marketplaces, Aprovações, Entregas, Rotinas e Ferramentas", () => {
   const hoje = (s: Session) => menuEquipe(s).flatMap((g) => g.items).find((i) => i.label === "Operações")!;
   const topo = (s: Session) => [...new Set(hoje(s).match!.map((a) => a.grupo ?? a.label))];
-  assert.deepEqual(topo(dono), ["Quadro", "Hoje", "Agenda", "Carteira", "Clientes", "Marketplaces", "Aprovações", "Entregas", "Rotinas", "Ferramentas"]);
+  assert.deepEqual(topo(dono), ["Quadro", "Hoje", "Agenda", "Carteira", "Acessos", "Clientes", "Marketplaces", "Aprovações", "Entregas", "Rotinas", "Ferramentas"]);
   const grupo = (s: Session, g: string) => hoje(s).match!.filter((a) => a.grupo === g).map((a) => `${a.label}=${a.href}`);
   assert.deepEqual(grupo(dono, "Clientes"), ["Cadastro=/clientes", "Relatórios semanais=/operacoes/relatorios", "Relatórios diários=/relatorios"]);
   assert.deepEqual(grupo(dono, "Marketplaces"), ["Visão geral=/", "Alertas=/alertas", "Auditoria=/auditoria"]);

@@ -91,7 +91,7 @@ test("rotas /api/operacoes: todas exigem sessão de trabalho; escrita confere a 
   const rotas: string[] = [];
   const andar = (d: string) => { for (const f of readdirSync(d)) { const p = join(d, f); if (statSync(p).isDirectory()) andar(p); else if (f === "route.ts") rotas.push(p); } };
   andar(raiz);
-  assert.equal(rotas.length, 6);
+  assert.equal(rotas.length, 7);
   for (const f of rotas) {
     const src = readFileSync(f, "utf8");
     const handlers = [...src.matchAll(/export async function (GET|POST|PATCH|DELETE)/g)].map((m) => m[1]);

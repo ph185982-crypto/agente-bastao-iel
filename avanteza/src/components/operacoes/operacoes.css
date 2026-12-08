@@ -140,3 +140,19 @@ body:has(.op-tela) .ag-dia { background: color-mix(in srgb, var(--heading) 4%, v
 @media (max-width: 1699px) { .ag-semana { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 @media (max-width: 1099px) { .ag-semana { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 599px) { .ag-semana { grid-template-columns: 1fr; } .ag-dia { min-height: 0; } .ag-ev .acoes .btn { height: var(--avz-tap); } }
+
+/* Operações → Acessos: todos os acessos agrupados por empresa, busca e "Importar lista". */
+.ac-barra { flex-wrap: wrap; margin-top: 14px; }
+.ac-busca { flex: 1 1 260px; min-width: 0; max-width: 420px; }
+.ac-grupo { margin-top: 22px; }
+.ac-grupo > h2 { margin: 0; font-size: 20px; display: flex; align-items: center; gap: 8px; }
+.ac-grupo .op-barra { margin-top: 6px !important; }
+.op-janela.larga { width: min(960px, 100%); }
+.imp-lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.imp-item { border: 1px solid var(--hairline); border-radius: var(--radius); padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.imp-item.com-erro { border-color: var(--danger); }
+.imp-grade { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; align-items: start; }
+.imp-grade .field { margin: 0; min-width: 0; max-width: none; } /* o pop-up fica dentro da .op-barra */
+.imp-grade .larga { grid-column: span 2; }
+.imp-pe { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+@media (max-width: 699px) { .imp-grade { grid-template-columns: 1fr; } .imp-grade .larga { grid-column: auto; } }

@@ -18,7 +18,7 @@ test("operador: só Operações, com as abas que ele abre (Aprovações do clien
   const areas = areasVisiveis(operador);
   assert.deepEqual(areas.map((a) => a.label), ["Operações"]);
   assert.deepEqual(areas.map((a) => a.abas.map((x) => x.href)), [
-    ["/operacoes/quadro", "/operacoes", "/operacoes/agenda", "/operacoes/carteira", "/operacoes/aprovacoes", "/operacoes/ferramentas"]]);
+    ["/operacoes/quadro", "/operacoes", "/operacoes/agenda", "/operacoes/carteira", "/operacoes/acessos", "/operacoes/aprovacoes", "/operacoes/ferramentas"]]);
   assert.ok(!paginasDoMenu(operador).some((p) => /^\/clientes|^\/aprovacoes$|playbooks|configuracoes|entregas|onboarding|capturas/.test(p.href)));
 });
 
@@ -31,6 +31,7 @@ test("a área e a aba do endereço: as telas fora do menu acendem a área certa"
   assert.equal(onde("/operacoes/capturas"), "Operações/Conversas importadas");
   assert.equal(onde("/operacoes/quadro"), "Operações/Quadro");
   assert.equal(onde("/operacoes/carteira/abc"), "Operações/Carteira");
+  assert.equal(onde("/operacoes/acessos"), "Operações/Acessos");
   assert.equal(onde("/operacoes/ferramentas"), "Operações/Ferramentas");
   assert.equal(onde("/operacoes/aprovacoes/1"), "Operações/Do cliente");
   assert.equal(onde("/aprovacoes"), "Operações/Da automação");
@@ -45,7 +46,7 @@ test("a área e a aba do endereço: as telas fora do menu acendem a área certa"
   assert.equal(onde("/usuarios"), "Ajustes/Usuários e acessos");
   // O menu leva as abas para o AppShell (acender o item e desenhar as abas no topo)
   const hoje = menuEquipe(dono).flatMap((g) => g.items).find((i) => i.label === "Operações")!;
-  assert.equal(hoje.match!.length, 17);
+  assert.equal(hoje.match!.length, 18);
   assert.match(ler("src/components/shell/AppShell.tsx"), /className="tabs area-sub"/, "segunda linha para os grupos");
   assert.match(ler("src/components/shell/AppShell.tsx"), /className="tabs area-abas"/);
 });

@@ -54,6 +54,7 @@ function definicoes(): Def[] {
         { href: "/operacoes", label: "Hoje", exact: true, vis: motor },
         { href: "/operacoes/agenda", label: "Agenda", vis: motor },
         { href: "/operacoes/carteira", label: "Carteira", vis: motor },
+        { href: "/operacoes/acessos", label: "Acessos", vis: (s) => motor(s) && s.role !== "reviewer" },
         { href: "/clientes", label: "Cadastro", grupo: "Clientes", vis: marketplaces },
         { href: "/operacoes/relatorios", label: "Relatórios semanais", grupo: "Clientes", vis: motor },
         { href: "/relatorios", label: "Relatórios diários", grupo: "Clientes", vis: marketplaces },

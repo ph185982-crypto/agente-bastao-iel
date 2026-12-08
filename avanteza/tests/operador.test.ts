@@ -28,11 +28,11 @@ test("sessão de operador é assinada e lida com o papel certo (não vira admini
   assert.equal(s?.role, "operador");
 });
 
-test("menu do operador: só Operações (Quadro, Hoje, Agenda, Carteira, Aprovações do cliente, Ferramentas)", () => {
+test("menu do operador: só Operações (Quadro, Hoje, Agenda, Carteira, Acessos, Aprovações do cliente, Ferramentas)", () => {
   const itens = menuEquipe(op).flatMap((g) => g.items.map((i) => i.label));
   assert.deepEqual(itens, ["Operações"]);
   const paginas = paginasDoMenu(op).map((p) => p.href);
-  assert.deepEqual(paginas, ["/operacoes/quadro", "/operacoes", "/operacoes/agenda", "/operacoes/carteira", "/operacoes/aprovacoes", "/operacoes/ferramentas"], "a busca rápida também só oferece essas telas");
+  assert.deepEqual(paginas, ["/operacoes/quadro", "/operacoes", "/operacoes/agenda", "/operacoes/carteira", "/operacoes/acessos", "/operacoes/aprovacoes", "/operacoes/ferramentas"], "a busca rápida também só oferece essas telas");
   assert.deepEqual(acoesRapidas(op), [], "nem 'Simular contrato' nem 'Importar conversa'");
 });
 
@@ -45,7 +45,7 @@ test("operador: trabalha nas tarefas, busca clientes/ações/aprovações, nunca
 
 test("rotas do operador: liberadas, tela inicial e negadas", () => {
   const uuid = "0b1b33f5-f0e6-4ad9-8c2a-ff6a1f000001";
-  for (const p of ["/operacoes", "/operacoes/quadro", "/operacoes/agenda", "/operacoes/calendario", "/api/agenda/eventos", "/api/agenda/eventos/abc123", "/api/google/conectar", "/api/google/callback", "/api/google/desconectar", "/operacoes/carteira", `/operacoes/carteira/${uuid}`, "/operacoes/ferramentas",
+  for (const p of ["/operacoes", "/operacoes/quadro", "/operacoes/agenda", "/operacoes/calendario", "/api/agenda/eventos", "/api/agenda/eventos/abc123", "/api/google/conectar", "/api/google/callback", "/api/google/desconectar", "/operacoes/carteira", `/operacoes/carteira/${uuid}`, "/operacoes/ferramentas", "/operacoes/acessos", "/api/operacoes/acessos/importar",
     "/operacoes/aprovacoes", "/api/operacoes/atividades", `/api/operacoes/acessos/${uuid}/senha`, "/api/busca", "/api/notificacoes", "/sem-acesso"]) assert.equal(decisaoOperador(p.split("?")[0]), "liberar", p);
   for (const p of ["/", "/central", "/dashboards"]) assert.equal(decisaoOperador(p), "inicio", p);
   for (const p of ["/financeiro", "/financeiro/pessoal", "/comercial", "/comercial/oportunidades", "/configuracoes", "/usuarios", "/auditoria",
