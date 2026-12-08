@@ -31,7 +31,7 @@ async function trabalhador() {
 }
 async function admin() {
   const sess = await requireUser();
-  if (!podeEditarPlaybooks(sess)) redirect(`/operacoes/playbooks?erro=${encodeURIComponent("Só administradores editam playbooks e serviços.")}`);
+  if (!podeEditarPlaybooks(sess)) redirect(`/operacoes/playbooks?erro=${encodeURIComponent("Só administradores editam rotinas e serviços.")}`);
   return sess;
 }
 
@@ -109,7 +109,7 @@ export async function aplicarServicoForm(fd: FormData) {
   const erros: string[] = [];
   for (const id of ids) {
     try {
-      const r = await motor.aplicarPlaybooks(id, { hoje, actor: sess.email });
+      const r = await motor.aplicarPlaybooks(id, { hoje, actor: sess.email, exigirResponsavel: true });
       criadas += (r.gravado?.criadas ?? 0) + (r.gravado?.vinculadas ?? 0);
     } catch (e) {
       erros.push(e instanceof Error ? e.message : "falha");
@@ -137,7 +137,7 @@ export async function salvarServicoClienteForm(fd: FormData) {
   } catch (e) {
     voltar(fd, back, "erro", e instanceof Error ? e.message : "Falha ao salvar.");
   }
-  voltar(fd, back, "ok", "Serviço salvo. Use “Aplicar playbooks” para gerar as ações.");
+  voltar(fd, back, "ok", "Serviço salvo. Use “Aplicar rotinas” para gerar as ações.");
 }
 
 export async function removerServicoClienteForm(fd: FormData) {
@@ -153,7 +153,7 @@ export async function aplicarPlaybooksClienteForm(fd: FormData) {
   const back = `/clientes/${clientId}?aba=entregas`;
   let msg = "";
   try {
-    const r = await motor.aplicarPlaybooks(clientId, { hoje: spDate(), actor: sess.email });
+    const r = await motor.aplicarPlaybooks(clientId, { hoje: spDate(), actor: sess.email, exigirResponsavel: true });
     const g = r.gravado!;
     msg = `Playbooks aplicados: ${g.criadas} nova(s), ${g.vinculadas} ligada(s) ao plano, ${g.atualizadas} atualizada(s), ${g.arquivadas} arquivada(s)` +
       `${r.servicosCriados ? ` · ${r.servicosCriados} serviço(s) pelo tipo do cliente` : ""}${r.planoCriado ? " · plano de 12 meses criado" : ""}.`;

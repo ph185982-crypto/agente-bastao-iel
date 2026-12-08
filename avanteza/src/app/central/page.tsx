@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { requireUser } from "@/lib/auth";
 import { canUseApp } from "@/lib/session";
+import { podeVerDashboards } from "@/lib/dashboards/nav";
 import { departamentosVisiveis, appsInstitucionais } from "@/lib/shell/departamentos";
 import { adminDb } from "@/lib/db";
 import { EquipeShell } from "@/components/shell/EquipeShell";
@@ -31,8 +32,8 @@ export default async function Central({ searchParams }: { searchParams: Promise<
   return (
     <EquipeShell sess={sess}>
       <Flash sp={sp} />
-      <PageHeader eyebrow="Central Avanteza" title={<>Olá, <span className="accent">{first}</span></>}>
-        <p className="muted" style={{ marginTop: 6 }}>Escolha o departamento e a ferramenta. Você entra uma vez e todas abrem com o mesmo acesso.</p>
+      <PageHeader title={podeVerDashboards(sess) ? "Todas as ferramentas" : "Início"}>
+        <p className="muted" style={{ marginTop: 6 }}>Olá, {first}. Escolha o departamento e a ferramenta. Você entra uma vez e todas abrem com o mesmo acesso.</p>
       </PageHeader>
       {deps.length === 0 && <div className="empty" role="status">Nenhuma ferramenta liberada para este usuário. Peça acesso a um administrador.</div>}
       {deps.map((d) => {

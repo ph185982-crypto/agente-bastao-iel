@@ -9,6 +9,7 @@ import { getAiProvider, type AiProvider } from "../ai/provider";
 import { MeetingAnalysisSchema } from "../mapa/meetings";
 import { addDaysStr, isDateStr } from "../mapa/plan";
 import { spDate } from "../dates";
+import { avisarSemResponsavel, responsavelAutomatico } from "./responsavel";
 
 /** Origens aceitas pela API pública de capturas (/api/capturas). */
 export const ORIGENS = ["whatsapp_max", "whatsapp_export", "extensao", "reuniao", "manual"] as const;
@@ -91,6 +92,8 @@ export async function ingestCaptura(input: CapturaInput, deps: { provider?: AiPr
     const fases = await rawQuery<{ id: string; starts_on: string | null; ends_on: string | null }>("select id, starts_on, ends_on from avanteza.plan_phases where client_id = $1", [v.clientId]);
     const vistos = new Set<string>();
     const acoes: CapturaResultado["acoes"] = [];
+    // Tarefa nunca nasce sem responsável (inclusive as que dependem do cliente: alguém da equipe acompanha).
+    const resp = await responsavelAutomatico(v.clientId, cli.manager_id);
     for (const a of out.acoes) {
       const titulo = a.titulo.trim().slice(0, 200);
       const k = titulo.toLowerCase();
@@ -102,10 +105,11 @@ export async function ingestCaptura(input: CapturaInput, deps: { provider?: AiPr
       const [row] = await rawQuery<{ id: string }>(
         `insert into avanteza.plan_actions (client_id, phase_id, title, description, owner, due_date, sla_due, origin, captura_id, ai_generated, assignee_id, priority, visible_to_client, client_dependent)
          values ($1,$2,$3,$4,$5,$6,$6,'captura',$7,true,$8,2,true,$9) returning id`,
-        [v.clientId, fase, titulo, a.descricao?.trim() || null, a.responsavel, prazo, capturaId, a.responsavel === "avanteza" ? cli.manager_id : null, a.responsavel === "cliente"],
+        [v.clientId, fase, titulo, a.descricao?.trim() || null, a.responsavel, prazo, capturaId, resp.id, a.responsavel === "cliente"],
       );
       acoes.push({ id: row.id, titulo, responsavel: a.responsavel, prazo });
     }
+    if (resp.caiuNoDono) await avisarSemResponsavel(v.clientId, acoes.length, "conversa importada");
     await rawQuery("update avanteza.capturas set status = 'processada', acoes_geradas = $2::uuid[], ai_provider = $3, ai_model = $4 where id = $1", [capturaId, acoes.map((x) => x.id), r.provider, r.model]);
     await rawQuery("insert into avanteza.audit_log (event, actor, client_id, details) values ('captura_processada', $1, $2, $3)", [`captura:${v.origem}`, v.clientId, JSON.stringify({ capturaId, acoes: acoes.length })]);
     return { capturaId, duplicada: false, status: "processada", acoesCriadas: acoes.length, acoes };

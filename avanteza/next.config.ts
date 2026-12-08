@@ -20,7 +20,10 @@ const nextConfig: NextConfig = {
       {
         source: "/(.*)",
         headers: [
-          { key: "X-Frame-Options", value: "DENY" },
+          // Só a própria Central pode pôr suas páginas num quadro: o Comercial (/comercial) mostra as telas do Vendedor IA
+          // (mesmo endereço, /comercial/*) num quadro dentro do menu, e o login único passa por /sso/* lá dentro.
+          { key: "X-Frame-Options", value: "SAMEORIGIN" },
+          { key: "Content-Security-Policy", value: "frame-ancestors 'self'" },
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
         ],

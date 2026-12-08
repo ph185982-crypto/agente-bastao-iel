@@ -6,6 +6,7 @@ import type { Contrato } from "@/lib/financeiro/vendedoria";
 import type { Fonte } from "@/lib/financeiro";
 import type { EscopoFin } from "@/lib/financeiro/acesso";
 import { FonteAviso, Ocultos } from "./Comum";
+import { pillEstado, rotuloEstado, rotulosEstados } from "@/lib/rotulos/estados";
 
 export function Contratos({ f, escopo, podeEscrever, voltar }: { f: Fonte<Contrato[]>; escopo: EscopoFin; podeEscrever: boolean; voltar: string }) {
   if (f.estado !== "ok") return <FonteAviso f={f} />;
@@ -27,7 +28,7 @@ export function Contratos({ f, escopo, podeEscrever, voltar }: { f: Fonte<Contra
           const tot = rec + ab + per;
           return (
             <div key={c.id} className="card">
-              <div className="row"><h3>{c.descricao}</h3><span className={`pill ${c.status === "ativo" ? "pill-ok" : "pill-outline"}`}>{c.status}</span></div>
+              <div className="row"><h3>{c.descricao}</h3><span className={`pill ${c.status === "ativo" ? "pill-ok" : "pill-outline"}`}>{rotuloEstado(c.status)}</span></div>
               <p className="small muted" style={{ margin: "4px 0 10px" }}>{c.cliente || "Sem cliente"} · {c.modo === "recorrente" ? "recorrente" : "parcelado"} · dia {c.dia_vencimento} · desde {ddmmaa(c.data_inicio)}</p>
               <div className="dbig">{brl(c.valor_parcela, true)}<span className="small muted"> {c.modo === "recorrente" ? "/ mês" : "/ parcela"}</span></div>
               <div className="meta-bar" role="progressbar" aria-label="Parcelas recebidas" aria-valuemin={0} aria-valuemax={tot} aria-valuenow={rec}><span style={{ width: `${tot ? (rec / tot) * 100 : 0}%` }} /></div>

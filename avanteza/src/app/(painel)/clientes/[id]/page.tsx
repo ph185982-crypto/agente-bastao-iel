@@ -13,20 +13,33 @@ import { collectNow, disconnectAccount, saveRule, savePolicy, updateClient, runA
 import { CopyButton } from "@/components/CopyButton";
 import { enabledMarketplaces, MARKETPLACE_LABEL } from "@/lib/marketplaces";
 import { RULE_LABEL, DEFAULT_RULES, type RuleType } from "@/lib/alerts/rules";
-import { ACTION_LABEL, ACTION_TYPES } from "@/lib/executor/policy";
+import { ACTION_LABEL, ACTION_TYPES, MODE_LABEL, type Mode } from "@/lib/executor/policy";
 import { currentSession } from "@/lib/auth";
 import { AbaMapa } from "./AbaMapa";
 import { AbaCanais } from "./AbaCanais";
 import { AbaEntregas } from "./AbaEntregas";
 import { AbaComunicacao } from "./AbaComunicacao";
 import { verComoCliente } from "../mapa-actions";
+import { mensagemAmigavel } from "@/lib/erros/amigavel";
+import { pillEstado, rotuloEstado, rotulosEstados } from "@/lib/rotulos/estados";
 
 // “Atualizar agora” (aba Canais) coleta 90 dias na Meta dentro da própria ação do servidor.
 export const maxDuration = 120;
 
+// Ficha do cliente em 5 abas (etapa 5). Cada aba agrupa seções; os endereços antigos (?aba=canais, ?aba=reunioes…)
+// continuam valendo e abrem a aba certa.
 const ABAS = [
-  { k: "", label: "Contas e vendas" }, { k: "entregas", label: "Entregas" }, { k: "comunicacao", label: "Aprovações e relatórios" }, { k: "plano", label: "Plano" }, { k: "arquivos", label: "Arquivos" },
-  { k: "reunioes", label: "Reuniões" }, { k: "canais", label: "Canais" }, { k: "acesso", label: "Acesso do cliente" }, { k: "contato", label: "Dados e contato" },
+  { k: "", label: "Vendas" }, { k: "canais", label: "Canais" }, { k: "comunicacao", label: "Aprovações e relatórios" },
+  { k: "entregas", label: "Entregas" }, { k: "plano", label: "Plano" },
+  { k: "arquivos", label: "Arquivos" }, { k: "reunioes", label: "Reuniões" },
+  { k: "contato", label: "Dados e contato" }, { k: "acesso", label: "Portal do cliente" },
+];
+const GRUPOS = [
+  { label: "Resumo", secoes: ["", "canais", "comunicacao"] },
+  { label: "Entregas", secoes: ["entregas"] },
+  { label: "Plano", secoes: ["plano"] },
+  { label: "Arquivos e reuniões", secoes: ["arquivos", "reunioes"] },
+  { label: "Configuração", secoes: ["contato", "acesso"] },
 ];
 
 const PARAM_FIELDS: Record<RuleType, { key: string; label: string }[]> = {
@@ -50,12 +63,25 @@ export default async function Cliente({
   const db = await userDb();
   const { data: client } = await db.from("clients").select("*").eq("id", id).maybeSingle();
   if (!client) notFound();
-  const aba = typeof sp.aba === "string" && ABAS.some((a) => a.k === sp.aba) ? sp.aba : "";
-  const isOwner = (await currentSession())?.role === "admin";
+  const sessao = await currentSession();
+  // Operador não mexe no acesso do cliente (senhas e usuários do Portal): a aba some e o endereço direto volta ao Resumo.
+  const abas = sessao?.role === "operador" ? ABAS.filter((a) => a.k !== "acesso") : ABAS;
+  const aba = typeof sp.aba === "string" && abas.some((a) => a.k === sp.aba) ? sp.aba : "";
+  const isOwner = sessao?.role === "admin";
+  const link = (k: string) => (k ? `/clientes/${id}?aba=${k}` : `/clientes/${id}`);
+  const grupos = GRUPOS.map((g) => ({ ...g, secoes: g.secoes.filter((k) => abas.some((a) => a.k === k)) })).filter((g) => g.secoes.length);
+  const grupo = grupos.find((g) => g.secoes.includes(aba)) ?? grupos[0];
   const tabs = (
-    <nav className="tabs" aria-label="Seções do cliente">
-      {ABAS.map((a) => <Link key={a.k} href={a.k ? `/clientes/${id}?aba=${a.k}` : `/clientes/${id}`} aria-current={aba === a.k ? "page" : undefined}>{a.label}</Link>)}
-    </nav>
+    <>
+      <nav className="tabs wrap" aria-label="Abas do cliente">
+        {grupos.map((g) => <Link key={g.label} href={link(g.secoes[0])} aria-current={g === grupo ? "page" : undefined}>{g.label}</Link>)}
+      </nav>
+      {grupo.secoes.length > 1 && (
+        <nav className="subabas" aria-label={`Seções de ${grupo.label}`}>
+          {grupo.secoes.map((k) => <Link key={k} href={link(k)} aria-current={aba === k ? "page" : undefined}>{abas.find((a) => a.k === k)!.label}</Link>)}
+        </nav>
+      )}
+    </>
   );
   const head = (
     <div className="page-head">
@@ -158,7 +184,7 @@ export default async function Cliente({
                   <strong>{a.nickname ?? a.external_user_id}</strong>{" "}
                   <span className={`pill ${a.status === "active" ? "pill-ok" : "pill-danger"}`}>{a.status === "active" ? "Ativa" : a.status === "disabled" ? "Desconectada" : "Reautorizar"}</span>
                   <div className="small muted">{MARKETPLACE_LABEL[a.marketplace as "mercadolivre" | "shopee" | "tiktok"] ?? a.marketplace} · ID {a.external_user_id} · token até {dt(a.token_expires_at)} · coleta {ago(a.last_collected_at)}</div>
-                  {a.last_error && <div className="small down">{a.last_error}</div>}
+                  {a.last_error && <div className="small down" title={a.last_error}>{mensagemAmigavel(a.last_error)}</div>}
                 </div>
                 {a.status === "active" && (
                   <div className="btn-row">
@@ -212,7 +238,7 @@ export default async function Cliente({
               <CopyButton text={report.data.report_text ?? ""} label="Copiar relatório" />
             </div>
             {report.data.summary && <p style={{ marginTop: 8 }}>{report.data.summary}</p>}
-            {report.data.error && <p className="small muted">{report.data.error}</p>}
+            {report.data.error && <p className="small muted">{mensagemAmigavel(report.data.error)}</p>}
             <Link href="/relatorios" className="small">Ver relatório completo ›</Link>
           </>
         ) : (
@@ -270,7 +296,7 @@ export default async function Cliente({
                         </ul>
                       </details>
                     )}</td>
-                  <td><span className={`pill ${l.status === "active" ? "pill-ok" : "pill-sand"}`}>{l.status}</span>{(l.sub_status ?? []).length > 0 && <div className="small muted">{(l.sub_status ?? []).join(", ")}</div>}</td>
+                  <td><span className={`pill ${pillEstado(l.status)}`}>{rotuloEstado(l.status)}</span>{(l.sub_status ?? []).length > 0 && <div className="small muted">{rotulosEstados(l.sub_status)}</div>}</td>
                   <td className="num">{brl(l.price)}</td>
                   <td className="num" style={(l.available_quantity ?? 0) === 0 ? { color: "var(--danger)", fontWeight: 700 } : undefined}>{int(l.available_quantity)}</td>
                   <td className="num">{int(l.sold_quantity)}</td>
@@ -294,7 +320,7 @@ export default async function Cliente({
                 {(campaigns.data ?? []).map((c) => (
                   <tr key={c.account_id + c.external_id}>
                     <td>{c.name}<div className="small muted mono">{c.external_id}</div></td>
-                    <td>{c.status}</td>
+                    <td>{rotuloEstado(c.status)}</td>
                     <td className="num">{brl(c.budget)}</td>
                     <td className="num">{brl(c.metrics_7d?.cost)}</td>
                     <td className="num">{int(c.metrics_7d?.clicks)}</td>
@@ -323,7 +349,7 @@ export default async function Cliente({
                   <div><strong>{ACTION_LABEL[a.action_type as keyof typeof ACTION_LABEL] ?? a.action_type}</strong> <span className="mono">{a.target_id}</span></div>
                   <span className="pill pill-outline">{STATUS_LABEL[a.status] ?? a.status}</span>
                 </div>
-                <div className="small muted">{dt(a.created_at)} · {a.source}{a.error ? ` · ${a.error}` : ""}</div>
+                <div className="small muted">{dt(a.created_at)} · {a.source}{a.error ? ` · ${mensagemAmigavel(a.error)}` : ""}</div>
               </li>
             ))}
           </ul>
@@ -376,7 +402,7 @@ export default async function Cliente({
                   <input type="hidden" name="client_id" value={id} />
                   <input type="hidden" name="action_type" value={t} />
                   <input type="hidden" name="back" value={back} />
-                  <div style={{ minWidth: 180 }}><strong>{ACTION_LABEL[t]}</strong><div className="small muted">Global: {glob?.mode ?? "approval"}{glob?.max_change_pct_per_day != null ? ` · máx ${glob.max_change_pct_per_day}%/dia` : ""}</div></div>
+                  <div style={{ minWidth: 180 }}><strong>{ACTION_LABEL[t]}</strong><div className="small muted">Padrão geral: {MODE_LABEL[(glob?.mode ?? "approval") as Mode] ?? "Pedir aprovação"}{glob?.max_change_pct_per_day != null ? ` · máx ${glob.max_change_pct_per_day}%/dia` : ""}</div></div>
                   <div className="btn-row">
                     <select name="mode" defaultValue={own?.mode ?? "inherit"} style={{ width: 150 }}>
                       <option value="inherit">Herdar</option>

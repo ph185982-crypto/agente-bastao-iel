@@ -1,34 +1,17 @@
-// Menu lateral da equipe, por departamentos. Usado por todas as telas internas (Dashboards, Marketplaces,
-// departamentos, Financeiro, Central, Usuários). O cliente do Mapa tem o menu próprio e nunca passa por aqui.
+// Menu lateral da equipe: as áreas de `areas.ts`, em três blocos sem rótulo — Início, os departamentos (Marketing,
+// Comercial, Operações, Financeiro; 07/12) e Ajustes. As aprovações pendentes contam no item Operações. As telas que saíram do menu viraram abas da área (o item fica aceso nelas). O cliente do Mapa tem o menu próprio.
 import type { NavGroup } from "@/components/shell/AppShell";
 import type { Session } from "@/lib/session";
-import { ITEM_DASHBOARDS, podeVerDashboards } from "@/lib/dashboards/nav";
-import { departamentosVisiveis } from "./departamentos";
+import { areasVisiveis } from "./areas";
 
-/** Itens do menu a partir dos módulos: no Financeiro, o menu mostra só a entrada e o Pessoal (o resto são abas da própria tela). */
-export function menuEquipe(sess: Session, extra: NavGroup[] = []): NavGroup[] {
-  const groups: NavGroup[] = [
-    { items: [...(podeVerDashboards(sess) ? [{ ...ITEM_DASHBOARDS, label: "Visão geral" }] : []), { href: "/central", label: "Todas as ferramentas", icon: "grid", exact: true }] },
-  ];
-  for (const d of departamentosVisiveis(sess)) {
-    const itens = d.id === "financeiro" ? d.modulos.filter((m) => m.id === "fin-visao" || m.id === "fin-pessoal") : d.modulos;
-    groups.push({
-      label: d.nome,
-      href: d.href,
-      items: itens.map((m) => ({
-        href: m.href,
-        label: m.id === "fin-visao" ? "Financeiro da empresa" : m.nome,
-        icon: m.icon,
-        ext: m.externo,
-        // /financeiro e /financeiro/pessoal: o da empresa só fica ativo fora do Pessoal
-        exact: m.id === "fin-visao" ? false : undefined,
-        ...(m.id === "marketplaces" || m.id === "hoje" ? { exact: true } : {}),
+/** `badges`: contadores por área (ex.: { aprovacoes: 3 }). */
+export function menuEquipe(sess: Session, badges: Record<string, number> = {}): NavGroup[] {
+  const areas = areasVisiveis(sess);
+  return ([1, 2, 3] as const)
+    .map((b) => ({
+      items: areas.filter((a) => a.bloco === b).map((a) => ({
+        href: a.href, label: a.label, icon: a.icon, exact: a.exact, badge: (badges[a.id] ?? 0) + (a.id === "hoje" ? badges.aprovacoes ?? 0 : 0) || undefined, match: a.abas.map(({ href, label, exact, grupo }) => ({ href, label, exact, grupo })),
       })),
-    });
-  }
-  const sistema: NavGroup = { label: "Sistema", items: [{ href: "/configuracoes", label: "Ajustes", icon: "settings" }, ...(sess.role === "admin" ? [{ href: "/usuarios", label: "Usuários e acessos", icon: "users" }] : [])] };
-  // "Ajustes" é do painel de Marketplaces (admin/revisor/membro com o app); some para quem não usa.
-  const podeAjustes = sess.role === "admin" || sess.role === "reviewer" || sess.apps.includes("marketplaces");
-  groups.push(...extra, { ...sistema, items: sistema.items.filter((i) => i.href !== "/configuracoes" || podeAjustes) });
-  return groups.filter((g) => g.items.length > 0);
+    }))
+    .filter((g) => g.items.length > 0);
 }

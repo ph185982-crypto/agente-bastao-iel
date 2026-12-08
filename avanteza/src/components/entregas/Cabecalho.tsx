@@ -1,9 +1,10 @@
-// Cabeçalho do Funil de Entrega: título, abas, indicadores e filtros (servidor).
+// Cabeçalho de Entregas: título, abas, indicadores e filtros (servidor). Sem nenhum dado, uma linha no lugar dos indicadores.
 import Link from "next/link";
 import "./entregas.css";
 import { PageHeader } from "@/components/shell/GlassCard";
 import type { Quadro } from "@/lib/entregas/crm";
 import { moeda } from "@/lib/entregas/forms";
+import { semDados } from "@/lib/entregas/vazio";
 
 export const ABAS = [
   { id: "quadro", rotulo: "Quadro" },
@@ -31,14 +32,15 @@ export function hrefEntregas(f: Partial<FiltrosUrl>, extra: Record<string, strin
 export function Cabecalho({ f, ind, emFixture }: { f: FiltrosUrl; ind?: Quadro["indicadores"]; emFixture?: boolean }) {
   return (
     <>
-      <PageHeader eyebrow="Operações" title={<>Funil de <span className="accent">Entrega</span></>}>
-        <p className="muted small" style={{ marginTop: 6 }}>O que vem depois da venda: cartões por pilar, etapa e responsável. Os dados vivem no CRM; esta tela lê e atualiza por lá.</p>
+      <PageHeader title="Entregas">
+        <p className="muted small" style={{ marginTop: 6 }}>O que vem depois da venda: cartões por pilar, etapa e responsável, com os dados do Comercial.</p>
       </PageHeader>
       {emFixture && <div className="notice" role="note" style={{ margin: "10px 0 0" }}><b>Dados simulados</b> (ENTREGAS_FIXTURE, só desenvolvimento). Nada aqui é real e nada é gravado no CRM.</div>}
-      <nav className="tabs" aria-label="Seções do Funil de Entrega">
+      <nav className="tabs" aria-label="Seções de Entregas">
         {ABAS.map((a) => <Link key={a.id} href={hrefEntregas({ ...f, aba: a.id })} aria-current={a.id === f.aba ? "page" : undefined}>{a.rotulo}</Link>)}
       </nav>
-      {ind && (
+      {ind && semDados(ind) && <p className="card empty" role="status" style={{ marginTop: 12 }}>Nenhuma entrega em andamento. Elas aparecem aqui quando uma oportunidade é ganha no Comercial.</p>}
+      {ind && !semDados(ind) && (
         <div className="ent-kpis" aria-label="Indicadores">
           <div className="kpi"><div className="label">Clientes ativos</div><div className="value">{ind.entregas}</div></div>
           <div className="kpi"><div className="label">Receita mensal</div><div className="value">{moeda(ind.mrr)}</div></div>

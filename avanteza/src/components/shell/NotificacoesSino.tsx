@@ -6,19 +6,10 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "./Icons";
+import { estaParada, idadeTexto, ordenarNotificacoes } from "@/lib/notificacoes-idade";
 import "./sino.css";
 
 type Item = { id: string; tipo: string; titulo: string; corpo: string | null; link: string | null; criado_em: string; lida: boolean; temSegredo: boolean };
-
-const quando = (iso: string) => {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "";
-  const min = Math.round((Date.now() - d.getTime()) / 60_000);
-  if (min < 1) return "agora";
-  if (min < 60) return `há ${min} min`;
-  if (min < 24 * 60) return `há ${Math.round(min / 60)} h`;
-  return d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
-};
 
 export function NotificacoesSino({ className = "" }: { className?: string }) {
   const [aberto, setAberto] = useState(false);
@@ -34,7 +25,7 @@ export function NotificacoesSino({ className = "" }: { className?: string }) {
       const r = await fetch("/api/notificacoes", { cache: "no-store" });
       if (!r.ok) throw new Error();
       const j = (await r.json()) as { itens: Item[]; naoLidas: number };
-      setItens(j.itens); setNaoLidas(j.naoLidas); setErro(null);
+      setItens(ordenarNotificacoes(j.itens)); setNaoLidas(j.naoLidas); setErro(null);
     } catch {
       setErro("Não foi possível carregar as notificações.");
     }
@@ -97,7 +88,7 @@ export function NotificacoesSino({ className = "" }: { className?: string }) {
           {itens && !itens.length && <p className="small muted sino-vazio">Nada por aqui ainda.</p>}
           <ul className="sino-lista">
             {itens?.map((n) => (
-              <li key={n.id} className={n.lida ? "lida" : "nova"}>
+              <li key={n.id} className={`${n.lida ? "lida" : "nova"}${estaParada(n) ? " parada" : ""}`}>
                 <div className="sino-tit">
                   {!n.lida && <span className="sino-ponto" aria-label="não lida" />}
                   {n.link ? <Link href={n.link} onClick={() => { ler(n.id); setAberto(false); }}>{n.titulo}</Link> : <span>{n.titulo}</span>}
@@ -109,7 +100,9 @@ export function NotificacoesSino({ className = "" }: { className?: string }) {
                     : <div className="sino-segredo"><span className="small muted">Senha inicial (não aparece de novo):</span><code>{segredos[n.id]}</code></div>
                 )}
                 <div className="sino-pe">
-                  <span className="small muted">{quando(n.criado_em)}</span>
+                  {estaParada(n)
+                    ? <span className="pill pill-warn">Sem ação {idadeTexto(n.criado_em)}</span>
+                    : <span className="small muted">{idadeTexto(n.criado_em)}</span>}
                   <span className="btn-row">
                     {n.temSegredo && <button type="button" className="btn btn-sm btn-orange" onClick={() => revelar(n.id)}>Mostrar senha (uma vez)</button>}
                     {!n.lida && !n.temSegredo && <button type="button" className="btn btn-sm btn-ghost" onClick={() => ler(n.id)}>Marcar como lida</button>}

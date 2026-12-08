@@ -38,7 +38,7 @@ export default async function Relatorios({ searchParams }: { searchParams: Promi
   return (
     <>
       <Flash sp={sp} />
-      <PageHeader eyebrow="Operações" title={<>Relatórios <span className="accent">semanais</span></>}
+      <PageHeader title="Relatórios"
         actions={podeEditarPlaybooks(sess) ? <form action={gerarRelatoriosAgoraForm}><Submit className="btn btn-sm btn-ghost">Gerar os da semana agora</Submit></form> : undefined}>
         <p className="muted" style={{ marginTop: 6, textTransform: "none" }}>Gerados toda segunda cedo. Revise e publique, ou deixe publicar sozinho no prazo de cada cliente (ficha → Aprovações e relatórios).</p>
       </PageHeader>

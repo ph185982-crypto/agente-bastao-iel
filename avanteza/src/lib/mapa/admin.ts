@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { adminDb } from "../db";
 import { generatePlan, isDateStr, type ClientKind } from "./plan";
+import { avisarSemResponsavel, responsavelAutomatico, responsavelObrigatorio } from "../motor/responsavel";
 
 const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789"; // sem 0/O/1/l/I
 export function generatePassword(len = 16): string {
@@ -16,8 +17,10 @@ export function generatePassword(len = 16): string {
 }
 
 /** Gera o plano padrão. Sem `regenerate`, recusa se o cliente já tem fases. Regenerar apaga só o que veio do plano (origem "plano"). */
-export async function generatePlanFor(clientId: string, opts: { regenerate?: boolean; startDate?: string } = {}) {
+export async function generatePlanFor(clientId: string, opts: { regenerate?: boolean; startDate?: string; /** pela tela: sem responsável pela conta, pede a escolha */ exigirResponsavel?: boolean } = {}) {
   const db = adminDb();
+  // Tarefa nunca nasce sem responsável (etapa 2.3): responsável pela conta; sem ele, a tela pede a escolha e a automação usa o dono.
+  const resp = opts.exigirResponsavel ? { id: await responsavelObrigatorio(clientId), caiuNoDono: false } : await responsavelAutomatico(clientId);
   const { data: c } = await db.from("clients").select("id, kind, start_date").eq("id", clientId).maybeSingle();
   if (!c) throw new Error("Cliente não encontrado.");
   const start = opts.startDate ?? c.start_date;
@@ -39,12 +42,13 @@ export async function generatePlanFor(clientId: string, opts: { regenerate?: boo
       .single();
     if (error) throw new Error(error.message);
     const rows = p.actions.map((a) => ({
-      client_id: clientId, phase_id: ph.id, title: a.title, description: a.description, owner: a.owner, due_date: a.dueDate, origin: "plano", position: a.position,
+      client_id: clientId, phase_id: ph.id, title: a.title, description: a.description, owner: a.owner, due_date: a.dueDate, origin: "plano", position: a.position, assignee_id: resp.id,
     }));
     const r = await db.from("plan_actions").insert(rows);
     if (r.error) throw new Error(r.error.message);
     actions += rows.length;
   }
+  if (resp.caiuNoDono) await avisarSemResponsavel(clientId, actions, "plano de 12 meses");
   return { phases: phases.length, actions };
 }
 

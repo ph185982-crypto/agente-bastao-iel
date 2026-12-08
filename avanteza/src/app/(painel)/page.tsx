@@ -6,6 +6,7 @@ import { ACTION_LABEL } from "@/lib/executor/policy";
 import { Flash } from "@/components/Flash";
 import { togglePause } from "@/app/actions";
 import { Submit } from "@/components/Submit";
+import { mensagemAmigavel } from "@/lib/erros/amigavel";
 
 type Snap = { account_id: string; snapshot_date: string; orders_count: number; revenue: number; reputation_level: string | null; ads_cost: number | null; ads_revenue: number | null; unanswered_questions: number | null; out_of_stock_listings: number | null };
 
@@ -48,8 +49,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
       <Flash sp={sp} />
       <div className="page-head">
         <div>
-          <div className="eyebrow">Painel Nexo</div>
-          <h1>Visão <span className="accent">geral</span></h1>
+          <h1>Marketplaces</h1>
         </div>
         <form action={togglePause}>
           <input type="hidden" name="pause" value={settings.data?.global_pause ? "0" : "1"} />
@@ -121,7 +121,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
                 <div><div className="small muted">ROAS 7d</div><strong>{adsCost > 0 ? dec(adsRev / adsCost) : "—"}</strong></div>
                 <div><div className="small muted">Coleta</div><strong className="small">{ago(accs.map((a) => a.last_collected_at).sort().reverse()[0])}</strong></div>
               </div>
-              {problem && <div className="small down" style={{ marginTop: 8 }}>⚠ {problem.status !== "active" ? "Conta precisa de nova autorização" : problem.last_error}</div>}
+              {problem && <div className="small down" style={{ marginTop: 8 }}>⚠ {problem.status !== "active" ? "Conta precisa de nova autorização" : mensagemAmigavel(problem.last_error)}</div>}
             </Link>
           );
         })}

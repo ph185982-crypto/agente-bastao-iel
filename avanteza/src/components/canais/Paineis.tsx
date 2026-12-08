@@ -14,6 +14,7 @@ import { ago } from "@/lib/format";
 import { ROTULO_FONTE, ROTULO_FONTE_IG } from "@/lib/channels/types";
 import type { CanaisCliente } from "@/lib/channels/cliente";
 import type { Criativo, FatiaAudiencia, Marco, MidiaIg, RelAudiencia } from "@/lib/channels/report";
+import { pillEstado, rotuloEstado, rotulosEstados } from "@/lib/rotulos/estados";
 
 type Rotulo = { um: string; plural: string };
 const rotuloDe = (c: CanaisCliente): Rotulo => (c.estado.resultado === "conversas" ? { um: "conversa", plural: "Conversas" } : { um: "resultado", plural: "Resultados" });
@@ -63,7 +64,7 @@ function CartaoCriativo({ c, pos, r }: { c: Criativo; pos: number; r: Rotulo }) 
           {c.selo === "melhor" && <span className="pill pill-ok">Melhor desempenho</span>}
           {c.selo === "pior" && <span className="pill pill-danger">Pior desempenho</span>}
           {v && <span className="pill pill-sand">{v.length} públicos</span>}
-          {!c.ativo && <span className="pill pill-outline">Pausado</span>}
+          {!c.ativo && <span className={`pill ${pillEstado(c.status)}`}>{c.status ? rotuloEstado(c.status) : "Pausado"}</span>}
         </span>
       </div>
       <Imagem src={c.thumb} alt={`Criativo ${c.nome}`} rotulo={codigo} />

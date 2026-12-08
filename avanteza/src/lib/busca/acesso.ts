@@ -15,13 +15,13 @@ export function podeBuscar(sess: Session | null): sess is Session {
 export function gruposPermitidos(sess: Session | null): Set<GrupoId> {
   const g = new Set<GrupoId>();
   if (!podeBuscar(sess)) return g;
-  if (canUseApp(sess, "marketplaces")) g.add("clientes");
+  if (abreFichaCliente(sess)) g.add("clientes");
   if (podeVerMotor(sess)) { g.add("acoes"); g.add("aprovacoes"); }
   if (canUseApp(sess, "vendas")) { g.add("oportunidades"); g.add("contatos"); g.add("contratos"); }
   return g;
 }
 
 /** Abre a ficha do cliente (/clientes/{id})? Quem não abre vai para a fila do Motor. */
-export const abreFichaCliente = (sess: Session | null) => canUseApp(sess, "marketplaces");
+export const abreFichaCliente = (sess: Session | null) => canUseApp(sess, "marketplaces") || (canAccess(sess) && sess!.role === "operador");
 export const podeAcoesDeEscrita = (sess: Session | null) => podeBuscar(sess) && sess.role === "admin";
-export const podeImportarConversa = (sess: Session | null) => podeTrabalharMotor(sess);
+export const podeImportarConversa = (sess: Session | null) => podeTrabalharMotor(sess) && sess!.role !== "operador"; // Conversas importadas não estão no menu do operador

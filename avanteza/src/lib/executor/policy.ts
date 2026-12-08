@@ -44,6 +44,7 @@ function validarCriacao(payload: Record<string, unknown>): string | null {
 }
 
 export type Mode = "auto" | "approval" | "blocked";
+export const MODE_LABEL: Record<Mode, string> = { auto: "Automático", approval: "Pedir aprovação", blocked: "Bloqueado" };
 
 export const ACTION_LABEL: Record<ActionType, string> = {
   update_price: "Alterar preço",

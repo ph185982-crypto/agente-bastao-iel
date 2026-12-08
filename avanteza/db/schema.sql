@@ -363,7 +363,7 @@ create unique index if not exists clients_slug_uniq on avanteza.clients(slug) wh
 -- Regra de integridade: papel "client" SEMPRE tem client_id; os demais papéis NUNCA têm.
 alter table avanteza.admins add column if not exists client_id uuid references avanteza.clients(id) on delete cascade;
 alter table avanteza.admins drop constraint if exists admins_role_check;
-alter table avanteza.admins add constraint admins_role_check check (role in ('admin','member','reviewer','client'));
+alter table avanteza.admins add constraint admins_role_check check (role in ('admin','member','reviewer','operador','client'));
 alter table avanteza.admins drop constraint if exists admins_client_id_check;
 alter table avanteza.admins add constraint admins_client_id_check check ((role = 'client') = (client_id is not null));
 create index if not exists admins_client_idx on avanteza.admins(client_id) where client_id is not null;
@@ -962,3 +962,38 @@ begin
     alter table avanteza.capturas add constraint capturas_origem_check check (origem in ('whatsapp_max','whatsapp_export','extensao','reuniao','manual','claude'));
   end if;
 end $$;
+
+-- Operações (07/12, chegada da Aline): quadro de atividades e cofre de acessos.
+-- Anexos de uma atividade: links (Drive, imagem, planilha) [{"titulo":"","url":""}].
+alter table avanteza.plan_actions add column if not exists attachments jsonb not null default '[]'::jsonb;
+-- Cofre de acessos: logins de marketplaces/contas do cliente (client_id) e ferramentas da equipe (client_id nulo).
+-- A senha fica cifrada (AES-256-GCM, ENCRYPTION_KEY); a tela mostra só "••••" e revela sob pedido, com registro na auditoria.
+create table if not exists avanteza.acessos (
+  id uuid primary key default gen_random_uuid(),
+  client_id uuid references avanteza.clients(id) on delete cascade,
+  categoria text not null default 'outro',
+  nome text not null,
+  url text,
+  login text,
+  senha_enc text,
+  notas text,
+  posicao integer not null default 0,
+  criado_por text,
+  criado_em timestamptz not null default now(),
+  atualizado_em timestamptz not null default now()
+);
+create index if not exists acessos_cliente_idx on avanteza.acessos(client_id, posicao, nome);
+
+-- Operações: cor da empresa nos cartões do quadro (matiz 0–359; vazio = cor automática pelo id)
+alter table avanteza.clients add column if not exists cor smallint;
+
+-- Agenda (07/12): Google Agenda de cada pessoa da equipe conectado à Central (Operações → Agenda).
+-- Só o refresh token, cifrado (AES-256-GCM, ENCRYPTION_KEY); nunca aparece em tela nem em log.
+create table if not exists avanteza.google_agenda (
+  user_email text primary key,
+  google_email text,
+  refresh_token_enc text not null,
+  calendar_id text not null default 'primary',
+  conectado_em timestamptz not null default now(),
+  atualizado_em timestamptz not null default now()
+);

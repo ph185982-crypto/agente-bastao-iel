@@ -8,7 +8,7 @@ export function CompanySwitch({ companies, current }: { companies: { id: string;
   const atual = companies.find((c) => c.id === current)?.name ?? "";
   return (
     <form action={selectCompany}>
-      <label htmlFor="company" className="cs-label" style={{ fontSize: 10.5, letterSpacing: "0.14em", textTransform: "uppercase", color: "var(--muted)", padding: "0 8px" }}>Empresa do grupo</label>
+      <label htmlFor="company" className="cs-label" style={{ fontSize: 12, letterSpacing: "0.14em", textTransform: "uppercase", color: "var(--muted)", padding: "0 8px" }}>Empresa do grupo</label>
       <div className="cs-wrap">
         <select id="company" name="company" defaultValue={current} className="company-switch" title={atual ? `Empresa: ${atual}` : undefined} onChange={(e) => e.currentTarget.form?.requestSubmit()}>
           {companies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}

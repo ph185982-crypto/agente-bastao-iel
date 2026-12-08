@@ -19,6 +19,18 @@ const one = (v: string | string[] | undefined) => (typeof v === "string" ? v : "
 const DOW = ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"];
 const MAX_MES = 3;
 
+/** Etapa 4.7: por dia, a contagem por cliente (em vez de um cartão miúdo por entrega); a lista abre ao clicar. */
+function porCliente(itens: AcaoMotor[], hoje: string) {
+  const m = new Map<string, { id: string; nome: string; n: number; atrasadas: number }>();
+  for (const a of itens) {
+    const c = m.get(a.client_id) ?? { id: a.client_id, nome: a.client_name ?? "Cliente", n: 0, atrasadas: 0 };
+    c.n++;
+    if (a.status !== "concluida" && a.status !== "bloqueada" && a.due_date && a.due_date < hoje) c.atrasadas++;
+    m.set(a.client_id, c);
+  }
+  return [...m.values()].sort((x, y) => y.n - x.n || x.nome.localeCompare(y.nome, "pt-BR"));
+}
+
 function Item({ a, hoje }: { a: AcaoMotor; hoje: string }) {
   const feita = a.status === "concluida";
   const cls = feita ? "feita" : a.status === "bloqueada" ? "parada" : a.due_date && a.due_date < hoje ? "atrasada" : "";
@@ -42,6 +54,7 @@ export default async function Calendario({ searchParams }: { searchParams: Promi
   const passo = (n: number) => (modo === "semana" ? addDaysStr(data, 7 * n) : addMonthsStr(`${mesAtual}-01`, n));
   const href = (o: Record<string, string>) => {
     const q = new URLSearchParams({ modo, data, ...(one(sp.resp) && { resp: one(sp.resp) }), ...(cliente && { cli: cliente }), ...o });
+    if (!o.dia) q.delete("dia");
     if (q.get("modo") === "semana") q.delete("modo");
     if (q.get("data") === hoje) q.delete("data");
     return `/operacoes/calendario${q.size ? `?${q}` : ""}`;
@@ -50,10 +63,25 @@ export default async function Calendario({ searchParams }: { searchParams: Promi
     ? `${dias[0].split("-").reverse().slice(0, 2).join("/")} a ${dias[6].split("-").reverse().slice(0, 2).join("/")}`
     : new Intl.DateTimeFormat("pt-BR", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${mesAtual}-15T12:00:00Z`));
   const total = [...porDia.values()].reduce((s, l) => s + l.length, 0);
+  const diaAberto = isDateStr(one(sp.dia)) && porDia.has(one(sp.dia)) ? one(sp.dia) : "";
+  const Contagem = ({ d, max }: { d: string; max?: number }) => {
+    const cs = porCliente(porDia.get(d) ?? [], hoje);
+    const vis = max ? cs.slice(0, max) : cs;
+    return (
+      <>
+        {vis.map((c) => (
+          <Link key={c.id} className={`it mt-cal-cli ${c.atrasadas ? "atrasada" : ""}`} href={`${href({ dia: d })}#dia`} title={`${c.nome}: ${c.n} entrega(s)${c.atrasadas ? `, ${c.atrasadas} atrasada(s)` : ""}`}>
+            <b>{c.nome}</b> <span className="n">{c.n}</span>
+          </Link>
+        ))}
+        {cs.length > vis.length && <Link className="mais" href={`${href({ dia: d })}#dia`}>+{cs.length - vis.length} clientes</Link>}
+      </>
+    );
+  };
 
   return (
     <>
-      <PageHeader eyebrow="Operações" title={<>Calen<span className="accent">dário</span></>}>
+      <PageHeader title="Calendário">
         <p className="muted" style={{ marginTop: 6 }}>{total} entrega(s) no período.</p>
       </PageHeader>
       <nav className="tabs" aria-label="Visão">
@@ -84,12 +112,10 @@ export default async function Calendario({ searchParams }: { searchParams: Promi
         {DOW.map((d) => <div key={d} className="dow" role="columnheader">{d}</div>)}
         {dias.map((d) => {
           const itens = porDia.get(d) ?? [];
-          const mostrar = modo === "mes" ? itens.slice(0, MAX_MES) : itens;
           return (
-            <div key={d} role="gridcell" className={`mt-dia ${d === hoje ? "hoje" : ""} ${modo === "mes" && d.slice(0, 7) !== mesAtual ? "fora" : ""}`}>
+            <div key={d} role="gridcell" className={`mt-dia ${d === hoje ? "hoje" : ""} ${d === diaAberto ? "aberto" : ""} ${modo === "mes" && d.slice(0, 7) !== mesAtual ? "fora" : ""}`}>
               <div className="d"><span>{Number(d.slice(8))}</span>{itens.length > 0 && <span>{itens.length}</span>}</div>
-              {mostrar.map((a) => <Item key={a.id} a={a} hoje={hoje} />)}
-              {itens.length > mostrar.length && <Link className="mais" href={href({ modo: "semana", data: d })}>+{itens.length - mostrar.length} mais</Link>}
+              <Contagem d={d} max={modo === "mes" ? MAX_MES : undefined} />
             </div>
           );
         })}
@@ -100,11 +126,26 @@ export default async function Calendario({ searchParams }: { searchParams: Promi
         {dias.filter((d) => (porDia.get(d) ?? []).length > 0 && (modo === "semana" || d.slice(0, 7) === mesAtual)).map((d) => (
           <div key={d} className={`mt-dia ${d === hoje ? "hoje" : ""}`}>
             <div className="d"><span>{DOW[(new Date(`${d}T12:00:00Z`).getUTCDay() + 6) % 7]}, {d.split("-").reverse().slice(0, 2).join("/")}</span><span>{porDia.get(d)!.length}</span></div>
-            {porDia.get(d)!.map((a) => <Item key={a.id} a={a} hoje={hoje} />)}
+            <Contagem d={d} />
           </div>
         ))}
         {total === 0 && <div className="empty">Nenhuma entrega no período.</div>}
       </div>
+
+      {diaAberto && (
+        <section id="dia" className="card mt-cal-dia" aria-label="Entregas do dia">
+          <div className="mt-cal-nav" style={{ marginTop: 0 }}>
+            <strong>{DOW[(new Date(`${diaAberto}T12:00:00Z`).getUTCDay() + 6) % 7]}, {diaAberto.split("-").reverse().join("/")} · {porDia.get(diaAberto)!.length} entrega(s)</strong>
+            <Link className="btn btn-sm btn-ghost" href={href({})}>Fechar</Link>
+          </div>
+          {porCliente(porDia.get(diaAberto)!, hoje).map((c) => (
+            <div key={c.id} className="mt-cal-grupo">
+              <h3>{c.nome} <span className="n">{c.n}</span></h3>
+              {porDia.get(diaAberto)!.filter((a) => a.client_id === c.id).map((a) => <Item key={a.id} a={a} hoje={hoje} />)}
+            </div>
+          ))}
+        </section>
+      )}
     </>
   );
 }

@@ -2,29 +2,31 @@
 import type { ReactNode } from "react";
 import type { Session } from "@/lib/session";
 import { menuEquipe } from "@/lib/shell/menu";
-import { AppShell, type NavGroup } from "./AppShell";
+import { AppShell } from "./AppShell";
 import { SairButton } from "./SairButton";
 import { NotificacoesSino } from "./NotificacoesSino";
 import { BuscaGlobal } from "./BuscaGlobal";
 import { acoesRapidas, paginasDoMenu } from "@/lib/busca/paginas";
 
-export function EquipeShell({ sess, children, extra, tag, homeHref = "/central", banner }: {
+export function EquipeShell({ sess, children, badges, tag, homeHref, banner }: {
   sess: Session;
   children: ReactNode;
-  /** Grupos extras (ex.: Aprovações e Alertas dentro de Marketplaces), antes de "Sistema". */
-  extra?: NavGroup[];
+  /** Contadores por área do menu (ex.: { aprovacoes: 3 }). */
+  badges?: Record<string, number>;
   tag?: string;
   homeHref?: string;
   banner?: ReactNode;
 }) {
   // Páginas e ações rápidas da paleta saem do mesmo menu (mesmos papéis); o resto vem de /api/busca.
   const paginas = paginasDoMenu(sess);
+  // A marca leva ao primeiro item do menu (Início; para o operador, Hoje).
+  const inicio = homeHref ?? menuEquipe(sess)[0]?.items[0]?.href ?? "/central";
   const rapidas = acoesRapidas(sess);
   return (
     <AppShell
-      groups={menuEquipe(sess, extra)}
+      groups={menuEquipe(sess, badges)}
       tag={tag}
-      homeHref={homeHref}
+      homeHref={inicio}
       banner={banner}
       acoesSidebar={<><BuscaGlobal className="sb-busca" paginas={paginas} rapidas={rapidas} /><NotificacoesSino className="sb-sino" /></>}
       acoesBarra={<><BuscaGlobal paginas={paginas} rapidas={rapidas} /><NotificacoesSino /></>}

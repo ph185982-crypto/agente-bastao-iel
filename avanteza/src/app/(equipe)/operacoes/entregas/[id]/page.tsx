@@ -21,7 +21,7 @@ export default async function FichaEntrega({ params, searchParams }: { params: P
   const { id } = await params;
   const sp = await searchParams;
   const sess = await requireUser();
-  if (!podeVerEntregas(sess)) redirect("/central?erro=" + encodeURIComponent("Você não tem acesso ao Funil de Entrega."));
+  if (!podeVerEntregas(sess)) redirect("/central?erro=" + encodeURIComponent("Você não tem acesso a Entregas."));
   const podeEscrever = podeEscreverEntregas(sess);
   const [fonte, usuarios] = await Promise.all([tentar((p) => p.entrega(id)), tentar((p) => p.usuarios())]);
   if (fonte.estado === "indisponivel" && fonte.codigo === "nao-encontrado") notFound();
@@ -34,7 +34,7 @@ export default async function FichaEntrega({ params, searchParams }: { params: P
   return (
     <>
       <Flash sp={sp} />
-      <Link href="/operacoes/entregas" className="ent-voltar">‹ Funil de Entrega</Link>
+      <Link href="/operacoes/entregas" className="ent-voltar">‹ Entregas</Link>
       {emFixture() && <div className="notice" role="note" style={{ margin: "6px 0 10px" }}><b>Dados simulados</b> (ENTREGAS_FIXTURE).</div>}
       <FonteAviso f={fonte} />
       {e && (
@@ -56,7 +56,7 @@ export default async function FichaEntrega({ params, searchParams }: { params: P
             <div className="kpi"><div className="label">Progresso</div><div className="value">{e.saude.progresso}%</div></div>
             <div className="kpi"><div className="label">Concluídos</div><div className="value">{e.saude.concluidos}/{e.saude.total}</div></div>
             <div className={`kpi ${e.saude.atrasados ? "alerta" : ""}`}><div className="label">Atrasados</div><div className="value">{e.saude.atrasados}</div></div>
-            <div className={`kpi ${e.saude.renovacaoProxima ? "atencao" : ""}`}><div className="label">Renovação</div><div className="value" style={{ fontSize: 18 }}>{e.renovacaoEm ? (e.saude.renovacaoProxima ? `em ${Math.max(0, e.saude.diasParaRenovar ?? 0)} d` : fmtDia(e.renovacaoEm)) : "—"}</div></div>
+            <div className={`kpi ${e.saude.renovacaoProxima ? "atencao" : ""}`}><div className="label">Renovação</div><div className="value" style={{ fontSize: 20 }}>{e.renovacaoEm ? (e.saude.renovacaoProxima ? `em ${Math.max(0, e.saude.diasParaRenovar ?? 0)} d` : fmtDia(e.renovacaoEm)) : "—"}</div></div>
           </div>
 
           <div className="ent-ficha">

@@ -240,8 +240,14 @@ test("OAuth completo: registro → authorize (dono) → Permitir → código →
   const chamada = await rpc(tk.access_token, "tools/call", { name: "listar_clientes", arguments: {} });
   const out = JSON.parse(chamada.corpo.result.content[0].text);
   assert.ok(out.clientes.some((c: any) => c.nome === "Ótica Showman"));
-  const viaMcp = await rpc(tk.access_token, "tools/call", { name: "criar_tarefa", arguments: { cliente: C2, titulo: "Criada pelo MCP" } });
+  // tarefa nunca nasce sem responsável: cliente sem responsável pela conta exige o e-mail de quem cuida
+  const semResp = await rpc(tk.access_token, "tools/call", { name: "criar_tarefa", arguments: { cliente: C2, titulo: "Sem responsável" } });
+  assert.equal(semResp.corpo.result.isError, true);
+  assert.match(semResp.corpo.result.content[0].text, /responsavel_email/);
+  const viaMcp = await rpc(tk.access_token, "tools/call", { name: "criar_tarefa", arguments: { cliente: C2, titulo: "Criada pelo MCP", responsavel_email: DONO } });
   assert.equal(JSON.parse(viaMcp.corpo.result.content[0].text).ok, true);
+  const [comResp] = await rawQuery<{ assignee_id: string | null }>("select assignee_id from avanteza.plan_actions where client_id = $1 and title = 'Criada pelo MCP'", [C2]);
+  assert.ok(comResp.assignee_id, "nasce com responsável");
   const [criada] = await auditoria("plan_action_created");
   assert.equal(criada.actor, DONO, "ator = e-mail do token");
   assert.equal(criada.client_id, C2);

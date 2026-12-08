@@ -43,7 +43,7 @@ export default async function Marketing({ searchParams }: { searchParams: Promis
 
   return (
     <>
-      <PageHeader eyebrow="Departamento" title={<>Market<span className="accent">ing</span></>}>
+      <PageHeader title="Marketing">
         <p className="muted" style={{ marginTop: 6 }}>{d.descricao}</p>
       </PageHeader>
       {secoes.length > 1 && (

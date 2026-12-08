@@ -28,7 +28,7 @@ export default async function Dashboards({ searchParams }: { searchParams: Promi
   const entregas = await carteira(spDate()).then(ordenarPorRisco).catch(() => null);
   return (
     <>
-      <PageHeader eyebrow="Central Avanteza" title={<>Dash<span className="accent">boards</span></>}>
+      <PageHeader title="Início">
         <p className="muted small" style={{ marginTop: 6 }}>
           {ddmm(atual.de)} a {ddmm(atual.ate)} ({atual.dias} {atual.dias === 1 ? "dia" : "dias"}) · variações comparam com {ddmm(anterior.de)} a {ddmm(anterior.ate)}.
         </p>

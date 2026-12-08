@@ -1,9 +1,8 @@
 import Link from "next/link";
-import type { NavGroup } from "./shell/AppShell";
 import { EquipeShell } from "./shell/EquipeShell";
 import type { Session } from "@/lib/session";
 
-/** Casca do painel Marketplaces: menu por departamentos + atalhos do módulo (aprovações, alertas, relatórios, auditoria) + faixas de estado. */
+/** Casca do painel Marketplaces: o menu da equipe com os contadores de aprovações e alertas + faixas de estado. */
 export function Shell({
   children,
   sess,
@@ -18,15 +17,8 @@ export function Shell({
   dryRun: boolean;
 }) {
   const reviewer = sess.role === "reviewer";
-  const modulo: NavGroup = {
-    label: "Marketplaces",
-    items: [
-      { href: "/aprovacoes", label: "Aprovações", icon: "check", badge: counts.approvals },
-      { href: "/alertas", label: "Alertas", icon: "bell", badge: counts.alerts },
-      { href: "/relatorios", label: "Relatórios", icon: "chart" },
-      { href: "/auditoria", label: "Auditoria", icon: "shield" },
-    ],
-  };
+  // Aprovações e Alertas viraram abas (Aprovações → "Da automação"; Marketplaces → "Alertas"): o menu mostra os contadores.
+  const badges = { aprovacoes: counts.approvals, marketplaces: counts.alerts };
   const banner = (reviewer || paused || dryRun) && (
     <>
       {reviewer && (
@@ -42,8 +34,9 @@ export function Shell({
       )}
     </>
   );
+  if (sess.role === "operador") return <EquipeShell sess={sess} homeHref="/operacoes">{children}</EquipeShell>;
   return (
-    <EquipeShell sess={sess} extra={[modulo]} tag="Marketplaces" homeHref="/" banner={banner || undefined}>
+    <EquipeShell sess={sess} badges={badges} banner={banner || undefined}>
       {children}
     </EquipeShell>
   );

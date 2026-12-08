@@ -42,7 +42,7 @@ export function lembreteHtml(cliente: string, itens: ItemLembrete[]): string {
   return `<div style="font-family:Manrope,Arial,sans-serif;background:#F5F0E6;padding:24px;color:#0B1B33">
   <h2 style="margin:0 0 8px">avanteza<span style="color:#FF6A1F">.</span> — ${itens.length === 1 ? "1 item precisa" : `${itens.length} itens precisam`} de você</h2>
   <p>Para a ${esc(cliente)} seguir no ritmo combinado, estes itens estão com você:</p><ul style="padding-left:18px">${li}</ul>
-  <p style="margin-top:18px"><a href="${appUrl()}/mapa" style="display:inline-block;background:#FF6A1F;color:#0B1B33;font-weight:700;padding:10px 16px;border-radius:6px;text-decoration:none">Abrir o Mapa</a></p>
+  <p style="margin-top:18px"><a href="${appUrl()}/mapa" style="display:inline-block;background:#FF6A1F;color:#0B1B33;font-weight:700;padding:10px 16px;border-radius:6px;text-decoration:none">Abrir o Portal do cliente</a></p>
   <p style="color:#5b6472;font-size:13px">No máximo um lembrete por dia. Para não receber, fale com a Avanteza.</p></div>`;
 }
 

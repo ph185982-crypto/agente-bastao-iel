@@ -25,7 +25,8 @@ function secretOrThrow(secret?: string) {
   return s;
 }
 
-export type Role = "admin" | "member" | "reviewer" | "client";
+/** operador = executa as tarefas do dia (Hoje, Clientes, Aprovações); ver src/lib/operador.ts. */
+export type Role = "admin" | "member" | "reviewer" | "operador" | "client";
 export interface Session {
   email: string;
   role: Role;
@@ -71,7 +72,7 @@ export async function verifySessionFull(token: string | undefined, secret?: stri
     const data = JSON.parse(new TextDecoder().decode(fromB64url(payload))) as { e: string; x: number; r?: string; a?: string[]; n?: string; c?: unknown };
     if (!data.e || data.x < Math.floor(Date.now() / 1000)) return null;
     // Token antigo (sem papel) = admin. Papel desconhecido = sessão inválida (nunca vira admin por engano).
-    const known: Role[] = ["admin", "member", "reviewer", "client"];
+    const known: Role[] = ["admin", "member", "reviewer", "operador", "client"];
     const role = data.r === undefined ? "admin" : (known as string[]).includes(data.r) ? (data.r as Role) : null;
     if (!role) return null;
     if (role === "client") {
@@ -83,6 +84,19 @@ export async function verifySessionFull(token: string | undefined, secret?: stri
   } catch {
     return null;
   }
+}
+
+/** E-mail do dono da conta: DONO_EMAIL, se definido; senão o primeiro e-mail de ADMIN_EMAILS. Só ele vê o Pessoal. */
+export function emailDoDono(): string | null {
+  const dono = (process.env.DONO_EMAIL ?? "").trim().toLowerCase();
+  if (dono) return dono;
+  return (process.env.ADMIN_EMAILS ?? "").split(",").map((e) => e.trim().toLowerCase()).find(Boolean) ?? null;
+}
+
+/** É o dono da conta? (administrador permitido E e-mail do dono) */
+export function isDono(email: string | null | undefined): boolean {
+  const dono = emailDoDono();
+  return Boolean(email && dono && email.toLowerCase() === dono && isAllowedAdmin(email));
 }
 
 export function isAllowedAdmin(email: string | null): boolean {
@@ -104,6 +118,7 @@ export function canUseApp(sess: Session | null, appId: string): boolean {
   if (sess!.role === "client") return false; // cliente só usa o Mapa
   if (sess!.role === "admin") return true;
   if (sess!.role === "reviewer") return appId === "marketplaces";
+  if (sess!.role === "operador") return false; // telas próprias (Hoje, Clientes, Aprovações), sem aplicativos
   return sess!.apps.includes(appId);
 }
 
@@ -114,7 +129,7 @@ export function isClientSession(sess: Session | null): sess is Session & { clien
 
 /** Equipe Avanteza que pode ver o Mapa de um cliente em modo "Ver como cliente" (admin escreve em outro lugar; aqui só lê). */
 export function canPreviewClients(sess: Session | null): boolean {
-  return canAccess(sess) && (sess!.role === "admin" || sess!.role === "reviewer" || sess!.role === "member");
+  return canAccess(sess) && (sess!.role === "admin" || sess!.role === "reviewer" || sess!.role === "member" || sess!.role === "operador");
 }
 
 // ── Visualização "Ver como cliente": cookie próprio, assinado, ligado ao e-mail da equipe que o criou. Somente leitura. ──

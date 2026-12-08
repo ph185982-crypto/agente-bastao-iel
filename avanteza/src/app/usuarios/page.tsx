@@ -10,7 +10,7 @@ import { PageHeader } from "@/components/shell/GlassCard";
 import { requireUser } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
-const ROLE: Record<string, string> = { admin: "Administrador (tudo)", member: "Membro (apps marcados)", reviewer: "Revisor (só leitura: Marketplaces, Dashboards e Financeiro da empresa)" };
+const ROLE: Record<string, string> = { admin: "Administrador (tudo)", member: "Membro (apps marcados)", reviewer: "Revisor (só leitura: Marketplaces, Dashboards e Financeiro da empresa)", operador: "Operador (Hoje, Clientes e Aprovações)" };
 
 function UserForm({ u }: { u?: { email: string; name: string | null; role: string; apps: string[]; active: boolean } }) {
   const names = Object.fromEntries(apps().map((a) => [a.id, a.name]));
@@ -40,8 +40,8 @@ export default async function Usuarios({ searchParams }: { searchParams: Promise
   return (
     <EquipeShell sess={sess}>
       <Flash sp={sp} />
-      <PageHeader eyebrow="Avanteza ID" title={<>Usuários e <span className="accent">acessos</span></>}>
-        <p className="muted small" style={{ marginTop: 6 }}>Administradores também precisam constar na variável ADMIN_EMAILS da Vercel. Mudanças valem no próximo login do usuário.</p>
+      <PageHeader title="Usuários e acessos">
+        <p className="muted small" style={{ marginTop: 6 }}>Mudanças valem no próximo login do usuário.</p>
       </PageHeader>
       <h2>Equipe</h2>
       <div className="grid two">{(users ?? []).map((u: any) => <UserForm key={u.email} u={u} />)}</div>

@@ -8,6 +8,7 @@ import { planejarGeracao, type AcaoDesejada, type EntradaGerador, type PlanoGera
 import { calcularSaude, type Saude } from "./saude";
 import { PLAYBOOKS_PADRAO, servicosPadraoDoTipo } from "./playbooks-padrao";
 import { isPapel, type Papel } from "./tipos";
+import { avisarSemResponsavel, ErroSemResponsavel, idDoDono } from "./responsavel";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isUuid = (s: unknown): s is string => typeof s === "string" && UUID.test(s);
@@ -255,8 +256,15 @@ export interface ResultadoAplicacao {
  * Sem serviços: usa o tipo do cliente (marketplace → Marketplace + Onboarding; mídia → Tráfego + Mídias + Onboarding).
  * Sem plano de 12 meses: gera o plano padrão (as fases continuam sendo as do plano; as ações do playbook entram nelas).
  */
-export async function aplicarPlaybooks(clientId: string, o: { hoje: string; actor: string; previa?: boolean; inicio?: string; equipe?: Pessoa[] }): Promise<ResultadoAplicacao> {
+export async function aplicarPlaybooks(
+  clientId: string,
+  o: { hoje: string; actor: string; previa?: boolean; inicio?: string; equipe?: Pessoa[]; /** pela tela: sem responsável pela conta, pede a escolha */ exigirResponsavel?: boolean },
+): Promise<ResultadoAplicacao> {
   if (!isUuid(clientId)) throw new Error("Cliente inválido.");
+  if (o.exigirResponsavel && !o.previa) {
+    const [g] = await rawQuery<{ manager_id: string | null }>("select manager_id from avanteza.clients where id = $1", [clientId]);
+    if (g && !g.manager_id) throw new ErroSemResponsavel("Escolha o responsável pela conta antes de aplicar as rotinas (as tarefas vão para ele).");
+  }
   const [c] = await rawQuery<{ start_date: string | null; active: boolean }>("select start_date, active from avanteza.clients where id = $1", [clientId]);
   if (!c) throw new Error("Cliente não encontrado.");
   const inicio = o.inicio ?? c.start_date ?? o.hoje;
@@ -279,6 +287,13 @@ export async function aplicarPlaybooks(clientId: string, o: { hoje: string; acto
   }
   const plano = planejarGeracao(entrada);
   if (o.previa) return { clientId, previa: true, servicosCriados, planoCriado, plano };
+  // Tarefa nunca nasce sem responsável: sem serviço/papel/gerente, vai para o dono e o sino pede a escolha.
+  const semDono = plano.criar.filter((d) => !d.assigneeId);
+  if (semDono.length) {
+    const dono = await idDoDono();
+    for (const d of semDono) d.assigneeId = dono;
+    await avisarSemResponsavel(clientId, semDono.length, "rotinas");
+  }
   const gravado = await gravarPlano(clientId, plano);
   await rawQuery(
     `insert into avanteza.delivery_runs (client_id, period_start, period_end, created_count, updated_count, archived_count, actor) values ($1,$2,$3,$4,$5,$6,$7)
@@ -574,7 +589,7 @@ function validarTarefa(d: DadosTarefa): string | null {
 }
 
 export async function salvarTarefa(actor: string, playbookId: string, tarefaId: string | null, d: DadosTarefa) {
-  if (!isUuid(playbookId) || (tarefaId && !isUuid(tarefaId))) throw new Error("Playbook inválido.");
+  if (!isUuid(playbookId) || (tarefaId && !isUuid(tarefaId))) throw new Error("Rotina inválida.");
   const erro = validarTarefa(d);
   if (erro) throw new Error(erro);
   const vals = [d.title.trim().slice(0, 200), d.description?.trim() || null, d.phase_position, d.role, d.offset_days, d.recurrence, d.recurrence === "none" ? null : d.recurrence_day ?? null,

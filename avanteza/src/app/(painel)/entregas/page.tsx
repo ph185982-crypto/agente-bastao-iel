@@ -19,7 +19,7 @@ export default async function Entregas({ searchParams }: { searchParams: Promise
   const chip = (label: string, v: string) => <Link className="chip" aria-current={resp === v} href={v ? `/entregas?resp=${v}` : "/entregas"}>{label}</Link>;
   return (
     <>
-      <div className="page-head"><div><div className="eyebrow">Mapa</div><h1>Entregas pendentes</h1></div></div>
+      <div className="page-head"><div><h1>Entregas pendentes</h1></div></div>
       <div className="grid kpis" style={{ marginTop: 12 }}>
         <div className="kpi"><div className="label">Ações abertas</div><div className="value">{open.length}</div></div>
         <div className="kpi"><div className="label">Atrasadas</div><div className="value" style={late.length ? { color: "var(--danger)" } : undefined}>{late.length}</div></div>

@@ -7,6 +7,7 @@ import { Imagem } from "./Imagem";
 import { IconeTipoMidia } from "@/components/brand";
 import { brl, inteiro, percentual } from "@/lib/dashboards/format";
 import type { Criativo } from "@/lib/channels/report";
+import { pillEstado, rotuloEstado, rotulosEstados } from "@/lib/rotulos/estados";
 
 type Ordem = "gasto" | "conversas" | "custo";
 const TODOS = "__todos";
@@ -58,7 +59,7 @@ function Anuncio({ a, r }: { a: Criativo; r: { um: string; plural: string } }) {
       <div className="ta-corpo">
         <div className="ta-top">
           <span className="cr-name"><IconeTipoMidia tipo={a.video ? "video" : "imagem"} />{a.nome}</span>
-          <span className={`pill ${a.ativo ? "pill-ok" : "pill-outline"}`}>{a.ativo ? "Ativo" : "Pausado"}</span>
+          <span className={`pill ${a.status ? pillEstado(a.status) : a.ativo ? "pill-ok" : "pill-outline"}`}>{a.status ? rotuloEstado(a.status) : a.ativo ? "Ativo" : "Pausado"}</span>
         </div>
         <div className="small muted">{[a.campanha, a.publico ?? a.conjunto].filter(Boolean).join(" · ")}</div>
         {a.titulo && <div className="ta-titulo">{a.titulo}</div>}

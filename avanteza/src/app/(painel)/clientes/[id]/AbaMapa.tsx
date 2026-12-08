@@ -4,6 +4,7 @@ import { dt } from "@/lib/format";
 import { Submit } from "@/components/Submit";
 import { CreateAccess, ResetAccess, WelcomeEmail } from "@/components/mapa/AccessForms";
 import { listClientUsers } from "@/lib/mapa/admin";
+import { listarEquipe } from "@/lib/motor/repo";
 import { OWNER_LABEL, STATUS_LABEL, fmtDate, isOverdue, planSummary } from "@/lib/mapa/progress";
 import {
   alternarAcesso, alternarArquivo, excluirAcao, excluirArquivo, excluirReuniao, gerarPlano, preencherReuniao,
@@ -13,7 +14,11 @@ import {
 type Client = Record<string, any>;
 const KIND_LABEL: Record<string, string> = { marketplace: "Marketplaces", midia: "Tráfego e mídias", ambos: "Marketplaces e mídias" };
 
-function ActionForm({ a, clientId, phases }: { a?: any; clientId: string; phases: any[] }) {
+type Pessoa = { id: string; name: string | null; email: string };
+
+/** Responsável da equipe: já vem o responsável pela conta; sem ele, a escolha é obrigatória (tarefa nunca nasce sem responsável). */
+function ActionForm({ a, clientId, phases, equipe, gerente }: { a?: any; clientId: string; phases: any[]; equipe: Pessoa[]; gerente: string | null }) {
+  const padrao = a?.assignee_id ?? gerente ?? "";
   return (
     <form action={salvarAcao} className="stack">
       <input type="hidden" name="client_id" value={clientId} />
@@ -22,7 +27,8 @@ function ActionForm({ a, clientId, phases }: { a?: any; clientId: string; phases
       <div className="field"><label>Descrição</label><textarea name="description" defaultValue={a?.description ?? ""} style={{ minHeight: 60 }} /></div>
       <div className="grid two">
         <div className="field"><label>Situação</label><select name="status" defaultValue={a?.status ?? "planejada"}>{Object.entries(STATUS_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>
-        <div className="field"><label>Responsável</label><select name="owner" defaultValue={a?.owner ?? "avanteza"}><option value="avanteza">Avanteza</option><option value="cliente">Cliente</option></select></div>
+        <div className="field"><label>Quem executa</label><select name="owner" defaultValue={a?.owner ?? "avanteza"}><option value="avanteza">Avanteza</option><option value="cliente">Cliente</option></select></div>
+        <div className="field"><label>Responsável da equipe</label><select name="assignee_id" defaultValue={padrao} required><option value="" disabled>Escolha quem cuida</option>{equipe.map((p) => <option key={p.id} value={p.id}>{p.name || p.email}</option>)}</select></div>
         <div className="field"><label>Prazo</label><input name="due_date" type="date" defaultValue={a?.due_date ?? ""} /></div>
         <div className="field"><label>Fase</label><select name="phase_id" defaultValue={a?.phase_id ?? ""}><option value="">Sem fase</option>{phases.map((p) => <option key={p.id} value={p.id}>Fase {p.position} · {p.name}</option>)}</select></div>
       </div>
@@ -37,27 +43,46 @@ export async function AbaMapa({ client, aba, owner }: { client: Client; aba: str
   const today = spDate();
 
   if (aba === "plano") {
-    const [{ data: phases }, { data: actions }] = await Promise.all([
+    const [{ data: phases }, { data: actions }, equipe] = await Promise.all([
       db.from("plan_phases").select("*").eq("client_id", id).order("position"),
       db.from("plan_actions").select("*").eq("client_id", id).order("due_date", { ascending: true, nullsFirst: false }).order("position"),
+      listarEquipe(),
     ]);
+    const gerente: string | null = client.manager_id ?? null;
     const P = phases ?? [], A = actions ?? [];
     const s = planSummary(A, today);
     return (
       <>
         <div className="card" style={{ marginTop: 12 }}>
           <div className="row"><strong>{P.length ? `${s.pct}% concluído · ${s.done}/${s.total} ações` : "Sem plano gerado"}</strong>{s.overdue > 0 && <span className="pill pill-danger">{s.overdue} atrasada(s)</span>}</div>
-          {owner && (
+          {owner && P.length === 0 && (
             <form action={gerarPlano} className="stack" style={{ marginTop: 10 }}>
               <input type="hidden" name="client_id" value={id} />
               <div className="grid two">
-                <div className="field"><label>Início do plano</label><input name="start_date" type="date" defaultValue={client.start_date ?? today} required /></div>
-                <div className="field"><label>Tipo</label><input value={KIND_LABEL[client.kind]} disabled readOnly /></div>
+                <div className="field"><label htmlFor="pl-ini">Início do plano</label><input id="pl-ini" name="start_date" type="date" defaultValue={client.start_date ?? today} required /></div>
+                <div className="field"><label htmlFor="pl-tipo">Tipo</label><input id="pl-tipo" value={KIND_LABEL[client.kind]} disabled readOnly /></div>
               </div>
-              {P.length > 0 && <label className="check small"><input type="checkbox" name="regenerate" /> Regenerar (apaga fases e ações de origem “plano”; reuniões e manuais ficam)</label>}
-              <Submit className="btn btn-orange" confirm={P.length ? "Regenerar o plano deste cliente?" : undefined}>{P.length ? "Regenerar plano" : "Gerar plano de 12 meses"}</Submit>
+              <Submit className="btn btn-orange">Gerar plano de 12 meses</Submit>
             </form>
           )}
+          {owner && P.length > 0 && (() => {
+            // Regenerar é raro e destrutivo: botão secundário, recolhido, e a confirmação diz quanto será apagado.
+            const doPlano = A.filter((a: any) => a.origin === "plano");
+            const feitas = doPlano.filter((a: any) => a.status === "concluida").length;
+            const aviso = `Regenerar apaga ${doPlano.length} ${doPlano.length === 1 ? "ação" : "ações"} do plano${feitas ? ` (${feitas} já ${feitas === 1 ? "concluída" : "concluídas"})` : ""} e as ${P.length} fases, e cria tudo de novo. Ações de reuniões, rotinas e manuais ficam. Continuar?`;
+            return (
+              <details style={{ marginTop: 10 }}>
+                <summary className="small">Regenerar plano</summary>
+                <form action={gerarPlano} className="stack" style={{ marginTop: 8 }}>
+                  <input type="hidden" name="client_id" value={id} />
+                  <input type="hidden" name="regenerate" value="on" />
+                  <p className="small muted" style={{ margin: 0 }}>Apaga {doPlano.length} {doPlano.length === 1 ? "ação" : "ações"} do plano{feitas ? `, ${feitas} já ${feitas === 1 ? "concluída" : "concluídas"}` : ""}, e as {P.length} fases. Reuniões, rotinas e ações manuais ficam.</p>
+                  <div className="field"><label htmlFor="pl-reini">Início do plano</label><input id="pl-reini" name="start_date" type="date" defaultValue={client.start_date ?? today} required /></div>
+                  <Submit className="btn btn-ghost" confirm={aviso}>Regenerar plano</Submit>
+                </form>
+              </details>
+            );
+          })()}
         </div>
         {P.map((p: any) => (
           <section key={p.id} className="phase" style={{ marginTop: 12 }}>
@@ -72,13 +97,13 @@ export async function AbaMapa({ client, aba, owner }: { client: Client; aba: str
                 </form>
               </details>
             )}
-            {A.filter((a: any) => a.phase_id === p.id).map((a: any) => <Row key={a.id} a={a} id={id} P={P} owner={owner} today={today} />)}
+            {A.filter((a: any) => a.phase_id === p.id).map((a: any) => <Row key={a.id} a={a} id={id} P={P} owner={owner} today={today} equipe={equipe} gerente={gerente} />)}
           </section>
         ))}
         {A.some((a: any) => !a.phase_id) && (
-          <section className="phase" style={{ marginTop: 12 }}><h3>Sem fase</h3>{A.filter((a: any) => !a.phase_id).map((a: any) => <Row key={a.id} a={a} id={id} P={P} owner={owner} today={today} />)}</section>
+          <section className="phase" style={{ marginTop: 12 }}><h3>Sem fase</h3>{A.filter((a: any) => !a.phase_id).map((a: any) => <Row key={a.id} a={a} id={id} P={P} owner={owner} today={today} equipe={equipe} gerente={gerente} />)}</section>
         )}
-        {owner && <><h2 id="nova-acao">Nova ação</h2><div className="card"><ActionForm clientId={id} phases={P} /></div></>}
+        {owner && <><h2 id="nova-acao">Nova ação</h2><div className="card"><ActionForm clientId={id} phases={P} equipe={equipe} gerente={gerente} /></div></>}
       </>
     );
   }
@@ -116,7 +141,10 @@ export async function AbaMapa({ client, aba, owner }: { client: Client; aba: str
                 <div className="field"><label>Tipo</label><select name="kind"><option value="relatorio">Relatório</option><option value="contrato">Contrato</option><option value="plano">Plano</option><option value="apresentacao">Apresentação</option><option value="planilha">Planilha</option><option value="outro">Outro</option></select></div>
                 <div className="field"><label>Data</label><input name="file_date" type="date" defaultValue={today} /></div>
               </div>
-              <div className="field"><label>ID do arquivo no Drive (opcional)</label><input name="drive_file_id" /></div>
+              <details className="avancado">
+                <summary><strong>Avançado</strong> <span className="small muted">opcional</span></summary>
+                <div className="field"><label>ID do arquivo no Drive</label><input name="drive_file_id" /></div>
+              </details>
               <Submit className="btn btn-orange">Adicionar</Submit>
             </form>
           </>
@@ -186,7 +214,7 @@ export async function AbaMapa({ client, aba, owner }: { client: Client; aba: str
     return (
       <>
         <div className="card" style={{ marginTop: 12 }}>
-          <h3>Quem acessa o Mapa</h3>
+          <h3>Quem acessa o Portal do cliente</h3>
           {users.length === 0 && <p className="muted">Nenhum acesso criado.</p>}
           <ul className="list">
             {users.map((u: any) => (
@@ -230,22 +258,27 @@ export async function AbaMapa({ client, aba, owner }: { client: Client; aba: str
         <div className="grid two">
           <div className="field"><label>Tipo de cliente</label><select name="kind" defaultValue={client.kind}>{Object.entries(KIND_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>
           <div className="field"><label>Início do plano</label><input name="start_date" type="date" defaultValue={client.start_date ?? ""} /></div>
-          <div className="field"><label>Slug</label><input name="slug" defaultValue={client.slug ?? ""} /></div>
-          <div className="field"><label>Pasta no Drive (ID)</label><input name="drive_folder_id" defaultValue={client.drive_folder_id ?? ""} /></div>
-          <div className="field"><label>Grupo (mesmo titular)</label><input name="group_slug" defaultValue={client.group_slug ?? ""} placeholder="ex.: rodrigo" /></div>
           <div className="field"><label>Titular</label><input name="owner_name" defaultValue={client.owner_name ?? ""} /></div>
           <div className="field"><label>Contato</label><input name="contact_name" defaultValue={client.contact_name ?? ""} /></div>
           <div className="field"><label>WhatsApp</label><input name="contact_phone" defaultValue={client.contact_phone ?? ""} /></div>
         </div>
         <div className="field"><label>E-mail</label><input name="contact_email" type="email" defaultValue={client.contact_email ?? ""} /></div>
-        <label className="check"><input type="checkbox" name="active" defaultChecked={client.active} /> Cliente ativo (desativar bloqueia o acesso ao Mapa)</label>
+        <details className="avancado">
+          <summary><strong>Avançado</strong> <span className="small muted">identificadores técnicos</span></summary>
+          <div className="grid two">
+            <div className="field"><label>Identificador no endereço (slug)</label><input name="slug" defaultValue={client.slug ?? ""} /></div>
+            <div className="field"><label>Pasta no Drive (ID)</label><input name="drive_folder_id" defaultValue={client.drive_folder_id ?? ""} /></div>
+            <div className="field"><label>Grupo (mesmo titular)</label><input name="group_slug" defaultValue={client.group_slug ?? ""} placeholder="ex.: rodrigo" /></div>
+          </div>
+        </details>
+        <label className="check"><input type="checkbox" name="active" defaultChecked={client.active} /> Cliente ativo (desativar bloqueia o acesso ao Portal do cliente)</label>
       </fieldset>
       {owner ? <Submit className="btn btn-orange">Salvar</Submit> : <p className="small muted" style={{ margin: 0 }}>Somente leitura.</p>}
     </form>
   );
 }
 
-function Row({ a, id, P, owner, today }: { a: any; id: string; P: any[]; owner: boolean; today: string }) {
+function Row({ a, id, P, owner, today, equipe, gerente }: { a: any; id: string; P: any[]; owner: boolean; today: string; equipe: Pessoa[]; gerente: string | null }) {
   return (
     <div className="act">
       <div className="row"><strong>{a.title}</strong><span className={`pill ${a.status === "concluida" ? "pill-ok" : a.status === "bloqueada" ? "pill-danger" : a.status === "em_execucao" ? "pill-orange" : "pill-sand"}`}>{STATUS_LABEL[a.status as keyof typeof STATUS_LABEL]}</span></div>
@@ -253,7 +286,7 @@ function Row({ a, id, P, owner, today }: { a: any; id: string; P: any[]; owner: 
       {owner && (
         <details style={{ marginTop: 6 }}><summary className="small">Editar</summary>
           <div style={{ marginTop: 8 }}>
-            <ActionForm a={a} clientId={id} phases={P} />
+            <ActionForm a={a} clientId={id} phases={P} equipe={equipe} gerente={gerente} />
             <form action={excluirAcao} style={{ marginTop: 6 }}><input type="hidden" name="client_id" value={id} /><input type="hidden" name="action_id" value={a.id} /><Submit className="btn btn-sm btn-danger" confirm="Excluir esta ação?">Excluir</Submit></form>
           </div>
         </details>

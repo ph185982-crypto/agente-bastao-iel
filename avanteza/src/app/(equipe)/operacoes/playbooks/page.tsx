@@ -1,4 +1,4 @@
-// Operações → Playbooks: serviços vendidos, tarefas-modelo (fase, papel, prazo D+n, recorrência, checklist) e
+// Operações → Playbooks: serviços vendidos, tarefas-modelo (fase, papel, prazo em dias após o contrato, recorrência, checklist) e
 // "aplicar a clientes existentes" com prévia do que será criado. Só o administrador edita; a equipe consulta.
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -13,11 +13,12 @@ import { podeEditarPlaybooks, podeVerMotor } from "@/lib/motor/acesso";
 import { listarCatalogo, listarEquipe, previaDoServico, type TarefaRow } from "@/lib/motor/repo";
 import { DIAS_SEMANA, PAPEIS, ROTULO_PAPEL, ROTULO_PRIORIDADE, ROTULO_RECORRENCIA, RECORRENCIAS, descreverRecorrencia, type Papel } from "@/lib/motor/tipos";
 import { aplicarServicoForm, salvarPapeisForm, salvarServicoCatalogoForm, salvarTarefaForm } from "../motor-actions";
+import { prazoTexto } from "@/lib/rotulos/prazo";
 import "@/components/motor/motor.css";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
-export const metadata: Metadata = { title: "Playbooks — Operações — Avanteza" };
+export const metadata: Metadata = { title: "Rotinas — Avanteza" };
 
 type SP = Record<string, string | string[] | undefined>;
 const one = (v: string | string[] | undefined) => (typeof v === "string" ? v : "");
@@ -35,7 +36,7 @@ function TarefaForm({ t, playbookId, back }: { t?: TarefaRow; playbookId: string
       <div className="fgrid">
         <div className="field"><label>Fase do plano</label><select name="phase_position" defaultValue={String(t?.phase_position ?? 1)}>{[1, 2, 3, 4].map((f) => <option key={f} value={f}>{f} · {FASES[f]}</option>)}</select></div>
         <div className="field"><label>Papel responsável</label><select name="role" defaultValue={t?.role ?? "gestor_conta"}>{PAPEIS.map((p) => <option key={p} value={p}>{ROTULO_PAPEL[p]}</option>)}</select></div>
-        <div className="field"><label>Prazo (dias após o início)</label><input name="offset_days" type="number" min={0} max={400} defaultValue={t?.offset_days ?? 7} required /></div>
+        <div className="field"><label>Prazo (dias após o contrato)</label><input name="offset_days" type="number" min={0} max={400} defaultValue={t?.offset_days ?? 7} required /></div>
         <div className="field"><label>Recorrência</label><select name="recurrence" defaultValue={t?.recurrence ?? "none"}>{RECORRENCIAS.map((r) => <option key={r} value={r}>{ROTULO_RECORRENCIA[r]}</option>)}</select></div>
         <div className="field"><label>Dia preferido (semana: 1=seg…7=dom; mês: 1–28)</label><input name="recurrence_day" type="number" min={1} max={28} defaultValue={t?.recurrence_day ?? ""} /></div>
         <div className="field"><label>Prioridade</label><select name="priority" defaultValue={String(t?.priority ?? 2)}>{([1, 2, 3] as const).map((p) => <option key={p} value={p}>{ROTULO_PRIORIDADE[p]}</option>)}</select></div>
@@ -43,8 +44,8 @@ function TarefaForm({ t, playbookId, back }: { t?: TarefaRow; playbookId: string
       </div>
       <div className="field"><label>Checklist (um item por linha)</label><textarea name="checklist" defaultValue={(t?.checklist ?? []).join("\n")} style={{ minHeight: 70 }} /></div>
       <div className="field"><label>Critério de pronto</label><input name="done_criteria" defaultValue={t?.done_criteria ?? ""} /></div>
-      <label className="check"><input type="checkbox" name="client_dependent" defaultChecked={t?.client_dependent ?? false} /> Depende do cliente (a tarefa é do cliente; aparece em “Depende de você” no Mapa)</label>
-      <label className="check"><input type="checkbox" name="client_visible" defaultChecked={t?.client_visible ?? true} /> Visível ao cliente no Mapa</label>
+      <label className="check"><input type="checkbox" name="client_dependent" defaultChecked={t?.client_dependent ?? false} /> Depende do cliente (a tarefa é do cliente; aparece em “Depende de você” no Portal do cliente)</label>
+      <label className="check"><input type="checkbox" name="client_visible" defaultChecked={t?.client_visible ?? true} /> Visível ao cliente no Portal do cliente</label>
       <label className="check"><input type="checkbox" name="active" defaultChecked={t?.active ?? true} /> Ativa</label>
       <Submit className="btn btn-sm btn-orange">{t ? "Salvar tarefa" : "Criar tarefa"}</Submit>
     </form>
@@ -73,7 +74,7 @@ export default async function Playbooks({ searchParams }: { searchParams: Promis
         <div style={{ minWidth: 0, flex: "1 1 260px" }}>
           <strong>{t.title}</strong>
           <div className="small muted">
-            {t.recurrence === "none" ? `D+${t.offset_days}` : `${descreverRecorrencia(t.recurrence, t.recurrence_day)} · a partir de D+${t.offset_days}`} · fase {t.phase_position} · {ROTULO_PAPEL[t.role as Papel] ?? t.role}
+            {t.recurrence === "none" ? prazoTexto(t.offset_days) : `${descreverRecorrencia(t.recurrence, t.recurrence_day)} · começa ${prazoTexto(t.offset_days)}`} · fase {t.phase_position} · {ROTULO_PAPEL[t.role as Papel] ?? t.role}
             {t.estimated_min ? ` · ~${t.estimated_min} min` : ""}
           </div>
         </div>
@@ -92,10 +93,10 @@ export default async function Playbooks({ searchParams }: { searchParams: Promis
   return (
     <>
       <Flash sp={sp} />
-      <PageHeader eyebrow="Operações" title={<>Play<span className="accent">books</span></>}>
+      <PageHeader title="Rotinas">
         <p className="muted" style={{ marginTop: 6 }}>O que a Avanteza entrega em cada serviço: tarefas, prazos e rotinas. Os clientes recebem as ações daqui.</p>
       </PageHeader>
-      {servicos.length === 0 && <div className="empty">Nenhum serviço cadastrado. Rode <code>node db/seed-playbooks.mjs</code> para criar o catálogo padrão.</div>}
+      {servicos.length === 0 && <div className="empty">Nenhum serviço cadastrado ainda. Peça ao suporte técnico para criar o catálogo padrão.</div>}
       <nav className="tabs" aria-label="Serviços">
         {servicos.map((s) => <Link key={s.id} href={`/operacoes/playbooks?s=${s.slug}`} aria-current={s.id === atual?.id ? "page" : undefined}>{s.name}{!s.active ? " (inativo)" : ""}</Link>)}
       </nav>
@@ -157,7 +158,7 @@ export default async function Playbooks({ searchParams }: { searchParams: Promis
                         </div>
                       ))}
                     </div>
-                    {previa.length > 0 && <div className="btn-row" style={{ marginTop: 12 }}><Submit className="btn btn-orange" confirm="Aplicar os playbooks aos clientes marcados?">Aplicar agora</Submit><Link className="btn btn-ghost" href={back}>Cancelar</Link></div>}
+                    {previa.length > 0 && <div className="btn-row" style={{ marginTop: 12 }}><Submit className="btn btn-orange" confirm="Aplicar as rotinas aos clientes marcados?">Aplicar agora</Submit><Link className="btn btn-ghost" href={back}>Cancelar</Link></div>}
                   </form>
                 )}
               </div>

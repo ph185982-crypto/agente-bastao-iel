@@ -237,9 +237,9 @@ test("acesso: admin e revisor veem (revisor só lê); membro e cliente não; log
   assert.match(readFileSync("src/app/actions.ts", "utf8"), /destinoPadrao\(r\.role\)/);
   assert.match(readFileSync("src/app/dashboards/layout.tsx", "utf8"), /requireDashboards/);
   assert.match(readFileSync("src/app/dashboards/page.tsx", "utf8"), /requireDashboards/);
-  // Todas as telas da equipe usam o menu por departamentos (menuEquipe), cujo primeiro item é "Visão geral" (Dashboards)
+  // Todas as telas da equipe usam o menu da equipe (menuEquipe), cujo primeiro item é "Início" (Dashboards)
   for (const f of ["src/components/Shell.tsx", "src/app/central/page.tsx", "src/app/usuarios/page.tsx", "src/app/dashboards/layout.tsx"]) assert.match(readFileSync(f, "utf8"), /EquipeShell/, f);
-  assert.match(readFileSync("src/lib/shell/menu.ts", "utf8"), /\.\.\.\(podeVerDashboards\(sess\) \? \[\{ \.\.\.ITEM_DASHBOARDS, label: "Visão geral" \}\] : \[\]\), \{ href: "\/central"/, "Visão geral (Dashboards) é o primeiro item");
+  assert.match(readFileSync("src/lib/shell/areas.ts", "utf8"), /id: "inicio", label: "Início"[\s\S]*href: "\/dashboards", label: "Início", vis: podeVerDashboards/, "Início (Dashboards) é o primeiro item");
 });
 
 test("somente leitura e sem segredos: nenhum método de escrita na Meta e nenhum token no código", () => {

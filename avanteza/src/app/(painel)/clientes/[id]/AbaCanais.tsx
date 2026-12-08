@@ -19,6 +19,7 @@ import { SecaoPublico } from "@/components/canais/Publico";
 import { PERIODOS, ROTULO_PERIODO, ddmm, parsePeriodo, resolverPeriodo } from "@/lib/dashboards/periodo";
 import { atualizarAnunciosAgora, atualizarGoogleAgoraAcao, atualizarInstagramAgora, desconectarAnuncios, desconectarGoogleAcao, desconectarInstagram, reiniciarContagemAcao, salvarAlertaGastoAcao, salvarTetoMetaAcao } from "../canais-actions";
 import { credencialGestaoDisponivel } from "@/lib/channels/meta-gestao";
+import { mensagemAmigavel } from "@/lib/erros/amigavel";
 
 type Estado = { rotulo: string; cls: string };
 const ST: Record<string, Estado> = {
@@ -58,12 +59,12 @@ export async function AbaCanais({ client, owner, periodo: periodoTxt }: { client
   return (
     <>
       {fixture && <div className="notice" role="note" style={{ marginTop: 12 }}><b>Dados simulados</b> (CHANNELS_FIXTURE, só desenvolvimento): testar e atualizar não chamam a Meta nem o Windsor.ai.</div>}
-      {client.kind === "marketplace" && <div className="notice" role="note" style={{ marginTop: 12 }}>Este cliente é só de marketplaces: o menu Canais não aparece no Mapa dele.</div>}
+      {client.kind === "marketplace" && <div className="notice" role="note" style={{ marginTop: 12 }}>Este cliente é só de marketplaces: o menu Canais não aparece no Portal do cliente dele.</div>}
 
       <section aria-labelledby="sec-ads">
         <div className="card" style={{ marginTop: 12 }}>
           <div className="row"><h3 id="sec-ads"><MarcaRotulo marca="meta" tamanho={24}>Tráfego (anúncios) · {adsWin ? "Meta Ads via Windsor.ai" : "Meta Ads"}</MarcaRotulo></h3><span className={`pill ${stAds.cls}`}>{stAds.rotulo}</span></div>
-          <p className="small muted" style={{ margin: "2px 0 0" }}>Fonte: {adsWin ? "Windsor.ai (conector Facebook Ads)" : "Meta Ads (token)"}. Aparece no Mapa como “Anúncios”, separado do Instagram.</p>
+          <p className="small muted" style={{ margin: "2px 0 0" }}>Fonte: {adsWin ? "Windsor.ai (conector Facebook Ads)" : "Meta Ads (token)"}. Aparece no Portal do cliente como “Anúncios”, separado do Instagram.</p>
           {!canal || !adsCfg ? (
             <p className="muted" style={{ margin: "8px 0 0" }}>Anúncios não configurados. Escolha a fonte (Meta com token ou Windsor.ai) e informe a conta de anúncios abaixo.</p>
           ) : (
@@ -73,7 +74,7 @@ export async function AbaCanais({ client, owner, periodo: periodoTxt }: { client
               <li><span>Fonte</span><b>{adsWin ? "Windsor.ai (conector Facebook Ads)" : "Meta Ads com token"}</b></li>
               {adsWin ? <li><span>Chave</span><b>{chaveAds === "anuncios" ? "da agência (WINDSOR_ADS_API_KEY)" : chaveAds === "canal" ? `do canal · termina em ${canal.chaveWindsorHint ?? "····"} (WINDSOR_ADS_API_KEY ausente)` : chaveAds === "plataforma" ? "da plataforma (WINDSOR_API_KEY; WINDSOR_ADS_API_KEY ausente)" : "nenhuma — WINDSOR_ADS_API_KEY ausente neste ambiente"}</b></li> : <li><span>Token</span><b>{canal.temToken ? `do cliente · termina em ${canal.tokenHint ?? "····"}` : canal.usarTokenPlataforma ? `da plataforma (META_ACCESS_TOKEN${tokenDaPlataforma() ? "" : ", ausente neste ambiente"})` : "nenhum — pendente"}</b></li>}
               <li><span>Última coleta</span><b>{canal.lastSyncAt ? ago(canal.lastSyncAt) : "ainda não coletou"}</b></li>
-              {canal.lastError && <li className="late"><span>Último erro</span><b style={{ overflowWrap: "anywhere" }}>{canal.lastError}</b></li>}
+              {canal.lastError && <li className="late"><span>Último erro</span><b style={{ overflowWrap: "anywhere" }} title={canal.lastError}>{mensagemAmigavel(canal.lastError)}</b></li>}
             </ul>
           )}
           {owner && ligado && adsCfg && (
@@ -105,7 +106,7 @@ export async function AbaCanais({ client, owner, periodo: periodoTxt }: { client
           <nav className="tabs periodo" aria-label="Período do público">
             {PERIODOS.map((p) => <Link key={p} href={`/clientes/${id}?aba=canais${p !== "30" ? `&periodo=${p}` : ""}#sec-publico`} aria-current={p === periodoId ? "page" : undefined}>{ROTULO_PERIODO[p]}</Link>)}
           </nav>
-          <p className="small muted" style={{ margin: "4px 0 0" }}>{ddmm(periodo.atual.de)} a {ddmm(periodo.atual.ate)} · o cliente vê a mesma seção no Mapa → Canais → Anúncios (sem o bloco técnico).</p>
+          <p className="small muted" style={{ margin: "4px 0 0" }}>{ddmm(periodo.atual.de)} a {ddmm(periodo.atual.ate)} · o cliente vê a mesma seção no Portal do cliente → Canais → Anúncios (sem o bloco técnico).</p>
           <SecaoPublico p={publico} r={rotulo} admin />
         </div>
       )}
@@ -149,7 +150,7 @@ export async function AbaCanais({ client, owner, periodo: periodoTxt }: { client
       <section aria-labelledby="sec-google" style={{ marginTop: 18 }}>
         <div className="card" style={{ marginTop: 12 }}>
           <div className="row"><h3 id="sec-google"><MarcaRotulo marca="google" tamanho={24}>Google · Perfil da Empresa</MarcaRotulo></h3><span className={`pill ${stG.cls}`}>{stG.rotulo}</span></div>
-          <p className="small muted" style={{ margin: "2px 0 0" }}>Fonte: Windsor.ai (conector Google My Business), com a mesma chave do Instagram. Aparece no Mapa como a aba “Google”; independente dos anúncios e do Instagram.</p>
+          <p className="small muted" style={{ margin: "2px 0 0" }}>Fonte: Windsor.ai (conector Google My Business), com a mesma chave do Instagram. Aparece no Portal do cliente como a aba “Google”; independente dos anúncios e do Instagram.</p>
           {!canal || !gCfg ? (
             <p className="muted" style={{ margin: "8px 0 0" }}>Google não configurado. Escolha Windsor.ai e informe o nome do local abaixo.</p>
           ) : (
@@ -223,7 +224,7 @@ function AlertaRecarga({ clientId, owner, adsCfg, canal, gasto, historico }: {
       <div className="card" style={{ marginTop: 12 }}>
         <div className="row"><h3 id="sec-alerta">Alerta de recarga dos anúncios</h3><span className={`pill ${cfg ? "pill-ok" : "pill-outline"}`}>{cfg ? "Ligado" : "Desligado"}</span></div>
         <p className="small muted" style={{ margin: "2px 0 0" }}>
-          Soma o gasto das campanhas filtradas deste cliente desde a data inicial. Avisa por e-mail aos destinatários (com cópia ao dono{copia ? "" : ", ALERT_EMAIL_TO ausente"}), no sino e no Mapa: uma vez ao chegar no percentual de aviso e uma vez ao atingir o limite, em cada ciclo.
+          Soma o gasto das campanhas filtradas deste cliente desde a data inicial. Avisa por e-mail aos destinatários (com cópia ao dono{copia ? "" : ", ALERT_EMAIL_TO ausente"}), no sino e no Portal do cliente: uma vez ao chegar no percentual de aviso e uma vez ao atingir o limite, em cada ciclo.
         </p>
         {!emailOk && <div className="notice" role="note" style={{ marginTop: 8 }}>O envio de e-mail não está configurado neste ambiente (RESEND_API_KEY / ALERT_EMAIL_FROM): os avisos ficam registrados como pendência e aparecem no sino.</div>}
         {!adsCfg && <p className="muted" style={{ margin: "8px 0 0" }}>Configure os anúncios acima antes de ligar o alerta.</p>}

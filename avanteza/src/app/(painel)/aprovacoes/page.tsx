@@ -5,6 +5,7 @@ import { Submit } from "@/components/Submit";
 import { decide, executeApproved } from "@/app/actions";
 import { dt, STATUS_LABEL } from "@/lib/format";
 import { ACTION_LABEL } from "@/lib/executor/policy";
+import { mensagemAmigavel } from "@/lib/erros/amigavel";
 
 function Diff({ before, payload }: { before: any; payload: any }) {
   const keys = Object.keys(payload ?? {});
@@ -36,7 +37,7 @@ export default async function Aprovacoes({ searchParams }: { searchParams: Promi
   return (
     <>
       <Flash sp={sp} />
-      <div className="page-head"><div><div className="eyebrow">Executor</div><h1>Fila de <span className="accent">aprovações</span></h1></div></div>
+      <div className="page-head"><div><h1>Aprovações</h1></div></div>
 
       <h2>Aguardando você ({(pending ?? []).length})</h2>
       {(pending ?? []).length === 0 && <div className="card empty">Nada para aprovar agora.</div>}
@@ -96,7 +97,7 @@ export default async function Aprovacoes({ searchParams }: { searchParams: Promi
                 <div><strong>{ACTION_LABEL[a.action_type as keyof typeof ACTION_LABEL] ?? a.action_type}</strong> · {a.clients?.name} · <span className="mono">{a.target_id}</span></div>
                 <span className={`pill ${a.status === "executed" ? "pill-ok" : a.status === "failed" || a.status === "blocked" ? "pill-danger" : "pill-sand"}`}>{STATUS_LABEL[a.status] ?? a.status}</span>
               </div>
-              <div className="small muted">{dt(a.executed_at ?? a.decided_at ?? a.created_at)} · por {a.decided_by ?? "—"}{a.error ? ` · ${a.error}` : ""}</div>
+              <div className="small muted">{dt(a.executed_at ?? a.decided_at ?? a.created_at)} · por {a.decided_by ?? "—"}{a.error ? ` · ${mensagemAmigavel(a.error)}` : ""}</div>
             </li>
           ))}
         </ul>

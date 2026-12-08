@@ -353,7 +353,9 @@ test("UP: GTIN informado vai como GTIN; motivo artesanal; variações de conta U
   });
   assert.equal(r2.formato, "user_products");
   const cs = posts(/^\/items$/).map((c) => c.corpo);
-  assert.deepEqual(cs.map((b) => [b.family_name, b.title, sku(b), attr(b, "SIZE_GRID_ROW_ID").value_name]), [["Macaquinho Cirrê", undefined, "V-P", "5001:1"], ["Macaquinho Cirrê", undefined, "V-G", "5001:3"]]);
+  // as variações são publicadas em paralelo: a ordem das chamadas não é garantida, então compara pela linha da grade
+  const linhas = cs.map((b) => [b.family_name, b.title, sku(b), attr(b, "SIZE_GRID_ROW_ID").value_name]).sort((x, y) => String(x[3]).localeCompare(String(y[3])));
+  assert.deepEqual(linhas, [["Macaquinho Cirrê", undefined, "V-P", "5001:1"], ["Macaquinho Cirrê", undefined, "V-G", "5001:3"]]);
 });
 
 test("validar_apenas: só POST /items/validate (nada publicado, nenhuma ação); erros do ML por item", { skip }, async () => {

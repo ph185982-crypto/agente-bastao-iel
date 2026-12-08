@@ -31,7 +31,7 @@ export default async function RevisarRelatorio({ params, searchParams }: { param
       <Flash sp={sp} />
       <PageHeader eyebrow={`Relatórios · ${r.client_name}`} title={<>Semana de {fmtPeriodo(r.semana, r.periodo_fim)}</>}
         actions={<div className="rs-acoes"><a className="btn btn-sm btn-ghost" href={`/operacoes/relatorios/${r.id}/pdf`} target="_blank" rel="noopener">Ver PDF</a><Link className="btn btn-sm btn-ghost" href={`/clientes/${r.client_id}?aba=comunicacao`}>Ficha do cliente</Link></div>}>
-        <p className="muted" style={{ marginTop: 6, textTransform: "none" }}>{rotuloPublicacao(r)}{!r.contact_email ? " · cliente sem e-mail de contato (só no Mapa)" : ""}</p>
+        <p className="muted" style={{ marginTop: 6, textTransform: "none" }}>{rotuloPublicacao(r)}{!r.contact_email ? " · cliente sem e-mail de contato (só no Portal do cliente)" : ""}</p>
       </PageHeader>
 
       {rascunho && pode && (

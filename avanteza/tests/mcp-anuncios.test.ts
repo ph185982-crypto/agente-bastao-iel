@@ -305,7 +305,8 @@ test("ML: responder pergunta, ler Product Ads e recusar escrita de Product Ads",
 });
 
 test("ML: atualizarUmAnuncio grava o anúncio novo em listings e no snapshot do dia (painel)", { skip }, async () => {
-  rota("GET", /\/items$/, (c) => ({ json: [{ code: 200, body: itemVivo(c.url.searchParams.get("ids")!, { title: "Criado agora", price: 199.9 }) }] }));
+  // multiget novo do ML (/items/bulk; o /items?ids= foi descontinuado em 11/2026)
+  rota("GET", /\/items\/bulk$/, (c) => ({ json: [{ id: c.url.searchParams.get("ids"), status_code: 200, body: itemVivo(c.url.searchParams.get("ids")!, { title: "Criado agora", price: 199.9 }) }] }));
   assert.equal(await atualizarUmAnuncio(ACC1, "MLB999"), true);
   const [l] = await rawQuery<any>("select title, price::float8 p, thumbnail from avanteza.listings where account_id = $1 and external_id = 'MLB999'", [ACC1]);
   assert.equal(l.title, "Criado agora");

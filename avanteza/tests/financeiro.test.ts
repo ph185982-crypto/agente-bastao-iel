@@ -87,49 +87,41 @@ test("acesso: empresa para admin/revisor/membro com app; escrita só admin; Pess
   assert.equal(recusaDeEscrita(dono, "empresa", "lancamento.reclassificar"), null, "o dono reclassifica");
 });
 
-test("menu por departamentos: cada papel vê só o que pode; Pessoal só o dono; SSO nos atalhos do Comercial", () => {
+test("menu da equipe (07/12): Início, Marketing, Comercial, Operações, Financeiro e Ajustes; cada papel vê só o que pode; Pessoal só o dono", () => {
   process.env.SSO_APPS = "vendas,crm";
-  const rotulos = (s: Session) => menuEquipe(s).map((g) => g.label ?? "(topo)");
-  assert.deepEqual(rotulos(dono), ["(topo)", "Operações", "Comercial", "Marketing", "Financeiro", "Sistema"]);
-  const g = menuEquipe(dono);
-  const itens = (l: string) => g.find((x) => x.label === l)!.items.map((i) => i.label);
-  assert.deepEqual(itens("Operações"), ["Hoje", "Carteira", "Calendário", "Capturas", "Onboarding", "Aprovações", "Relatórios de clientes", "Playbooks", "Funil de Entrega", "Clientes e Mapa", "Marketplaces"]);
-  assert.deepEqual(itens("Comercial"), ["Oportunidades", "Contatos", "Tarefas e agenda", "Contratos", "Conversas", "Leads (SDR)"]);
-  // CRM antigo desligado em 17/11/2026 (corte C13): some do menu
-  assert.deepEqual(itens("Marketing"), ["Conteúdo", "Anúncios", "Canais"]);
-  assert.deepEqual(itens("Financeiro"), ["Financeiro da empresa", "Pessoal"]);
-  assert.ok(g[0].items[0].label === "Visão geral" && g[0].items[0].href === "/dashboards", "Visão geral é o primeiro item");
-  // Comercial sob /comercial (Vendedor IA reescrito): link direto, navegação dura; o login único acontece lá se faltar sessão
-  const op = g.find((x) => x.label === "Comercial")!.items.find((i) => i.label === "Oportunidades")!;
-  assert.equal(op.href, "/comercial/oportunidades");
-  assert.equal(op.ext, true);
-  assert.equal(g.find((x) => x.label === "Comercial")!.items.find((i) => i.label === "CRM antigo"), undefined);
-  // Interruptor: COMERCIAL_ZONA=0 volta aos atalhos antigos (Vendedor IA por SSO no domínio dele; Contratos sem SSO)
-  process.env.COMERCIAL_ZONA = "0";
-  try {
-    const g0 = menuEquipe(dono);
-    assert.deepEqual(g0.find((x) => x.label === "Comercial")!.items.map((i) => i.label), ["Vendedor IA", "Contratos"]);
-    const vend = g0.find((x) => x.label === "Comercial")!.items.find((i) => i.label === "Vendedor IA")!;
-    assert.equal(vend.href, "/sso/authorize?app=vendas");
-    assert.equal(vend.ext, true);
-    assert.equal(g0.find((x) => x.label === "Comercial")!.items.find((i) => i.label === "Contratos")!.href, "https://nexo-presenter.vercel.app", "sem SSO liberado abre o endereço do app");
-  } finally { delete process.env.COMERCIAL_ZONA; }
-  // Revisor: Operações (marketplaces), Marketing (anúncios/canais via Dashboards) e Financeiro SEM Pessoal; sem Comercial
-  const gr = menuEquipe(revisor);
-  assert.deepEqual(gr.map((x) => x.label ?? "(topo)"), ["(topo)", "Operações", "Marketing", "Financeiro", "Sistema"]);
-  assert.deepEqual(gr.find((x) => x.label === "Financeiro")!.items.map((i) => i.label), ["Financeiro da empresa"]);
-  assert.ok(!JSON.stringify(gr).includes("/financeiro/pessoal"));
-  // Membro só com o app financeiro: o Motor de Entregas (Hoje…) e o Financeiro (sem Pessoal), sem Dashboards
-  const gm = menuEquipe(membroFin);
-  assert.deepEqual(gm.map((x) => x.label ?? "(topo)"), ["(topo)", "Operações", "Financeiro"]);
-  assert.deepEqual(gm.find((x) => x.label === "Operações")!.items.map((i) => i.label), ["Hoje", "Carteira", "Calendário", "Capturas", "Onboarding", "Aprovações", "Relatórios de clientes", "Playbooks"]);
-  assert.ok(!JSON.stringify(gm).includes("/dashboards"));
+  const rotulos = (s: Session) => menuEquipe(s).flatMap((g) => g.items.map((i) => i.label));
+  const abas = (s: Session, l: string) => menuEquipe(s).flatMap((g) => g.items).find((i) => i.label === l)?.match?.map((a) => a.label);
+  assert.deepEqual(rotulos(dono), ["Início", "Marketing", "Comercial", "Operações", "Financeiro", "Ajustes"]);
+  assert.ok(rotulos(dono).length <= 6, "menu resumido por departamento (07/12)");
+  assert.deepEqual(menuEquipe(dono).map((g) => g.items.length), [1, 4, 1], "Início, os quatro departamentos e Ajustes");
+  assert.deepEqual(abas(dono, "Financeiro"), ["Financeiro da empresa", "Financeiro pessoal"]);
+  const grupo = (s: Session, g: string) => menuEquipe(s).flatMap((x) => x.items).find((i) => i.label === "Operações")?.match?.filter((a) => a.grupo === g).map((a) => a.label);
+  assert.deepEqual(grupo(dono, "Aprovações"), ["Do cliente", "Da automação"]);
+  assert.deepEqual(grupo(dono, "Clientes"), ["Cadastro", "Relatórios semanais", "Relatórios diários"]);
+  assert.deepEqual(abas(dono, "Ajustes"), ["Ajustes", "Usuários e acessos", "Simular contrato"]);
+  assert.equal(menuEquipe(dono)[0].items[0].href, "/dashboards", "Início é o primeiro item");
+  // Comercial: uma área só; as telas do Vendedor IA (Oportunidades, Leads…) ficam na página do Comercial e na busca
+  const com = menuEquipe(dono).flatMap((g) => g.items).find((i) => i.label === "Comercial")!;
+  assert.equal(com.href, "/comercial");
+  assert.ok(!JSON.stringify(menuEquipe(dono)).includes("CRM antigo"));
+  // Revisor: sem Comercial, sem Pessoal e sem Usuários/Simular
+  assert.deepEqual(rotulos(revisor), ["Início", "Marketing", "Operações", "Financeiro", "Ajustes"]);
+  assert.deepEqual(abas(revisor, "Financeiro"), ["Financeiro da empresa"]);
+  assert.deepEqual(abas(revisor, "Ajustes"), ["Ajustes"]);
+  assert.ok(!JSON.stringify(menuEquipe(revisor)).includes("/financeiro/pessoal"));
+  // Membro só com o app financeiro: Operações (Motor, com Aprovações e Relatórios do cliente e Rotinas), Financeiro (sem Pessoal)
+  assert.deepEqual(rotulos(membroFin), ["Início", "Operações", "Financeiro"]);
+  assert.equal(menuEquipe(membroFin)[0].items[0].href, "/central", "sem Dashboards, Início é a Central");
+  assert.deepEqual(grupo(membroFin, "Aprovações"), ["Do cliente"], "sem o app Marketplaces, sem a aba Da automação");
+  assert.deepEqual(grupo(membroFin, "Marketplaces"), [], "sem o app Marketplaces, sem Marketplaces");
+  assert.ok(!JSON.stringify(menuEquipe(membroFin)).includes("/dashboards"));
   // Membro com Vendedor IA e Conteúdo
-  assert.deepEqual(departamentosVisiveis(membroVendas).map((d) => d.id), ["operacoes", "comercial"], "Hoje é de toda a equipe");
-  assert.deepEqual(departamentosVisiveis({ ...membroVendas, apps: ["vendas", "conteudo"] }).map((d) => d.id), ["operacoes", "comercial", "marketing"]);
-  // Cliente do Mapa nunca vê departamentos
-  assert.deepEqual(departamentosVisiveis(cliente), []);
+  assert.ok(rotulos(membroVendas).includes("Comercial"));
+  assert.ok(!rotulos(membroVendas).includes("Marketing"));
+  assert.ok(rotulos({ ...membroVendas, apps: ["vendas", "conteudo"] }).includes("Marketing"));
+  assert.deepEqual(menuEquipe(cliente), []);
 });
+
 
 test("middleware e telas: cliente continua preso ao Mapa; telas de equipe exigem sessão", () => {
   const mw = readFileSync(new URL("../src/middleware.ts", import.meta.url), "utf8");

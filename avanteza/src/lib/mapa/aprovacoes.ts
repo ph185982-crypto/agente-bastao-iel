@@ -5,6 +5,7 @@ import { rawQuery } from "../db/client";
 import { spDate } from "../dates";
 import { notificar } from "../notificacoes";
 import { addDaysStr } from "./plan";
+import { responsavelAutomatico } from "../motor/responsavel";
 import { assertScope, assertWritable, type ClientScope } from "./scope";
 import { ROTULO_TIPO_PECA, tituloAjuste, type TipoPeca } from "../aprovacoes/tipos";
 
@@ -94,12 +95,12 @@ export async function decidirAprovacao(scope: ClientScope, id: string, decisao: 
     const [orig] = ap.action_id
       ? await rawQuery<{ assignee_id: string | null; role: string | null; phase_id: string | null }>("select assignee_id, role, phase_id from avanteza.plan_actions where id = $1 and client_id = $2", [ap.action_id, scope.clientId])
       : [];
-    const [cli] = await rawQuery<{ manager_id: string | null }>("select manager_id from avanteza.clients where id = $1", [scope.clientId]);
+    const resp = await responsavelAutomatico(scope.clientId, orig?.assignee_id ?? null); // nunca sem responsável
     const [nova] = await rawQuery<{ id: string }>(
       `insert into avanteza.plan_actions (client_id, phase_id, title, description, status, owner, due_date, sla_due, origin, priority, assignee_id, role, visible_to_client, evidence_url)
        values ($1,$2,$3,$4,'planejada','avanteza',$5,$5,'aprovacao',1,$6,$7,true,$8) returning id`,
       [scope.clientId, orig?.phase_id ?? null, tituloAjuste(ap.tipo, ap.titulo), `Pedido do cliente sobre a versão ${ap.versao_atual}: ${texto}`.slice(0, 2000),
-        addDaysStr(hoje, 2), orig?.assignee_id ?? cli?.manager_id ?? null, orig?.role ?? null, v?.link ?? null],
+        addDaysStr(hoje, 2), resp.id, orig?.role ?? null, v?.link ?? null],
     );
     acaoId = nova.id;
     await rawQuery("update avanteza.aprovacoes set ajuste_action_id = $2 where id = $1", [id, nova.id]);

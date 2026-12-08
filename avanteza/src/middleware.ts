@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { SESSION_COOKIE, canAccess, isMapaPath, verifySessionFull } from "@/lib/session";
 import { ZONA_PUBLICA } from "@/lib/comercial/zona";
+import { decisaoOperador, INICIO_OPERADOR } from "@/lib/operador";
 
 const PUBLIC = [/^\/\.well-known\//, /^\/login/, /^\/conectado/, /^\/api\/auth\//, /^\/api\/webhooks\//, /^\/api\/cron\//, /^\/api\/health/, /^\/api\/mapa\/reunioes\/?$/, /^\/api\/capturas\/?$/, /^\/api\/capturas\/(pendencias|concluir|importar)\/?$/, /^\/api\/eventos\/?$/, /^\/api\/mcp\/?$/, /^\/api\/oauth\//, /^\/oauth\/autorizar\/?$/]; // reuniões, capturas e eventos conferem a própria chave (CRON_SECRET/admin; AVANTEZA_CAPTURE_KEY; AVANTEZA_EVENTS_KEY); MCP e OAuth do conector do Claude conferem o próprio token e a sessão (src/lib/mcp)
 
@@ -20,6 +21,15 @@ export async function middleware(req: NextRequest) {
   if (sess!.role === "client" && !isMapaPath(path)) {
     if (path.startsWith("/api/")) return NextResponse.json({ error: "acesso negado" }, { status: 403 });
     return NextResponse.redirect(new URL("/mapa", req.url));
+  }
+  // Operador: só Operações (Quadro, Hoje, Calendário, Carteira, Ferramentas) e Aprovações. O resto é negado aqui, no servidor (não basta sumir do menu).
+  if (sess!.role === "operador") {
+    const d = decisaoOperador(path);
+    if (d === "inicio") return NextResponse.redirect(new URL(INICIO_OPERADOR, req.url));
+    if (d === "negar") {
+      if (path.startsWith("/api/")) return NextResponse.json({ error: "sem acesso" }, { status: 403 });
+      return NextResponse.redirect(new URL("/sem-acesso", req.url));
+    }
   }
   return NextResponse.next();
 }
