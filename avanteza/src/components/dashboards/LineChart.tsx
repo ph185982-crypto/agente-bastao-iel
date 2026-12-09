@@ -54,7 +54,8 @@ export function LineChart({ datas, series, formato, titulo, altura = 210, nomes 
   const n = datas.length;
   const todos = series.flatMap((s) => s.valores);
   const vazio = n === 0 || todos.length === 0 || todos.every((v) => v === 0);
-  const esc = useMemo(() => escalaBonita(Math.max(...todos, 0), Math.min(...todos, 0)), [todos]);
+  // Contagens pequenas (0–3) não podem ter marcas fracionadas (1,5 viraria "2" duas vezes): no mínimo 0–4.
+  const esc = useMemo(() => escalaBonita(Math.max(...todos, formato === "inteiro" ? 4 : 0), Math.min(...todos, 0)), [todos, formato]);
   const pad = { l: 44, r: 12, t: 10, b: 26 };
   const W = largura, H = altura;
   const iw = W - pad.l - pad.r, ih = H - pad.t - pad.b;

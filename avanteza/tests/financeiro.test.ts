@@ -97,7 +97,7 @@ test("menu da equipe (07/12): Início, Marketing, Comercial, Operações, Financ
   assert.deepEqual(abas(dono, "Financeiro"), ["Financeiro da empresa", "Financeiro pessoal"]);
   const grupo = (s: Session, g: string) => menuEquipe(s).flatMap((x) => x.items).find((i) => i.label === "Operações")?.match?.filter((a) => a.grupo === g).map((a) => a.label);
   assert.deepEqual(grupo(dono, "Aprovações"), ["Do cliente", "Da automação"]);
-  assert.deepEqual(grupo(dono, "Clientes"), ["Cadastro", "Relatórios semanais", "Relatórios diários"]);
+  assert.deepEqual(grupo(dono, "Clientes"), ["Cadastro", "Relatórios semanais", "Relatórios diários", "Canais e contas de anúncios"]);
   assert.deepEqual(abas(dono, "Ajustes"), ["Ajustes", "Usuários e acessos", "Simular contrato"]);
   assert.equal(menuEquipe(dono)[0].items[0].href, "/dashboards", "Início é o primeiro item");
   // Comercial: uma área só; as telas do Vendedor IA (Oportunidades, Leads…) ficam na página do Comercial e na busca

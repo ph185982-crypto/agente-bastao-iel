@@ -997,3 +997,92 @@ create table if not exists avanteza.google_agenda (
   conectado_em timestamptz not null default now(),
   atualizado_em timestamptz not null default now()
 );
+
+-- ───────────────────────── Marketing próprio da Avanteza (09/12) ─────────────────────────
+-- /marketing deixou de mostrar os clientes: mostra só as campanhas da PRÓPRIA Avanteza na Meta, lidas pelo Windsor.ai
+-- (conector facebook, WINDSOR_ADS_API_KEY) e juntadas ao funil do Vendedor IA pelo id do anúncio. Tudo aditivo.
+-- Campanhas próprias = conta de anúncios abaixo MENOS o filtro de campanha de cada canal de cliente na mesma conta,
+-- com listas de incluir/excluir (id ou trecho do nome) editáveis pelo administrador.
+create table if not exists avanteza.mkt_config (
+  id boolean primary key default true check (id), -- linha única
+  ad_account_id text not null default '605261696580859',
+  incluir text[] not null default '{}',             -- ids de campanha ou trechos do nome que SEMPRE entram
+  excluir text[] not null default '{}',             -- ids de campanha ou trechos do nome que NUNCA entram
+  atualizado_por text,
+  atualizado_em timestamptz not null default now()
+);
+insert into avanteza.mkt_config (id) values (true) on conflict do nothing;
+
+-- Números diários por anúncio (somente campanhas próprias). Alcance/frequência do dia não somam entre dias: a janela
+-- inteira fica em mkt_alcance.
+create table if not exists avanteza.mkt_anuncio_dia (
+  ad_id text not null,
+  dia date not null,
+  campaign_id text, campaign_name text, adset_id text, adset_name text, ad_name text,
+  gasto numeric not null default 0,
+  impressoes bigint not null default 0,
+  alcance bigint,
+  cliques bigint not null default 0,
+  cliques_link bigint not null default 0,
+  conversas bigint not null default 0,              -- conversas iniciadas no WhatsApp (7 dias após o clique)
+  leads_form bigint not null default 0,
+  lp_views bigint not null default 0,
+  video_3s bigint not null default 0,
+  thruplay bigint not null default 0,
+  video_p25 bigint not null default 0, video_p50 bigint not null default 0, video_p75 bigint not null default 0, video_p100 bigint not null default 0,
+  video_tempo_medio numeric,
+  atualizado_em timestamptz not null default now(),
+  primary key (ad_id, dia)
+);
+create index if not exists mkt_anuncio_dia_dia_idx on avanteza.mkt_anuncio_dia(dia);
+
+-- Criativo e estado de cada anúncio próprio (URLs do fbcdn expiram: renovadas a cada sincronização completa).
+create table if not exists avanteza.mkt_anuncio (
+  ad_id text primary key,
+  ad_name text, campaign_id text, campaign_name text, adset_id text, adset_name text,
+  status text, objetivo text, criado_meta timestamptz,
+  titulo text, texto text, cta text, cta_url text,
+  thumb_url text, imagem_url text, video_url text, permalink text, preview_url text,
+  ranking_qualidade text, ranking_engajamento text, ranking_conversao text,
+  atualizado_em timestamptz not null default now()
+);
+
+-- Alcance e frequência da janela inteira (7, 30, 90 dias e mês), por anúncio. ad_id '' = soma das campanhas próprias.
+create table if not exists avanteza.mkt_alcance (
+  janela text not null,
+  ad_id text not null,
+  de date not null, ate date not null,
+  alcance bigint, impressoes bigint, frequencia numeric,
+  atualizado_em timestamptz not null default now(),
+  primary key (janela, ad_id)
+);
+
+-- Funil do Vendedor IA por anúncio e dia de chegada do lead (cópia do endpoint marketing-funil; só agregados).
+create table if not exists avanteza.mkt_funil_dia (
+  ad_id text not null,
+  dia date not null,
+  leads integer not null default 0,
+  responderam integer not null default 0,
+  qualificados integer not null default 0,
+  reunioes integer not null default 0,
+  ganhos integer not null default 0,
+  receita numeric not null default 0,
+  perdidos integer not null default 0,
+  perdidos_motivos jsonb not null default '{}'::jsonb,
+  atualizado_em timestamptz not null default now(),
+  primary key (ad_id, dia)
+);
+
+-- Estado da sincronização (linha única): quando rodou cada parte, último erro e trava contra duas rodadas ao mesmo tempo.
+create table if not exists avanteza.mkt_sync (
+  id boolean primary key default true check (id),
+  ultimo_leve timestamptz,
+  ultimo_completo timestamptz,
+  ultimo_funil timestamptz,
+  erro text,
+  erro_funil text,
+  erro_em timestamptz,
+  rodando_ate timestamptz,
+  resultado jsonb not null default '{}'::jsonb
+);
+insert into avanteza.mkt_sync (id) values (true) on conflict do nothing;

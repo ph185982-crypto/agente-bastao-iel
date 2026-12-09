@@ -105,7 +105,7 @@ test("menu (07/12): Operações reúne Quadro, Hoje, Agenda, Carteira, Acessos, 
   const topo = (s: Session) => [...new Set(hoje(s).match!.map((a) => a.grupo ?? a.label))];
   assert.deepEqual(topo(dono), ["Quadro", "Hoje", "Agenda", "Carteira", "Acessos", "Clientes", "Marketplaces", "Aprovações", "Entregas", "Rotinas", "Ferramentas"]);
   const grupo = (s: Session, g: string) => hoje(s).match!.filter((a) => a.grupo === g).map((a) => `${a.label}=${a.href}`);
-  assert.deepEqual(grupo(dono, "Clientes"), ["Cadastro=/clientes", "Relatórios semanais=/operacoes/relatorios", "Relatórios diários=/relatorios"]);
+  assert.deepEqual(grupo(dono, "Clientes"), ["Cadastro=/clientes", "Relatórios semanais=/operacoes/relatorios", "Relatórios diários=/relatorios", "Canais e contas de anúncios=/operacoes/canais"]);
   assert.deepEqual(grupo(dono, "Marketplaces"), ["Visão geral=/", "Alertas=/alertas", "Auditoria=/auditoria"]);
   assert.deepEqual(grupo(dono, "Entregas"), ["Entregas=/operacoes/entregas", "Onboarding=/operacoes/onboarding", "Conversas importadas=/operacoes/capturas"]);
   assert.deepEqual(grupo(membroVendas, "Entregas"), ["Onboarding=/operacoes/onboarding", "Conversas importadas=/operacoes/capturas"], "sem o app Entregas, sem a aba Entregas");

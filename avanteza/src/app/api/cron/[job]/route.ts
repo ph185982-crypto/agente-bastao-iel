@@ -15,6 +15,7 @@ import { spDate } from "@/lib/dates";
 import { processarPendentes } from "@/lib/eventos/barramento";
 import { gerarRelatoriosDaSemana, publicarVencidos } from "@/lib/relatorios/gerar";
 import { rotinaLembretes } from "@/lib/relatorios/lembretes";
+import { sincronizarMarketing } from "@/lib/marketing/sync";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300; // Fluid compute (Hobby permite até 300 s)
@@ -68,6 +69,8 @@ const JOBS: Record<string, () => Promise<unknown>> = {
   // Mapa (F7): relatório semanal do cliente (segunda cedo; idempotente por cliente e semana) e lembretes (1×/dia, máx. 1 por cliente).
   relatorios: () => gerarRelatoriosDaSemana(spDate()),
   lembretes: () => rotinaLembretes(spDate()),
+  // Marketing próprio (a cada 15 min): hoje e ontem da Meta (Windsor) + funil recente; completa (90 dias, criativos, alcance) 1×/hora.
+  marketing: () => sincronizarMarketing("auto"),
   // "daily": fallback diário da Vercel Cron
   daily: async () => ({
     tokens: await refreshTokens(),

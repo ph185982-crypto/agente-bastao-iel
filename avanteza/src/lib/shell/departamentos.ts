@@ -50,6 +50,7 @@ export function departamentos(): Departamento[] {
         { id: "aprovacoes", nome: "Aprovações", icon: "check", href: "/operacoes/aprovacoes", descricao: "Do cliente (peças e criativos) e da automação (ações dos marketplaces).", requer: "motor" },
         { id: "relatorios-clientes", nome: "Relatórios", icon: "doc", href: "/operacoes/relatorios", descricao: "Relatórios semanais de cada cliente (PDF) e diários dos marketplaces.", requer: "motor" },
         { id: "playbooks", nome: "Rotinas", icon: "list", href: "/operacoes/playbooks", descricao: "Serviços vendidos, tarefas-modelo, prazos e recorrências.", requer: "motor" },
+        { id: "canais", nome: "Canais dos clientes", icon: "signal", href: "/operacoes/canais", descricao: "Contas de anúncios de cada cliente (Meta ou Windsor.ai) e o estado da conexão.", requer: "dashboards" },
         { id: "funil-entrega", nome: "Entregas", icon: "truck", href: "/operacoes/entregas", descricao: "Quadro por etapa e pilar, renovações e modelos das entregas aos clientes.", requer: "entregas" },
         { id: "clientes", nome: "Clientes", icon: "users", href: "/clientes", descricao: "Cadastro, plano de ação, reuniões e o Portal do cliente.", requer: { app: "marketplaces" } },
         { id: "marketplaces", nome: "Marketplaces", icon: "store", href: "/", descricao: "Contas de Mercado Livre, Shopee e TikTok Shop: visão geral, alertas e aprovações.", requer: { app: "marketplaces" } },
@@ -73,11 +74,10 @@ export function departamentos(): Departamento[] {
     },
     {
       id: "marketing", nome: "Marketing", icon: "megaphone", href: "/marketing",
-      descricao: "Conteúdo, anúncios e canais dos clientes.",
+      descricao: "O marketing da própria Avanteza: campanhas na Meta, anúncios que mais convertem e conteúdo.",
       modulos: [
+        { id: "anuncios", nome: "Campanhas da Avanteza", icon: "chart", href: "/marketing", descricao: "Investimento, leads, qualificados, reuniões, ROAS e a análise de cada anúncio, com o criativo.", requer: "dashboards" },
         appModulo("conteudo", "Conteúdo", "pen", "Produção e publicação para Instagram e LinkedIn."),
-        { id: "anuncios", nome: "Anúncios", icon: "chart", href: "/marketing#anuncios", descricao: "Investimento, resultados, campanhas e contas da Meta (agência e clientes).", requer: "dashboards" },
-        { id: "canais", nome: "Canais", icon: "signal", href: "/marketing#canais", descricao: "Canais de cada cliente: fonte (Meta ou Windsor.ai) e estado da conexão.", requer: "dashboards" },
       ],
     },
     {
