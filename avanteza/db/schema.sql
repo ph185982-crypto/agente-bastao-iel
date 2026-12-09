@@ -1030,6 +1030,8 @@ create table if not exists avanteza.agenda_ligacao (
   sincronizado_em timestamptz,
   erro text
 );
+-- Consultoria gratuita (09/12): link do Meet criado na hora, para o Vendedor IA mandar ao lead.
+alter table avanteza.agenda_ligacao add column if not exists meet text;
 
 create table if not exists avanteza.agenda_sync (
   chave text primary key,

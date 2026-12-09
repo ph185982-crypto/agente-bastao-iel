@@ -289,3 +289,60 @@ test("banco: GET /api/agenda/ocupado — 503 sem a variável, 401 sem/errada, 20
   assert.deepEqual(j, { ocupados: [{ inicio: "2026-12-10T13:00:00.000Z", fim: "2026-12-10T14:00:00.000Z" }] });
   assert.doesNotMatch(JSON.stringify(j), /Particular|x@y\.com/, "sem título nem participantes");
 });
+
+// ---------- Consultoria gratuita (09/12): o Vendedor IA pede o evento com Meet na hora ----------
+test("consultoria: título e descrição próprios (grupo de diagnóstico); ligação antiga continua igual", () => {
+  const c = ligacao({ tipo: "consultoria" });
+  assert.equal(tituloLigacao(c), "Consultoria gratuita: Marcos – Padaria Pão Bom");
+  assert.match(String((corpoLigacao(c, "https://app.avanteza.com.br") as Record<string, unknown>).description), /grupo de diagnóstico/);
+  assert.equal(tituloLigacao(ligacao()), "Ligação: Marcos – Padaria Pão Bom");
+  assert.equal(hashLigacao(c), hashLigacao(ligacao()), "a assinatura não muda com o tipo (a sincronização não recria)");
+});
+
+test("banco: POST /api/agenda/ligacoes — chave; cria com Meet sem convite; e-mail depois só acrescenta o convidado; sincronização não duplica", { skip }, async () => {
+  const { POST } = await import("../src/app/api/agenda/ligacoes/route");
+  const ig = await import("../src/lib/agenda/integrada");
+  const corpo = { ligacao_id: "cal_c1", lead_id: "lead_c1", inicio: "2026-12-10T16:00:00.000Z", fim: "2026-12-10T16:45:00.000Z", nome: "Marcos", empresa: "Padaria Pão Bom", telefone: "+5562999990000", faturamento: 85000, card: "/comercial/funil?lead=lead_c1" };
+  const rq = (b: unknown, chave?: string) => new Request("https://app.avanteza.com.br/api/agenda/ligacoes", { method: "POST", body: JSON.stringify(b), headers: { "content-type": "application/json", ...(chave ? { authorization: `Bearer ${chave}` } : {}) } });
+  delete process.env.AVANTEZA_CAPTURE_KEY;
+  assert.equal((await POST(rq(corpo, "x"))).status, 503);
+  process.env.AVANTEZA_CAPTURE_KEY = "chave-captura-teste";
+  assert.equal((await POST(rq(corpo))).status, 401);
+  assert.equal((await POST(rq({ ...corpo, fim: "x" }, "chave-captura-teste"))).status, 400);
+
+  simular();
+  const r1 = await POST(rq(corpo, "chave-captura-teste"));
+  assert.equal(r1.status, 200);
+  assert.deepEqual(await r1.json(), { google_evento_id: `gev${n}`, meet: "https://meet.google.com/xyz-abcd-efg" });
+  const criar = google().filter((c) => c.metodo === "POST");
+  assert.equal(criar.length, 1);
+  assert.match(criar[0].url, /conferenceDataVersion=1/, "com Meet");
+  assert.match(criar[0].url, /sendUpdates=none/, "sem e-mail: nenhum convite sai");
+  assert.equal(criar[0].corpo!.summary, "Consultoria gratuita: Marcos – Padaria Pão Bom");
+  assert.equal(criar[0].corpo!.attendees, undefined);
+
+  simular();
+  const r2 = await POST(rq({ ...corpo, convidado: "Marcos@Padaria.com" }, "chave-captura-teste"));
+  assert.equal(r2.status, 200);
+  assert.equal((await r2.json()).meet, "https://meet.google.com/xyz-abcd-efg", "mesmo evento, mesmo link");
+  assert.equal(google().filter((c) => c.metodo === "POST").length, 0, "não cria outro");
+  const patch = google().find((c) => c.metodo === "PATCH")!;
+  assert.match(patch.url, /sendUpdates=all/, "o Google manda o convite");
+  assert.deepEqual(patch.corpo!.attendees, [{ email: "marcos@padaria.com" }]);
+  assert.equal((await POST(rq({ ...corpo, convidado: "nao-e-email" }, "chave-captura-teste"))).status, 400);
+
+  // A sincronização de 30 em 30 min vê a mesma consultoria vinda do Vendedor IA: nada a fazer.
+  ligacoesVia = [{ ...ligacao({ id: "cal_c1", lead_id: "lead_c1", inicio: corpo.inicio, fim: corpo.fim, card: corpo.card }), tipo: "consultoria" }];
+  simular();
+  const s = await ig.sincronizarAgenda("teste", { env: { AVANTEZA_CRM_KEY: "k-teste", VENDEDORIA_URL: "https://via.teste" }, agora: new Date("2026-12-09T12:00:00Z") });
+  assert.equal(s.ligacoes.criado + s.ligacoes.atualizado, 0);
+  assert.equal(google().filter((c) => c.metodo === "POST" || c.metodo === "PATCH").length, 0);
+
+  // Sem ninguém com o Google conectado: 409 (o Vendedor IA segue sem link e avisa o Pedro).
+  await rawQuery("update avanteza.admins set active = false where email = 'pedro@avanteza.com.br'");
+  simular();
+  assert.equal((await POST(rq({ ...corpo, ligacao_id: "cal_c2" }, "chave-captura-teste"))).status, 409);
+  await rawQuery("update avanteza.admins set active = true where email = 'pedro@avanteza.com.br'");
+  const aud = JSON.stringify(await rawQuery("select details from avanteza.audit_log where event like 'consultoria%'"));
+  assert.doesNotMatch(aud, /padaria\.com|chave-captura/, "auditoria sem e-mail do lead nem chave");
+});

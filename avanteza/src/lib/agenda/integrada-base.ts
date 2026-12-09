@@ -116,6 +116,8 @@ export interface LigacaoIA {
   card: string | null; // caminho do card no Comercial (/comercial/funil?lead=…)
   no_google: boolean; // o próprio Vendedor IA já pôs no Google (não duplicar)
   meet: string | null;
+  /** consultoria gratuita (09/12: videochamada de 45 min, com Meet) ou ligação (as antigas). */
+  tipo?: "consultoria" | "ligacao";
 }
 
 const brl = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
@@ -126,7 +128,8 @@ function localDe(iso: string): { dia: string; hora: string } {
   return { dia: `${v("year")}-${v("month")}-${v("day")}`, hora: `${v("hour")}:${v("minute")}` };
 }
 
-export const tituloLigacao = (l: Pick<LigacaoIA, "nome" | "empresa">) => `Ligação: ${l.nome}${l.empresa ? ` – ${l.empresa}` : ""}`;
+export const tituloLigacao = (l: Pick<LigacaoIA, "nome" | "empresa" | "tipo">) =>
+  `${l.tipo === "consultoria" ? "Consultoria gratuita" : "Ligação"}: ${l.nome}${l.empresa ? ` – ${l.empresa}` : ""}`;
 
 export function itemDaLigacao(l: LigacaoIA, central: string): ItemAgenda | null {
   if (l.status === "CANCELLED") return null;
@@ -138,10 +141,15 @@ export function itemDaLigacao(l: LigacaoIA, central: string): ItemAgenda | null 
   };
 }
 
-/** Evento da ligação no Google do dono: sem convidados (nenhum e-mail sai), dados do lead na descrição. */
+/**
+ * Evento da ligação/consultoria no Google do dono, dados do lead na descrição. Sem convidados (nenhum e-mail sai), salvo a
+ * consultoria com e-mail do lead (convite; só em marcarConsultoriaNoGoogle, nunca na sincronização).
+ */
 export function corpoLigacao(l: LigacaoIA, central: string): Record<string, unknown> {
   const linhas = [
-    "Ligação marcada pela IA (Vendedor IA).",
+    l.tipo === "consultoria"
+      ? "Consultoria gratuita marcada pela IA (Vendedor IA). Depois dela: adicionar o cliente ao grupo de diagnóstico."
+      : "Ligação marcada pela IA (Vendedor IA).",
     l.telefone ? `Telefone: ${l.telefone}` : null,
     l.empresa ? `Empresa: ${l.empresa}` : null,
     l.faturamento ? `Faturamento: ${brl(l.faturamento)}/mês` : null,
