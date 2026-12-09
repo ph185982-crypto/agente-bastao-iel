@@ -360,7 +360,7 @@ export function ResumoMarketing({ d, canais }: { d: Pick<Dashboards, "meta">; ca
   const ra = "Período anterior";
   const cpl = a ? custoPorLead(a) : null;
   return (
-    <SEC id="marketing" titulo="Marketing" sub="Resumo da Meta da agência. Campanhas, contas e canais dos clientes ficam no departamento Marketing.">
+    <SEC id="marketing" titulo="Marketing" sub="Resumo da Meta da agência. O detalhe das nossas campanhas fica em Marketing; as contas e canais dos clientes, em Operações.">
       {m.estado !== "ok" ? (
         <Aviso titulo={m.estado === "nao-configurado" ? "Meta sem dados" : "Meta indisponível"} texto={m.motivo} />
       ) : !a ? (
@@ -375,7 +375,7 @@ export function ResumoMarketing({ d, canais }: { d: Pick<Dashboards, "meta">; ca
       )}
       <p className="small muted" id="canais" style={{ margin: "10px 0 0" }}>
         {canais && canais.linhas.length > 0 ? <>Canais dos clientes: {inteiro(canais.linhas.length)} conta(s) de anúncios, <b>{brl(canais.gastoSomado, true)}</b> fora da agência. </> : null}
-        <Link href="/marketing#anuncios">Ver em Marketing ›</Link>
+        <Link href="/operacoes/canais">Ver canais dos clientes ›</Link> · <Link href="/marketing">Marketing da Avanteza ›</Link>
       </p>
     </SEC>
   );

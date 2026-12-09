@@ -58,6 +58,7 @@ function definicoes(): Def[] {
         { href: "/clientes", label: "Cadastro", grupo: "Clientes", vis: marketplaces },
         { href: "/operacoes/relatorios", label: "Relatórios semanais", grupo: "Clientes", vis: motor },
         { href: "/relatorios", label: "Relatórios diários", grupo: "Clientes", vis: marketplaces },
+        { href: "/operacoes/canais", label: "Canais e contas de anúncios", grupo: "Clientes", vis: podeVerDashboards },
         { href: "/", label: "Visão geral", exact: true, grupo: "Marketplaces", vis: marketplaces },
         { href: "/alertas", label: "Alertas", grupo: "Marketplaces", vis: marketplaces },
         { href: "/auditoria", label: "Auditoria", grupo: "Marketplaces", vis: marketplaces },

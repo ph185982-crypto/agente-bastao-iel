@@ -66,7 +66,7 @@ test("permissões: cliente do Mapa e sessão inválida não buscam; cada papel s
 test("páginas do menu na paleta: Pessoal do Financeiro só para o dono; membro só os apps liberados; Marketing aponta para /marketing", () => {
   const hrefs = (s: Session) => paginasDoMenu(s).map((p) => p.href);
   assert.ok(hrefs(S.dono).includes("/financeiro/pessoal"));
-  assert.ok(hrefs(S.dono).includes("/marketing#anuncios") && hrefs(S.dono).includes("/marketing#canais"));
+  assert.ok(hrefs(S.dono).includes("/marketing") && hrefs(S.dono).includes("/operacoes/canais"));
   assert.ok(!hrefs(S.dono).some((h) => h.startsWith("/dashboards#")), "Anúncios/Canais saíram das âncoras de /dashboards");
   assert.ok(!hrefs(S.revisor).includes("/financeiro/pessoal"), "revisor nunca vê o Pessoal");
   assert.ok(hrefs(S.revisor).includes("/financeiro"), "revisor lê o Financeiro da empresa");

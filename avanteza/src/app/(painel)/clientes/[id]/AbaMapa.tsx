@@ -2,6 +2,9 @@ import { adminDb } from "@/lib/db";
 import { spDate } from "@/lib/dates";
 import { dt } from "@/lib/format";
 import { Submit } from "@/components/Submit";
+import { SemanalDaFicha } from "@/components/operacoes/Agenda";
+import { semanalDoCliente } from "@/lib/agenda/integrada";
+import { DIAS_SEMANA } from "@/lib/agenda/integrada-base";
 import { CreateAccess, ResetAccess, WelcomeEmail } from "@/components/mapa/AccessForms";
 import { listClientUsers } from "@/lib/mapa/admin";
 import { listarEquipe } from "@/lib/motor/repo";
@@ -159,8 +162,16 @@ export async function AbaMapa({ client, aba, owner }: { client: Client; aba: str
       db.from("plan_actions").select("id, meeting_id, title, owner, due_date, status").eq("client_id", id).eq("origin", "reuniao"),
     ]);
     const STATUS_M: Record<string, string> = { aguardando_analise: "Aguardando análise", analisada: "Analisada pela IA", manual: "Preenchida à mão", erro: "Erro na análise" };
+    // Reunião semanal (agenda integrada, 09/12/2026): dia e hora fixos que viram evento recorrente no Google do responsável.
+    const semanal = await semanalDoCliente(id).catch(() => null);
     return (
       <>
+        <h2>Reunião semanal</h2>
+        {owner
+          ? <SemanalDaFicha clientId={id} cliente={client.name} atual={semanal && { id: semanal.id, client_id: semanal.client_id, cliente: semanal.cliente, dia_semana: semanal.dia_semana, hora: semanal.hora, duracao: semanal.duracao, ativo: semanal.ativo, convidar_cliente: semanal.convidar_cliente, contato_email: semanal.contato_email, erro: semanal.erro }} />
+          : <div className="card small">{semanal?.ativo ? `Toda ${DIAS_SEMANA[semanal.dia_semana - 1]} às ${semanal.hora} (${semanal.duracao} min).` : "Sem reunião semanal marcada."}</div>}
+        {semanal?.sincronizado_em && <p className="small muted" style={{ margin: "6px 0 0" }}>No Google Agenda desde a última sincronização ({semanal.sincronizado_em.replace("T", " ")}). Também dá para mudar pela Agenda.</p>}
+        <h2>Reuniões registradas</h2>
         <div className="card" style={{ marginTop: 12 }}>
           {(meetings ?? []).length === 0 && <div className="empty">Nenhuma reunião.</div>}
           <ul className="list">

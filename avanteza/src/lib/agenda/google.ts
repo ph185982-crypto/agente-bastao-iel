@@ -154,6 +154,34 @@ export async function cancelarReuniao(userEmail: string, eventoId: string): Prom
   await audit(userEmail, "reuniao_cancelada", null, { evento: eventoId });
 }
 
+// ─── Operações cruas usadas pela agenda integrada (reuniões semanais, ligações da IA e livre/ocupado) ──────────────
+/** Cria um evento com o corpo pronto. sendUpdates "none": nenhum e-mail sai, salvo pedido explícito. */
+export async function criarEventoBruto(userEmail: string, corpo: Record<string, unknown>, o: { meet?: boolean; avisar?: boolean } = {}): Promise<{ id: string; meet: string | null }> {
+  const q = new URLSearchParams({ sendUpdates: o.avisar ? "all" : "none", ...(o.meet && { conferenceDataVersion: "1" }) });
+  const g = await chamar<{ id?: string; hangoutLink?: string }>(userEmail, (a) => `/calendars/${a}/events?${q}`, { method: "POST", body: JSON.stringify(corpo) });
+  if (!g.id) throw new Error("O Google não confirmou o evento.");
+  return { id: g.id, meet: g.hangoutLink ?? null };
+}
+
+/** Atualiza (PATCH) um evento existente. */
+export async function atualizarEventoBruto(userEmail: string, id: string, corpo: Record<string, unknown>, o: { meet?: boolean; avisar?: boolean } = {}): Promise<void> {
+  const q = new URLSearchParams({ sendUpdates: o.avisar ? "all" : "none", ...(o.meet && { conferenceDataVersion: "1" }) });
+  await chamar(userEmail, (a) => `/calendars/${a}/events/${encodeURIComponent(id)}?${q}`, { method: "PATCH", body: JSON.stringify(corpo) });
+}
+
+/** Apaga um evento; "não existe mais" conta como feito. */
+export async function apagarEventoBruto(userEmail: string, id: string, o: { avisar?: boolean } = {}): Promise<void> {
+  try { await chamar(userEmail, (a) => `/calendars/${a}/events/${encodeURIComponent(id)}?sendUpdates=${o.avisar ? "all" : "none"}`, { method: "DELETE" }); }
+  catch (e) { if (!(e instanceof Error && /não existe mais/.test(e.message))) throw e; }
+}
+
+/** Eventos crus (instâncias) entre dois instantes ISO — base do livre/ocupado (escopo calendar.events basta). */
+export async function eventosBrutos(userEmail: string, deIso: string, ateIso: string): Promise<Record<string, unknown>[]> {
+  const q = new URLSearchParams({ timeMin: deIso, timeMax: ateIso, singleEvents: "true", orderBy: "startTime", maxResults: "250", timeZone: "America/Sao_Paulo" });
+  const j = await chamar<{ items?: Record<string, unknown>[] }>(userEmail, (a) => `/calendars/${a}/events?${q}`);
+  return j.items ?? [];
+}
+
 /** Desliga a conexão: revoga no Google (melhor esforço) e apaga o token guardado. */
 export async function desconectarGoogle(userEmail: string): Promise<void> {
   const email = userEmail.toLowerCase();

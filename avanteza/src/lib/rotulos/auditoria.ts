@@ -8,6 +8,7 @@ const EVENTOS: Record<string, string> = {
   password_changed: "Senha alterada",
   mcp_conector_autorizado: "Conector do Claude autorizado",
   notificacao_segredo_revelado: "Senha do cliente exibida",
+  marketing_config: "Campanhas próprias do Marketing alteradas",
   // ── executor de marketplaces ──
   proposed: "Ação proposta",
   approved: "Ação aprovada",
@@ -55,6 +56,10 @@ const EVENTOS: Record<string, string> = {
   agenda_desconectada: "Google Agenda desconectado",
   reuniao_criada: "Reunião criada no Google Agenda",
   reuniao_cancelada: "Reunião cancelada no Google Agenda",
+  reuniao_semanal_salva: "Reunião semanal do cliente salva",
+  reuniao_semanal_google_criada: "Reunião semanal criada no Google Agenda",
+  reuniao_semanal_google_cancelada: "Reunião semanal cancelada no Google Agenda",
+  agenda_sincronizada: "Agenda sincronizada com o Google",
   quadro_criada: "Atividade criada no quadro",
   quadro_editada: "Atividade alterada no quadro",
   quadro_movida: "Atividade movida de coluna",
@@ -191,6 +196,7 @@ const ROTINAS: Record<string, string> = {
   alerts: "Alertas", execute: "Ações aprovadas", tick: "Rotina rápida", eventos: "Integração entre sistemas",
   relatorios: "Relatórios semanais", "ai-daily": "Análise do dia (IA)", channels: "Coleta dos canais",
   anuncios: "Coleta de anúncios e aviso de recarga", entregas: "Rotinas de entrega", lembretes: "Lembretes aos clientes",
+  marketing: "Marketing da Avanteza (Meta e funil)",
   daily: "Rotina diária",
 };
 
