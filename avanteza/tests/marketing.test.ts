@@ -32,17 +32,23 @@ test("estadoFonte: cada fonte independente; erro, conectando, conectado, descone
   assert.equal(estadoFonte(null, null, null, false).estado, "sem-fonte");
 });
 
-test("menu Marketing: Anúncios e Canais em /marketing (não mais nas âncoras de /dashboards); página reaproveita as seções", () => {
+test("menu: Marketing é da própria Avanteza; canais e contas dos clientes foram para Operações (movidos, não apagados)", () => {
   const mk = departamentos().find((d) => d.id === "marketing")!;
-  assert.equal(mk.modulos.find((m) => m.id === "anuncios")!.href, "/marketing#anuncios");
-  assert.equal(mk.modulos.find((m) => m.id === "canais")!.href, "/marketing#canais");
+  assert.equal(mk.modulos.find((m) => m.id === "anuncios")!.href, "/marketing");
+  assert.equal(mk.modulos.find((m) => m.id === "canais"), undefined, "canais dos clientes não ficam mais no Marketing");
+  const op = departamentos().find((d) => d.id === "operacoes")!;
+  assert.equal(op.modulos.find((m) => m.id === "canais")!.href, "/operacoes/canais");
+  const canais = readFileSync(new URL("../src/app/(equipe)/operacoes/canais/page.tsx", import.meta.url), "utf8");
+  for (const r of [/id="anuncios-clientes"/, /id="canais"/, /SecaoCanaisClientes/, /TabelaCanaisPorCliente/, /carregarCanaisClientes/, /canaisPorCliente/, /podeVerDashboards/])
+    assert.match(canais, r);
   const pg = readFileSync(new URL("../src/app/(equipe)/marketing/page.tsx", import.meta.url), "utf8");
-  for (const r of [/id="anuncios"/, /id="canais"/, /id="conteudo"/, /SecaoMarketing/, /carregarCanaisClientes/, /canaisPorCliente/, /podeVerDashboards/])
-    assert.match(pg, r);
+  assert.doesNotMatch(pg, /SecaoCanaisClientes|TabelaCanaisPorCliente|carregarCanaisClientes/, "Marketing não mostra mais os clientes");
+  assert.match(pg, /RedirecionarAncoras/, "âncoras antigas (#canais, #anuncios-clientes) levam para Operações");
   const dash = readFileSync(new URL("../src/app/dashboards/page.tsx", import.meta.url), "utf8");
   assert.match(dash, /ResumoMarketing/, "/dashboards mantém um resumo com link para Marketing");
   const sec = readFileSync(new URL("../src/components/dashboards/Secoes.tsx", import.meta.url), "utf8");
-  assert.match(sec, /href="\/marketing#anuncios"/);
+  assert.match(sec, /href="\/operacoes\/canais"/);
+  assert.match(sec, /href="\/marketing"/);
 });
 
 let SH = "", WIN = "", DUP = "", TROCA = "", SEMCANAL = "";
