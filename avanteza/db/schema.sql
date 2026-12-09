@@ -997,3 +997,43 @@ create table if not exists avanteza.google_agenda (
   conectado_em timestamptz not null default now(),
   atualizado_em timestamptz not null default now()
 );
+
+-- Agenda integrada (09/12/2026, aditivo): reunião semanal de cada cliente (vira evento recorrente no Google do
+-- responsável, sem convidados por padrão), cópia das ligações que a IA marcou no Vendedor IA no Google do dono, e o
+-- estado da última sincronização. Nada aqui apaga ou muda dado existente.
+create table if not exists avanteza.reuniao_semanal (
+  id uuid primary key default gen_random_uuid(),
+  client_id uuid not null unique references avanteza.clients(id) on delete cascade,
+  dia_semana int not null check (dia_semana between 1 and 7),
+  hora text not null check (hora ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'),
+  duracao int not null default 45 check (duracao between 15 and 240),
+  ativo boolean not null default true,
+  convidar_cliente boolean not null default false,
+  responsavel_email text,
+  google_evento_id text,
+  google_email text,
+  sincronizado_em timestamptz,
+  sincronizado_hash text,
+  erro text,
+  criado_em timestamptz not null default now(),
+  atualizado_em timestamptz not null default now()
+);
+
+create table if not exists avanteza.agenda_ligacao (
+  ligacao_id text primary key,
+  lead_id text,
+  inicio timestamptz,
+  google_evento_id text,
+  responsavel_email text,
+  sincronizado_hash text,
+  cancelada boolean not null default false,
+  sincronizado_em timestamptz,
+  erro text
+);
+
+create table if not exists avanteza.agenda_sync (
+  chave text primary key,
+  ultima_em timestamptz not null default now(),
+  resumo jsonb not null default '{}'::jsonb,
+  erro text
+);

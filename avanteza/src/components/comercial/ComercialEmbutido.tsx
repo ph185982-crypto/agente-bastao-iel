@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
-export type AbaComercial = { id: string; nome: string; caminho: string };
+/** nativa: tela da própria Central (ex.: Calendário = Agenda integrada), desenhada pelo servidor no lugar do quadro. */
+export type AbaComercial = { id: string; nome: string; caminho: string; nativa?: boolean };
 
 /** Aba cujo caminho é o começo do endereço aberto no quadro (o mais longo vence). */
 export function abaDoCaminho(abas: AbaComercial[], pathname: string): AbaComercial | undefined {
@@ -15,10 +16,11 @@ export function abaDoCaminho(abas: AbaComercial[], pathname: string): AbaComerci
  * Comercial dentro da Central: abas no topo e a tela do Vendedor IA (mesmo endereço, /comercial/*) num quadro logo
  * abaixo, sem sair do menu da Central. O Vendedor IA esconde o próprio menu quando está dentro do quadro.
  */
-export function ComercialEmbutido({ abas, inicial }: { abas: AbaComercial[]; inicial: string }) {
+export function ComercialEmbutido({ abas, inicial, children }: { abas: AbaComercial[]; inicial: string; children?: ReactNode }) {
+  const nativa = abas.find((a) => a.id === inicial)?.nativa === true;
   const quadro = useRef<HTMLIFrameElement>(null);
   const [ativa, setAtiva] = useState(inicial);
-  const [src, setSrc] = useState(() => abas.find((a) => a.id === inicial)?.caminho ?? abas[0].caminho);
+  const [src, setSrc] = useState(() => abas.find((a) => a.id === inicial && !a.nativa)?.caminho ?? abas.find((a) => !a.nativa)?.caminho ?? "");
   const [carregando, setCarregando] = useState(true);
   const [atual, setAtual] = useState(src);
 
@@ -65,14 +67,16 @@ export function ComercialEmbutido({ abas, inicial }: { abas: AbaComercial[]; ini
               key={a.id}
               href={`/comercial?aba=${a.id}`}
               aria-current={a.id === ativa ? "page" : undefined}
-              onClick={(e) => { e.preventDefault(); abrir(a); }}
+              // Aba nativa (ou saindo dela): navegação normal, o servidor desenha a tela. Entre quadros: troca sem recarregar.
+              onClick={(e) => { if (nativa || a.nativa) return; e.preventDefault(); abrir(a); }}
             >
               {a.nome}
             </a>
           ))}
         </nav>
-        <a className="icon-btn com-nova-aba" href={atual} target="_blank" rel="noopener" title="Abrir em nova aba" aria-label="Abrir em nova aba">↗</a>
+        <a className="icon-btn com-nova-aba" href={nativa ? (abas.find((a) => a.id === inicial)?.caminho ?? "/comercial") : atual} target="_blank" rel="noopener" title="Abrir em nova aba" aria-label="Abrir em nova aba">↗</a>
       </div>
+      {nativa ? <div className="com-nativa">{children}</div> : (
       <div className="com-quadro" aria-busy={carregando}>
         {carregando && <div className="com-carregando muted small" role="status">Carregando…</div>}
         <iframe
@@ -83,6 +87,7 @@ export function ComercialEmbutido({ abas, inicial }: { abas: AbaComercial[]; ini
           allow="clipboard-write; microphone; camera; autoplay"
         />
       </div>
+      )}
     </div>
   );
 }

@@ -156,3 +156,23 @@ body:has(.op-tela) .ag-dia { background: color-mix(in srgb, var(--heading) 4%, v
 .imp-grade .larga { grid-column: span 2; }
 .imp-pe { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 @media (max-width: 699px) { .imp-grade { grid-template-columns: 1fr; } .imp-grade .larga { grid-column: auto; } }
+
+/* Agenda integrada (09/12/2026): três fontes, cada uma com sua cor (borda à esquerda + rótulo), e a barra de sincronização. */
+.ag-conectar { margin-top: 16px; max-width: 640px; }
+.ag-barra { align-items: center; flex-wrap: wrap; gap: 10px; }
+.ag-barra .chips { display: flex; gap: 8px; flex-wrap: wrap; }
+.ag-sync { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-left: auto; }
+.ag-conta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.ag-botoes { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+.ag-legenda { list-style: none; display: flex; gap: 14px; flex-wrap: wrap; padding: 0; margin: 12px 0 0; font-size: 12px; font-weight: 700; color: var(--muted); }
+.ag-legenda li { display: flex; align-items: center; gap: 6px; }
+.ag-legenda li::before { content: ""; width: 12px; height: 12px; border-radius: 4px; background: var(--fonte); }
+.ag-legenda .f-google, .ag-ev.f-google { --fonte: var(--blue); }
+.ag-legenda .f-cliente, .ag-ev.f-cliente { --fonte: var(--ok); }
+.ag-legenda .f-ligacao, .ag-ev.f-ligacao { --fonte: var(--orange); }
+.ag-ev.f-google:not(.com-cor), .ag-ev.f-cliente, .ag-ev.f-ligacao { border-left-color: var(--fonte); }
+.ag-ev.f-cliente.com-cor, .ag-ev.f-ligacao { background: color-mix(in srgb, var(--fonte) 10%, var(--solid)); border-color: color-mix(in srgb, var(--fonte) 30%, var(--hairline)); border-left-color: var(--fonte); }
+:root[data-theme="light"] .ag-ev.f-cliente.com-cor { background: color-mix(in srgb, var(--fonte) 8%, var(--solid)); border-left-color: var(--fonte); }
+.ag-ev .hora { display: flex; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+.ag-ev .fonte { font-weight: 700; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+@media (max-width: 599px) { .ag-sync { margin-left: 0; } }
