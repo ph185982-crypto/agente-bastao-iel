@@ -9,7 +9,7 @@ import { ComercialEmbutido, type AbaComercial } from "@/components/comercial/Com
 export const metadata: Metadata = { title: "Comercial — Avanteza" };
 
 /** Ordem das abas: Conversas primeiro (é onde o Comercial abre), depois o resto. */
-const ORDEM_ABAS = ["com-conversas", "com-leads", "com-oportunidades", "com-contatos", "com-tarefas", "com-calendario", "com-contratos"];
+const ORDEM_ABAS = ["com-conversas", "com-funil", "com-contatos", "com-calendario", "com-contratos"];
 
 const idCurto = (id: string) => id.replace(/^com-/, "");
 
