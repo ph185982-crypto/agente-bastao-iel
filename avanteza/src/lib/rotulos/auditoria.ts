@@ -60,6 +60,8 @@ const EVENTOS: Record<string, string> = {
   reuniao_semanal_google_criada: "Reunião semanal criada no Google Agenda",
   reuniao_semanal_google_cancelada: "Reunião semanal cancelada no Google Agenda",
   agenda_sincronizada: "Agenda sincronizada com o Google",
+  consultoria_marcada: "Consultoria gratuita marcada pela IA no Google",
+  consultoria_convite: "Convite da consultoria enviado ao lead",
   quadro_criada: "Atividade criada no quadro",
   quadro_editada: "Atividade alterada no quadro",
   quadro_movida: "Atividade movida de coluna",

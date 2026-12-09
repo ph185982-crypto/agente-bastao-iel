@@ -163,6 +163,7 @@ function lerLigacoes(j: unknown): LigacaoIA[] | null {
       faturamento: typeof x.faturamento === "number" && Number.isFinite(x.faturamento) ? x.faturamento : null,
       card: card && card.startsWith("/comercial/") ? card : null, no_google: x.no_google === true,
       meet: (() => { const m = s(x.meet); return m && /^https:\/\/meet\.google\.com\//.test(m) ? m : null; })(),
+      tipo: x.tipo === "consultoria" ? "consultoria" : "ligacao",
     });
   }
   return out;
@@ -228,13 +229,13 @@ async function sincronizarLigacoes(dono: string, ligacoes: LigacaoIA[], agora: D
           if (!(e instanceof Error && /não existe mais/.test(e.message))) throw e; // apagado à mão no Google: cria de novo
         }
       }
-      const g = await criarEventoBruto(dono, corpoLigacao(l, central));
+      const g = await criarEventoBruto(dono, corpoLigacao(l, central), { meet: l.tipo === "consultoria" });
       await rawQuery(
-        `insert into avanteza.agenda_ligacao (ligacao_id, lead_id, inicio, google_evento_id, responsavel_email, sincronizado_hash, cancelada, sincronizado_em, erro)
-         values ($1,$2,$3,$4,$5,$6,false,now(),null)
+        `insert into avanteza.agenda_ligacao (ligacao_id, lead_id, inicio, google_evento_id, responsavel_email, sincronizado_hash, cancelada, sincronizado_em, erro, meet)
+         values ($1,$2,$3,$4,$5,$6,false,now(),null,$7)
          on conflict (ligacao_id) do update set inicio = excluded.inicio, google_evento_id = excluded.google_evento_id, responsavel_email = excluded.responsavel_email,
-           sincronizado_hash = excluded.sincronizado_hash, cancelada = false, sincronizado_em = now(), erro = null`,
-        [l.id, l.lead_id, l.inicio, g.id, dono, hashLigacao(l)],
+           sincronizado_hash = excluded.sincronizado_hash, cancelada = false, sincronizado_em = now(), erro = null, meet = excluded.meet`,
+        [l.id, l.lead_id, l.inicio, g.id, dono, hashLigacao(l), g.meet],
       );
       cont.criado++;
     } catch (e) {
@@ -247,6 +248,45 @@ async function sincronizarLigacoes(dono: string, ligacoes: LigacaoIA[], agora: D
     }
   }
   return cont;
+}
+
+// ─── Consultoria marcada pela IA: evento com Meet na hora (o Vendedor IA chama ao marcar) ──────────────────────────────
+export class SemGoogle extends Error {}
+
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+/**
+ * Cria (ou devolve, se já existe) o evento da consultoria no Google do dono, com Meet. Com `convidado`, põe o e-mail do
+ * lead como convidado e o Google manda o convite (único caso em que sai e-mail). Idempotente por ligacao_id; grava em
+ * agenda_ligacao com a mesma assinatura da sincronização, para ela não criar outro evento.
+ */
+export async function marcarConsultoriaNoGoogle(l: LigacaoIA, convidado?: string | null, o: { env?: Record<string, string | undefined> } = {}): Promise<{ google_evento_id: string; meet: string | null }> {
+  const email = convidado?.trim().toLowerCase() || null;
+  if (email && !EMAIL.test(email)) throw new Error("E-mail do convidado inválido.");
+  const dono = googleConfigurado() ? await donoDaAgenda(o.env) : null;
+  if (!dono) throw new SemGoogle("Nenhum administrador com o Google Agenda conectado na Central.");
+  const item: LigacaoIA = { ...l, tipo: "consultoria" };
+  const [ja] = await rawQuery<{ google_evento_id: string | null; cancelada: boolean; meet: string | null; responsavel_email: string | null }>(
+    "select google_evento_id, cancelada, meet, responsavel_email from avanteza.agenda_ligacao where ligacao_id = $1", [l.id],
+  );
+  if (ja?.google_evento_id && !ja.cancelada) {
+    if (email) {
+      await atualizarEventoBruto(ja.responsavel_email ?? dono, ja.google_evento_id, { attendees: [{ email }] }, { avisar: true });
+      await audit("vendedor-ia", "consultoria_convite", null, { ligacao: l.id });
+    }
+    return { google_evento_id: ja.google_evento_id, meet: ja.meet };
+  }
+  const corpo = { ...corpoLigacao(item, appUrl()), ...(email ? { attendees: [{ email }] } : {}) };
+  const g = await criarEventoBruto(dono, corpo, { meet: true, avisar: Boolean(email) });
+  await rawQuery(
+    `insert into avanteza.agenda_ligacao (ligacao_id, lead_id, inicio, google_evento_id, responsavel_email, sincronizado_hash, cancelada, sincronizado_em, erro, meet)
+     values ($1,$2,$3,$4,$5,$6,false,now(),null,$7)
+     on conflict (ligacao_id) do update set inicio = excluded.inicio, google_evento_id = excluded.google_evento_id, responsavel_email = excluded.responsavel_email,
+       sincronizado_hash = excluded.sincronizado_hash, cancelada = false, sincronizado_em = now(), erro = null, meet = excluded.meet`,
+    [l.id, l.lead_id, l.inicio, g.id, dono, hashLigacao(item), g.meet],
+  );
+  await audit("vendedor-ia", "consultoria_marcada", null, { ligacao: l.id, convite: Boolean(email) });
+  return { google_evento_id: g.id, meet: g.meet };
 }
 
 export interface ResumoSync {
