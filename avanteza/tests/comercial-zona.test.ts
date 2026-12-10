@@ -16,12 +16,12 @@ test("zona: reescrita para VENDEDORIA_URL, só abaixo de /comercial (a entrada /
   assert.ok(!/\/api\/webhooks/.test(cfg), "webhooks do WhatsApp/ClickSign não passam pela Central");
 });
 
-test("zona: sem sessão da Central, só estáticos e a proposta pública passam", () => {
+test("zona: sem sessão da Central, só estáticos, a proposta pública e a API da extensão passam", () => {
   const publico = (p: string) => ZONA_PUBLICA.some((r) => r.test(p));
   for (const p of ["/comercial/_next/static/chunks/a.js", "/comercial/_next/image?url=x", "/comercial/fonts/Manrope-Bold.ttf", "/comercial/icon-192.png", "/comercial/manifest.json",
-    "/comercial/p/abcdefabcdefabcdefabcdefabcdefab", "/comercial/api/comercial/publico/propostas/abc"]) assert.ok(publico(p), p);
+    "/comercial/p/abcdefabcdefabcdefabcdefabcdefab", "/comercial/api/comercial/publico/propostas/abc", "/comercial/api/ext/painel", "/comercial/api/ext/oportunidades/x/etapa"]) assert.ok(publico(p), p);
   for (const p of ["/comercial", "/comercial/oportunidades", "/comercial/api/comercial/oportunidades", "/comercial/api/graphql", "/comercial/p", "/comercial/p/x/y",
-    "/comercial/api/auth/session", "/comercial/conversas", "/comercial/api/webhooks/whatsapp"]) assert.ok(!publico(p), p);
+    "/comercial/api/auth/session", "/comercial/conversas", "/comercial/api/webhooks/whatsapp", "/comercial/api/extra", "/comercial/ext/x"]) assert.ok(!publico(p), p);
   const mw = readFileSync(new URL("../src/middleware.ts", import.meta.url), "utf8");
   assert.match(mw, /ZONA_PUBLICA\.some/);
   assert.match(mw, /role === "client" && !isMapaPath/, "cliente do Mapa continua sem acesso à zona");
