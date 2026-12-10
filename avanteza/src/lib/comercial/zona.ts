@@ -23,14 +23,16 @@ export const redirecionamentosComercial = () => [
 
 /**
  * Caminhos da zona que passam pelo middleware desta Central sem sessão: os arquivos do Next/fontes do Vendedor IA
- * (a proposta pública precisa deles) e a proposta pública (/comercial/p/{token} e a API dela). O resto exige a sessão
- * da Central (e o Vendedor IA ainda confere a dele).
+ * (a proposta pública precisa deles), a proposta pública (/comercial/p/{token} e a API dela) e a API da extensão do
+ * WhatsApp (/comercial/api/ext/*: cada rota confere o token pessoal "Bearer avz_ext_…" no Vendedor IA). O resto exige a
+ * sessão da Central (e o Vendedor IA ainda confere a dele).
  */
 export const ZONA_PUBLICA: RegExp[] = [
   /^\/comercial\/_next\//,
   /^\/comercial\/(fonts\/|icon-\d+\.png$|manifest\.json$)/,
   /^\/comercial\/p\/[^/]+\/?$/,
   /^\/comercial\/api\/comercial\/publico\//,
+  /^\/comercial\/api\/ext\//,
 ];
 
 /** Módulos do Comercial na zona (atalhos do menu por departamentos). */
