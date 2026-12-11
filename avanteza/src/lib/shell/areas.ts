@@ -45,7 +45,7 @@ function definicoes(): Def[] {
         { href: "/central", label: "Todas as ferramentas", exact: true },
       ],
     },
-    { id: "marketing", label: "Marketing", icon: "megaphone", bloco: 2, vis: (s) => Boolean(departamento("marketing", s)), abas: [{ href: "/marketing", label: "Marketing" }] },
+    { id: "marketing", label: "Marketing", icon: "megaphone", bloco: 2, vis: (s) => Boolean(departamento("marketing", s)), abas: [{ href: "/marketing", label: "Marketing" }, { href: "/marketing/blog", label: "Blog" }, { href: "/marketing/emails", label: "E-mails" }] },
     { id: "comercial", label: "Comercial", icon: "briefcase", bloco: 2, vis: (s) => Boolean(departamento("comercial", s)), abas: [{ href: "/comercial", label: "Comercial", exact: true }] },
     {
       id: "hoje", label: "Operações", icon: "check", bloco: 2,

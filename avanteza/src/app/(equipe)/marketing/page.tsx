@@ -2,7 +2,8 @@
 // Windsor.ai a cada 15 min, src/lib/marketing/sync.ts) juntadas ao funil do Vendedor IA pelo id do anúncio. KPIs com
 // variação, gráficos, funil completo, ranking de campanhas e a galeria dos anúncios com criativo e análise de cada um.
 // As contas e canais dos CLIENTES foram para Operações → Canais dos clientes (/operacoes/canais); as âncoras antigas
-// (#canais, #anuncios-clientes) levam para lá. O Conteúdo continua aqui.
+// (#canais, #anuncios-clientes) levam para lá. O Conteúdo continua aqui, e o Blog e os E-mails (12/2026) têm telas
+// próprias em /marketing/blog e /marketing/emails (cartões no fim desta página e abas no topo).
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -37,6 +38,7 @@ export default async function Marketing({ searchParams }: { searchParams: Promis
   if (!d) redirect("/central?erro=" + encodeURIComponent("Você não tem acesso a este departamento."));
   const verAnuncios = podeVerDashboards(sess);
   const conteudo = d.modulos.find((m) => m.id === "conteudo");
+  const blogEmails = d.modulos.filter((m) => m.id === "blog" || m.id === "emails");
   const sp = await searchParams;
   const periodo = resolverPeriodoMarketing(sp);
   const admin = sess.role === "admin";
@@ -100,6 +102,13 @@ export default async function Marketing({ searchParams }: { searchParams: Promis
           <h2>Conteúdo</h2>
           <p className="small muted dsub">Produção e publicação para Instagram e LinkedIn, no aplicativo Conteúdo (login único).</p>
           <div className="grid three"><ModuloCard m={conteudo} /></div>
+        </section>
+      )}
+      {blogEmails.length > 0 && (
+        <section className="dsec mk-ancora" id="blog-e-emails" aria-label="Blog e e-mails">
+          <h2>Blog e e-mails</h2>
+          <p className="small muted dsub">O blog público da Avanteza, com posts escritos a partir das notícias, e os e-mails para quem se inscreveu.</p>
+          <div className="grid three">{blogEmails.map((m) => <ModuloCard key={m.id} m={m} />)}</div>
         </section>
       )}
       {verAnuncios && <p className="small muted" style={{ marginTop: 18 }}>Procurando as contas de anúncios e os canais dos clientes? Ficam em <Link href="/operacoes/canais">Operações → Canais dos clientes</Link>.</p>}
