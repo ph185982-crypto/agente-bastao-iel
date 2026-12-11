@@ -1,4 +1,4 @@
-// Blog e e-mails (12/2026): IA gratuita em cascata, leitor de RSS, Markdown seguro, motor de posts, inscritos com
+// Blog e e-mails (12/2026): IA em cascata (gratuita primeiro, DeepSeek de reserva), leitor de RSS, Markdown seguro, motor de posts, inscritos com
 // confirmação, fila de campanhas com limite diário e freio, webhook assinado. Sem chamada real: IA, feeds e envio de
 // e-mail são falsos. Banco opcional (TEST_DATABASE_URL).
 import { test, before, after } from "node:test";
@@ -26,10 +26,11 @@ function respostaIa(conteudo: string, status = 200): Response {
 
 // ─── IA gratuita ─────────────────────────────────────────────────────────────
 
-test("IA gratuita: só provedores com plano grátis; nenhum pago na cascata; sem chave fica desligada", async () => {
-  assert.deepEqual(PROVEDORES_GRATIS.map((p) => p.nome), ["groq", "gemini", "cerebras", "openrouter"]);
+test("IA do blog: gratuitas primeiro e DeepSeek por último (único pago); Anthropic e OpenAI fora; sem chave fica desligada", async () => {
+  assert.deepEqual(PROVEDORES_GRATIS.map((p) => p.nome), ["groq", "gemini", "cerebras", "openrouter", "deepseek"]);
+  assert.deepEqual(PROVEDORES_GRATIS.filter((p) => p.pago).map((p) => p.nome), ["deepseek"], "o único pago é o DeepSeek, e fica por último");
   const fonte = readFileSync(new URL("../src/lib/blog/ia.ts", import.meta.url), "utf8");
-  assert.ok(!/api\.anthropic\.com|api\.openai\.com|ANTHROPIC_API_KEY|OPENAI_API_KEY|deepseek\.com/i.test(fonte), "nenhum provedor pago no arquivo da IA do blog");
+  assert.ok(!/api\.anthropic\.com|api\.openai\.com|ANTHROPIC_API_KEY|OPENAI_API_KEY/i.test(fonte), "Anthropic e OpenAI não entram na IA do blog");
   assert.ok(PROVEDORES_GRATIS.find((p) => p.nome === "openrouter")!.modelos.every((m) => m.endsWith(":free")), "no OpenRouter só modelos :free");
   assert.equal(iaGratuitaLigada({} as NodeJS.ProcessEnv), false);
   assert.equal(iaGratuitaLigada({ ANTHROPIC_API_KEY: "x" } as unknown as NodeJS.ProcessEnv), false, "chave paga não liga o motor do blog");
@@ -53,6 +54,41 @@ test("IA gratuita: cai para o próximo modelo em 404, pula o provedor em 429 e u
 
   const tudoFora = (async () => new Response("erro com segredo", { status: 500 })) as unknown as typeof fetch;
   await assert.rejects(() => pedirIaGratis({ sistema: "s", usuario: "u" }, { env, fetchImpl: tudoFora }), (e: unknown) => e instanceof IaIndisponivel && !/segredo/.test(e.message));
+});
+
+test("IA do blog: só com a chave do DeepSeek ele escreve, sem raciocínio; com gratuita configurada ele é a reserva; sem saldo (402) não trava", async () => {
+  const chamadas: { url: string; corpo: Record<string, unknown>; auth: string | null }[] = [];
+  const responder = (porUrl: (url: string) => Response) => (async (url: string, init: RequestInit) => {
+    chamadas.push({ url: String(url), corpo: JSON.parse(String(init.body)), auth: new Headers(init.headers).get("authorization") });
+    return porUrl(String(url));
+  }) as unknown as typeof fetch;
+
+  const soDeepseek = { DEEPSEEK_API_KEY: "chave-ds" } as unknown as NodeJS.ProcessEnv;
+  assert.equal(iaGratuitaLigada(soDeepseek), true);
+  const r = await pedirIaGratis({ sistema: "s", usuario: "u", json: true }, { env: soDeepseek, fetchImpl: responder(() => respostaIa("ok")) });
+  assert.deepEqual(r, { texto: "ok", provedor: "deepseek", modelo: "deepseek-flash" });
+  assert.equal(chamadas[0].url, "https://api.deepseek.com/chat/completions");
+  assert.equal(chamadas[0].auth, "Bearer chave-ds");
+  assert.deepEqual(chamadas[0].corpo.thinking, { type: "disabled" }, "raciocínio desligado para gastar menos");
+  assert.deepEqual(chamadas[0].corpo.response_format, { type: "json_object" });
+
+  // Gratuita configurada e respondendo: o DeepSeek nem é chamado.
+  chamadas.length = 0;
+  const comGratis = { GROQ_API_KEY: "g", DEEPSEEK_API_KEY: "chave-ds" } as unknown as NodeJS.ProcessEnv;
+  assert.equal((await pedirIaGratis({ sistema: "s", usuario: "u" }, { env: comGratis, fetchImpl: responder(() => respostaIa("grátis")) })).provedor, "groq");
+  assert.ok(chamadas.every((c) => !c.url.includes("deepseek")));
+  assert.equal(chamadas[0].corpo.thinking, undefined, "o campo do DeepSeek não vai para os outros provedores");
+
+  // Gratuita no limite (429): cai para o DeepSeek.
+  chamadas.length = 0;
+  const reserva = await pedirIaGratis({ sistema: "s", usuario: "u" }, { env: comGratis, fetchImpl: responder((u) => (u.includes("groq") ? new Response("{}", { status: 429 }) : respostaIa("reserva"))) });
+  assert.equal(reserva.provedor, "deepseek");
+
+  // DeepSeek sem saldo (402): erro claro, sem ecoar o corpo da resposta.
+  await assert.rejects(
+    () => pedirIaGratis({ sistema: "s", usuario: "u" }, { env: soDeepseek, fetchImpl: responder(() => new Response("saldo insuficiente chave-ds", { status: 402 })) }),
+    (e: unknown) => e instanceof IaIndisponivel && e.tentativas[0].status === 402 && !/chave-ds/.test(e.message),
+  );
 });
 
 test("extrairJson: aceita JSON puro, cercado por ```json e com texto em volta", () => {
@@ -203,7 +239,7 @@ const FEED = [
 ];
 
 test("motor: coleta sem repetir, gera post como rascunho com fontes reais e sem link inventado; nada público até aprovar", db, async () => {
-  assert.equal((await gerarPost({ env: {} as NodeJS.ProcessEnv })).ok, false, "sem chave de IA gratuita o motor não escreve");
+  assert.equal((await gerarPost({ env: {} as NodeJS.ProcessEnv })).ok, false, "sem chave de IA o motor não escreve");
   assert.deepEqual(await adicionarFonte({ nome: "Ruim", url: "http://inseguro.com/feed" }), { ok: false, erro: "Endereço inválido. Use o link https do feed (RSS)." });
   assert.equal((await adicionarFonte({ nome: "Fonte Teste", url: "https://fonte.com.br/feed" })).ok, true);
   assert.equal((await adicionarFonte({ nome: "Fonte Fora", url: "https://fora.com.br/feed" })).ok, true);

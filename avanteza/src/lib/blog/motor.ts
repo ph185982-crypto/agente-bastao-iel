@@ -1,4 +1,4 @@
-// Motor do blog: lê as manchetes das fontes (RSS), escolhe um assunto e escreve um post PRÓPRIO com IA gratuita,
+// Motor do blog: lê as manchetes das fontes (RSS), escolhe um assunto e escreve um post PRÓPRIO com a IA do blog (gratuita primeiro, DeepSeek de reserva),
 // citando as fontes. O post entra como rascunho ("Para aprovar"); só é publicado sozinho se o dono ligar isso na
 // configuração. Regras de segurança do texto, aplicadas por código depois da IA:
 //   - só ficam links que apontam para as fontes usadas (a IA não inventa endereço);
@@ -205,7 +205,7 @@ export type ResultadoGerar =
   | { ok: false; motivo: "sem_ia" | "sem_noticias" | "ia_indisponivel" | "resposta_invalida"; mensagem: string };
 
 export async function gerarPost(deps: DepsMotor = {}, opcoes: { por?: string } = {}): Promise<ResultadoGerar> {
-  if (!iaGratuitaLigada(deps.env)) return { ok: false, motivo: "sem_ia", mensagem: "Falta uma chave de IA gratuita (GROQ_API_KEY ou GEMINI_API_KEY) nas variáveis da Central." };
+  if (!iaGratuitaLigada(deps.env)) return { ok: false, motivo: "sem_ia", mensagem: "Falta uma chave de IA (DEEPSEEK_API_KEY, GROQ_API_KEY ou GEMINI_API_KEY) nas variáveis da Central." };
   const cfg = await lerConfigBlog();
   const manchetes = await manchetesRecentes();
   if (manchetes.length < 3) return { ok: false, motivo: "sem_noticias", mensagem: "Poucas notícias novas nas fontes. Confira as fontes ou tente mais tarde." };
@@ -216,7 +216,7 @@ export async function gerarPost(deps: DepsMotor = {}, opcoes: { por?: string } =
   try {
     resp = await pedirIaGratis({ ...prompt, json: true, maxTokens: 2600, temperatura: 0.5 }, deps);
   } catch (e) {
-    return { ok: false, motivo: "ia_indisponivel", mensagem: e instanceof IaIndisponivel ? e.message : "A IA gratuita não respondeu." };
+    return { ok: false, motivo: "ia_indisponivel", mensagem: e instanceof IaIndisponivel ? e.message : "A IA não respondeu." };
   }
   let saida: z.infer<typeof SaidaPost>;
   try {
@@ -290,5 +290,5 @@ export async function rotinaBlog(deps: DepsMotor = {}): Promise<ResultadoRotina>
 
 /** Estado para a tela: o que falta para o motor rodar (só nomes de variáveis, nunca valores). */
 export function pendenciasDoMotor(env: NodeJS.ProcessEnv = process.env): string[] {
-  return iaGratuitaLigada(env) ? [] : ["GROQ_API_KEY ou GEMINI_API_KEY (IA gratuita)"];
+  return iaGratuitaLigada(env) ? [] : ["DEEPSEEK_API_KEY, GROQ_API_KEY ou GEMINI_API_KEY (IA do blog)"];
 }

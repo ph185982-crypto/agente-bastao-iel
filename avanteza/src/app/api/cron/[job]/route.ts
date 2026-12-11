@@ -76,7 +76,7 @@ const JOBS: Record<string, () => Promise<unknown>> = {
   agenda: () => sincronizarAgenda("cron"),
   // Marketing próprio (a cada 15 min): hoje e ontem da Meta (Windsor) + funil recente; completa (90 dias, criativos, alcance) 1×/hora.
   marketing: () => sincronizarMarketing("auto"),
-  // Blog (2×/dia): coleta as fontes de notícia e escreve o post do dia com IA gratuita; o post fica "Para aprovar".
+  // Blog (2×/dia): coleta as fontes de notícia e escreve o post do dia com a IA do blog (gratuita primeiro, DeepSeek de reserva); o post fica "Para aprovar".
   blog: () => rotinaBlog(),
   // Newsletter (a cada 15 min): inicia campanhas agendadas e envia o que couber no limite diário. Só para inscritos ativos.
   emails: () => processarFila(200_000),
