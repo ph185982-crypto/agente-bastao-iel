@@ -1127,3 +1127,107 @@ create table if not exists avanteza.mkt_sync (
   resultado jsonb not null default '{}'::jsonb
 );
 insert into avanteza.mkt_sync (id) values (true) on conflict do nothing;
+
+-- ─── Blog e e-mails (12/2026): motores de notícia → post do blog → newsletter para quem se inscreveu ────────────────
+-- Fontes de notícia (RSS). O motor lê as manchetes, escolhe um assunto e escreve um post próprio citando a fonte.
+create table if not exists avanteza.blog_fontes (
+  id uuid primary key default gen_random_uuid(),
+  nome text not null,
+  url text not null unique,
+  tema text not null default 'negocios',
+  ativo boolean not null default true,
+  ultima_coleta timestamptz,
+  erro text,
+  criado_em timestamptz not null default now()
+);
+
+create table if not exists avanteza.blog_posts (
+  id uuid primary key default gen_random_uuid(),
+  slug text not null unique,
+  titulo text not null,
+  resumo text not null default '',
+  corpo_md text not null default '',
+  tema text not null default 'negocios',
+  fontes jsonb not null default '[]'::jsonb,           -- [{ nome, titulo, url }]
+  status text not null default 'rascunho' check (status in ('rascunho','publicado','descartado')),
+  origem text not null default 'manual' check (origem in ('ia','manual')),
+  modelo text,                                          -- provedor/modelo da IA gratuita que escreveu
+  criado_por text,
+  aprovado_por text,
+  criado_em timestamptz not null default now(),
+  atualizado_em timestamptz not null default now(),
+  publicado_em timestamptz
+);
+create index if not exists blog_posts_status_idx on avanteza.blog_posts(status, publicado_em desc);
+
+-- Manchetes coletadas (só título, resumo curto e link: o texto da matéria não é copiado).
+create table if not exists avanteza.blog_noticias (
+  id uuid primary key default gen_random_uuid(),
+  fonte_id uuid not null references avanteza.blog_fontes(id) on delete cascade,
+  url text not null unique,
+  titulo text not null,
+  resumo text not null default '',
+  publicado_em timestamptz,
+  coletado_em timestamptz not null default now(),
+  post_id uuid references avanteza.blog_posts(id) on delete set null
+);
+create index if not exists blog_noticias_recentes_idx on avanteza.blog_noticias(coletado_em desc) where post_id is null;
+
+-- Configuração (linha única). Por padrão o motor escreve e PARA em "Para aprovar"; nada é publicado sozinho.
+create table if not exists avanteza.blog_config (
+  id boolean primary key default true check (id),
+  motor_ativo boolean not null default true,
+  posts_por_dia integer not null default 1 check (posts_por_dia between 0 and 5),
+  publicar_sozinho boolean not null default false,
+  email_ao_publicar boolean not null default false,     -- ao publicar um post, cria a campanha de e-mail (em rascunho)
+  linha_editorial text not null default '',
+  atualizado_por text,
+  atualizado_em timestamptz
+);
+insert into avanteza.blog_config (id) values (true) on conflict do nothing;
+
+-- Inscritos da newsletter. Só entra quem pediu (formulário do blog, com confirmação por e-mail) ou quem o admin
+-- importou declarando que tem consentimento. `token` serve para confirmar e para sair com um clique.
+create table if not exists avanteza.email_inscritos (
+  id uuid primary key default gen_random_uuid(),
+  email text not null unique,
+  nome text,
+  origem text not null default 'blog',
+  status text not null default 'pendente' check (status in ('pendente','ativo','descadastrado','devolvido','reclamou')),
+  token text not null unique,
+  criado_em timestamptz not null default now(),
+  confirmado_em timestamptz,
+  saiu_em timestamptz
+);
+create index if not exists email_inscritos_status_idx on avanteza.email_inscritos(status);
+
+create table if not exists avanteza.email_campanhas (
+  id uuid primary key default gen_random_uuid(),
+  assunto text not null,
+  previa text not null default '',                      -- texto que aparece ao lado do assunto na caixa de entrada
+  corpo_md text not null default '',
+  post_id uuid references avanteza.blog_posts(id) on delete set null,
+  status text not null default 'rascunho' check (status in ('rascunho','agendada','enviando','pausada','enviada','cancelada')),
+  motivo_pausa text,
+  agendada_para timestamptz,
+  criada_por text,
+  criada_em timestamptz not null default now(),
+  iniciada_em timestamptz,
+  concluida_em timestamptz
+);
+create index if not exists email_campanhas_status_idx on avanteza.email_campanhas(status, agendada_para);
+
+-- Um envio por (campanha, inscrito): a fila nunca manda duas vezes a mesma campanha para a mesma pessoa.
+create table if not exists avanteza.email_envios (
+  campanha_id uuid not null references avanteza.email_campanhas(id) on delete cascade,
+  inscrito_id uuid not null references avanteza.email_inscritos(id) on delete cascade,
+  status text not null default 'fila' check (status in ('fila','enviando','enviado','erro','devolvido','reclamou')),
+  provedor_id text,
+  tentativas integer not null default 0,
+  erro text,
+  enviado_em timestamptz,
+  primary key (campanha_id, inscrito_id)
+);
+create index if not exists email_envios_fila_idx on avanteza.email_envios(campanha_id) where status = 'fila';
+create index if not exists email_envios_enviado_idx on avanteza.email_envios(enviado_em) where status = 'enviado';
+create index if not exists email_envios_provedor_idx on avanteza.email_envios(provedor_id) where provedor_id is not null;

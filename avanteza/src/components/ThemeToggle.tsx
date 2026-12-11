@@ -9,6 +9,13 @@ function remember(t: Theme) {
   try { document.cookie = `${THEME_KEY}=${t}; path=/; max-age=31536000; samesite=lax`; } catch { /* sem cookie */ }
 }
 
+/** Mesma ordem do THEME_INIT_SCRIPT: localStorage, cookie, preferência do sistema; padrão escuro. */
+function lembrado(): Theme {
+  try { const t = localStorage.getItem(THEME_KEY); if (t === "light" || t === "dark") return t; } catch { /* sem localStorage */ }
+  try { const m = document.cookie.match(new RegExp(`(?:^|; )${THEME_KEY}=(light|dark)`)); if (m) return m[1] as Theme; } catch { /* sem cookie */ }
+  try { return window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark"; } catch { return "dark"; }
+}
+
 function apply(t: Theme) {
   document.documentElement.setAttribute("data-theme", t);
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", THEME_COLORS[t]);
@@ -17,7 +24,10 @@ function apply(t: Theme) {
 export function ThemeToggle({ className = "" }: { className?: string }) {
   const [theme, setTheme] = useState<Theme>("dark");
   useEffect(() => {
-    const t = document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark";
+    const d = document.documentElement;
+    // Em página de "não encontrado" o Next monta o <head> no navegador e o script do tema não roda: aplica aqui.
+    if (!d.getAttribute("data-theme")) d.setAttribute("data-theme", lembrado());
+    const t = d.getAttribute("data-theme") === "light" ? "light" : "dark";
     setTheme(t);
     document.querySelector('meta[name="theme-color"]')?.setAttribute("content", THEME_COLORS[t]);
   }, []);

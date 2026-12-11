@@ -1,0 +1,459 @@
+// Blog e e-mails (12/2026): IA gratuita em cascata, leitor de RSS, Markdown seguro, motor de posts, inscritos com
+// confirmação, fila de campanhas com limite diário e freio, webhook assinado. Sem chamada real: IA, feeds e envio de
+// e-mail são falsos. Banco opcional (TEST_DATABASE_URL).
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import { createHmac } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { HAS_DB, resetSchema, closeDb } from "./_mapa-fixtures";
+import { rawQuery } from "../src/lib/db/client";
+import { extrairJson, iaGratuitaLigada, pedirIaGratis, IaIndisponivel, PROVEDORES_GRATIS } from "../src/lib/blog/ia";
+import { lerFeed, textoLimpo, urlPublica } from "../src/lib/blog/rss";
+import { markdownParaHtml, markdownParaTexto, minutosDeLeitura } from "../src/lib/blog/markdown";
+import { slugDe, criarPost, publicarPost, postPublicado, postsPublicados, editarPost, mudarStatusPost, validarPost } from "../src/lib/blog/posts";
+import { adicionarFonte, coletarNoticias, gerarPost, limparCorpo, rotinaBlog, salvarConfigBlog, lerConfigBlog, listarFontes, promptDoPost } from "../src/lib/blog/motor";
+import { montarEmail } from "../src/lib/emails/modelo";
+import { criarEnviadorResend, limiteDiario, pendenciasDeEnvio, type EmailMarketing, type ResultadoEnvio } from "../src/lib/emails/provedor";
+import { confirmar, contarInscritos, importarInscritos, inscrever, marcarProblema, normalizarEmail, sair } from "../src/lib/emails/inscritos";
+import { agendarCampanha, cancelarCampanha, criarCampanha, criarCampanhaDoPost, deveFrear, enviarTeste, obterCampanha, processarFila, saldoDoDia, RESERVA_CONFIRMACOES } from "../src/lib/emails/campanhas";
+import { assinaturaValida, tratarEvento } from "../src/lib/emails/webhook";
+
+const ENV_ENVIO = { RESEND_API_KEY: "re_teste", MKT_EMAIL_FROM: "Avanteza <novidades@news.avanteza.test>", MKT_EMAIL_LIMITE_DIA: "100" } as unknown as NodeJS.ProcessEnv;
+
+function respostaIa(conteudo: string, status = 200): Response {
+  return new Response(JSON.stringify({ choices: [{ message: { content: conteudo } }] }), { status, headers: { "Content-Type": "application/json" } });
+}
+
+// ─── IA gratuita ─────────────────────────────────────────────────────────────
+
+test("IA gratuita: só provedores com plano grátis; nenhum pago na cascata; sem chave fica desligada", async () => {
+  assert.deepEqual(PROVEDORES_GRATIS.map((p) => p.nome), ["groq", "gemini", "cerebras", "openrouter"]);
+  const fonte = readFileSync(new URL("../src/lib/blog/ia.ts", import.meta.url), "utf8");
+  assert.ok(!/api\.anthropic\.com|api\.openai\.com|ANTHROPIC_API_KEY|OPENAI_API_KEY|deepseek\.com/i.test(fonte), "nenhum provedor pago no arquivo da IA do blog");
+  assert.ok(PROVEDORES_GRATIS.find((p) => p.nome === "openrouter")!.modelos.every((m) => m.endsWith(":free")), "no OpenRouter só modelos :free");
+  assert.equal(iaGratuitaLigada({} as NodeJS.ProcessEnv), false);
+  assert.equal(iaGratuitaLigada({ ANTHROPIC_API_KEY: "x" } as unknown as NodeJS.ProcessEnv), false, "chave paga não liga o motor do blog");
+  await assert.rejects(() => pedirIaGratis({ sistema: "s", usuario: "u" }, { env: {} as NodeJS.ProcessEnv }), IaIndisponivel);
+});
+
+test("IA gratuita: cai para o próximo modelo em 404, pula o provedor em 429 e usa o primeiro que responde", async () => {
+  const chamadas: { url: string; modelo: string; auth: string | null }[] = [];
+  const fetchImpl = (async (url: string, init: RequestInit) => {
+    const modelo = JSON.parse(String(init.body)).model as string;
+    chamadas.push({ url: String(url), modelo, auth: new Headers(init.headers).get("authorization") });
+    if (String(url).includes("groq.com")) return new Response("{}", { status: modelo === "openai/gpt-oss-120b" ? 404 : 429 });
+    return respostaIa("  olá  ");
+  }) as unknown as typeof fetch;
+  const env = { GROQ_API_KEY: "g", GEMINI_API_KEY: "m" } as unknown as NodeJS.ProcessEnv;
+  const r = await pedirIaGratis({ sistema: "s", usuario: "u", json: true }, { env, fetchImpl });
+  assert.deepEqual(r, { texto: "olá", provedor: "gemini", modelo: "gemini-3.5-flash" });
+  assert.deepEqual(chamadas.map((c) => c.modelo), ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "gemini-3.5-flash"], "404 tenta o modelo seguinte; 429 abandona o Groq");
+  assert.equal(chamadas[2].auth, "Bearer m");
+  assert.ok(chamadas[2].url.startsWith("https://generativelanguage.googleapis.com/"));
+
+  const tudoFora = (async () => new Response("erro com segredo", { status: 500 })) as unknown as typeof fetch;
+  await assert.rejects(() => pedirIaGratis({ sistema: "s", usuario: "u" }, { env, fetchImpl: tudoFora }), (e: unknown) => e instanceof IaIndisponivel && !/segredo/.test(e.message));
+});
+
+test("extrairJson: aceita JSON puro, cercado por ```json e com texto em volta", () => {
+  assert.deepEqual(extrairJson('{"a":1}'), { a: 1 });
+  assert.deepEqual(extrairJson('```json\n{"a":2}\n```'), { a: 2 });
+  assert.deepEqual(extrairJson('Claro! Aqui está:\n{"a":3}\nEspero ter ajudado.'), { a: 3 });
+  assert.throws(() => extrairJson("sem json"));
+});
+
+// ─── RSS ─────────────────────────────────────────────────────────────────────
+
+const RSS = `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>Feed</title>
+<item><title><![CDATA[Receita muda regra do Simples &amp; MEI]]></title><link>https://exemplo.com.br/noticia/simples?utm=1#topo</link>
+<description><![CDATA[<p>O <b>governo</b> publicou&nbsp;nova regra.</p><script>alert(1)</script>]]></description><pubDate>Thu, 10 Dec 2026 12:00:00 -0300</pubDate></item>
+<item><title>Link inseguro</title><link>http://exemplo.com.br/x</link></item>
+<item><title>Endereço interno</title><link>https://192.168.0.1/x</link></item>
+<item><title>Repetida</title><link>https://exemplo.com.br/noticia/simples?utm=1</link></item>
+<item><title>Vendas do varejo sobem 2%</title><link>https://exemplo.com.br/varejo</link><description>Resumo &lt;i&gt;curto&lt;/i&gt;</description></item>
+</channel></rss>`;
+const ATOM = `<feed xmlns="http://www.w3.org/2005/Atom"><entry><title>Post Atom</title><link rel="alternate" href="https://blog.exemplo.com/atom-1"/><summary>Resumo</summary><updated>2026-12-09T10:00:00Z</updated></entry></feed>`;
+
+test("RSS: lê título, link https, resumo sem HTML e data; descarta http, IP e repetidos; entende Atom", () => {
+  const itens = lerFeed(RSS);
+  assert.deepEqual(itens.map((i) => i.titulo), ["Receita muda regra do Simples & MEI", "Vendas do varejo sobem 2%"]);
+  assert.equal(itens[0].url, "https://exemplo.com.br/noticia/simples?utm=1");
+  assert.equal(itens[0].resumo, "O governo publicou nova regra.");
+  assert.equal(itens[0].publicadoEm, "2026-12-10T15:00:00.000Z");
+  assert.equal(itens[1].resumo, "Resumo curto");
+  assert.deepEqual(lerFeed(ATOM).map((i) => [i.titulo, i.url, i.publicadoEm]), [["Post Atom", "https://blog.exemplo.com/atom-1", "2026-12-09T10:00:00.000Z"]]);
+  assert.equal(textoLimpo("a".repeat(500)).length, 400);
+  for (const ruim of ["http://x.com/a", "https://localhost/a", "https://10.0.0.1/a", "https://interno/a", "https://u:s@x.com/a", "https://x.com:8443/a", "javascript:alert(1)", "https://servidor.internal/a"]) assert.equal(urlPublica(ruim), null, ruim);
+  assert.equal(urlPublica("https://agenciasebrae.com.br/feed/"), "https://agenciasebrae.com.br/feed/");
+});
+
+// ─── Markdown ────────────────────────────────────────────────────────────────
+
+test("Markdown seguro: HTML digitado vira texto, link só http(s), títulos, listas e ênfase", () => {
+  const html = markdownParaHtml("# Título\n\nTexto com **negrito**, *itálico* e <script>alert(1)</script>.\n\n- um\n- dois\n\n1. passo\n2. outro\n\n> citação\n\n[ok](https://x.com/a?b=1&c=2) e [ruim](javascript:alert(1))\n\n### Sub");
+  assert.match(html, /<h2>Título<\/h2>/);
+  assert.match(html, /<strong>negrito<\/strong>, <em>itálico<\/em> e &lt;script&gt;alert\(1\)&lt;\/script&gt;\./);
+  assert.match(html, /<ul><li>um<\/li><li>dois<\/li><\/ul>/);
+  assert.match(html, /<ol><li>passo<\/li><li>outro<\/li><\/ol>/);
+  assert.match(html, /<blockquote>citação<\/blockquote>/);
+  assert.match(html, /<a href="https:\/\/x\.com\/a\?b=1&amp;c=2" rel="noopener nofollow" target="_blank">ok<\/a> e ruim/);
+  assert.match(html, /<h3>Sub<\/h3>/);
+  assert.ok(!/<script|javascript:/i.test(html));
+  assert.equal(markdownParaHtml('<img src=x onerror="alert(1)">'), "<p>&lt;img src=x onerror=&quot;alert(1)&quot;&gt;</p>", "tag digitada não vira elemento");
+  assert.equal(markdownParaTexto("## Oi\n\n**a** [b](https://c.com)"), "Oi\n\na b (https://c.com)");
+  assert.equal(minutosDeLeitura("palavra ".repeat(450)), 2);
+});
+
+test("limparCorpo: tira links e endereços que a IA escreveu e o título de nível 1", () => {
+  assert.equal(limparCorpo("# Título\n\nVeja [aqui](https://inventado.com/x) e https://outro.com/y agora.\n\n\n\n## Seção"), "Veja aqui e  agora.\n\n## Seção");
+});
+
+test("slug e validação do post", () => {
+  assert.equal(slugDe("Receita muda o Simples: o que fazer? (2026)"), "receita-muda-o-simples-o-que-fazer-2026");
+  assert.equal(slugDe("!!!"), "post");
+  assert.ok(slugDe("a".repeat(200)).length <= 70);
+  assert.match(validarPost({ titulo: "curto", resumo: "", corpoMd: "x".repeat(300) })!, /título/);
+  assert.match(validarPost({ titulo: "Título bom o bastante", resumo: "", corpoMd: "curto" })!, /curto/);
+  assert.equal(validarPost({ titulo: "Título bom o bastante", resumo: "r", corpoMd: "x".repeat(300) }), null);
+});
+
+test("prompt do post: manchetes numeradas, regras contra invenção e cópia, assuntos já publicados", () => {
+  const p = promptDoPost("Linha X", [{ id: "1", fonte: "Sebrae", titulo: "MEI tem novo limite", resumo: "Resumo", url: "https://a.com/1" }], ["Post antigo"]);
+  assert.match(p.sistema, /Linha editorial: Linha X/);
+  assert.match(p.sistema, /Não invente número/);
+  assert.match(p.sistema, /Não copie frases/);
+  assert.match(p.usuario, /1\. \[Sebrae\] MEI tem novo limite\n {3}Resumo: Resumo/);
+  assert.match(p.usuario, /não repita o assunto\):\n- Post antigo/);
+  assert.ok(!p.usuario.includes("https://a.com/1"), "o endereço da fonte não vai para a IA (ela não escreve links)");
+});
+
+// ─── E-mail: modelo, provedor, webhook ───────────────────────────────────────
+
+test("modelo do e-mail: escapa assunto, traz botão, link de saída e versão em texto; laranja só como fundo", () => {
+  const { html, texto } = montarEmail({ assunto: "Novo <limite> do MEI", previa: "Prévia & tal", corpoMd: "Olá.\n\n## Seção\n\n- item", botao: { texto: "Ler no blog", url: "https://app.avanteza.com.br/blog/x" }, sairUrl: "https://app.avanteza.com.br/blog/sair?t=abc" });
+  assert.match(html, /<h1[^>]*>Novo &lt;limite&gt; do MEI<\/h1>/);
+  assert.match(html, /Prévia &amp; tal/);
+  assert.match(html, /href="https:\/\/app\.avanteza\.com\.br\/blog\/x"[^>]*>Ler no blog</);
+  assert.match(html, /href="https:\/\/app\.avanteza\.com\.br\/blog\/sair\?t=abc"[^>]*>Sair da lista</);
+  assert.match(html, /background:#FF6A1F;border-radius:999px/);
+  assert.ok(!/color:#FF6A1F[^"]*"[^>]*>[^<]*[a-zA-Z]{2,}/.test(html.replace(/<span style="color:#FF6A1F">\.<\/span>/, "")), "laranja nunca é cor de texto (só o ponto da marca)");
+  assert.ok(!/Manrope|Poppins|Inter\b/.test(html));
+  assert.match(texto, /Ler no blog: https:\/\/app\.avanteza\.com\.br\/blog\/x/);
+  assert.match(texto, /Sair da lista: https:\/\/app\.avanteza\.com\.br\/blog\/sair\?t=abc/);
+  assert.equal(montarEmail({ assunto: "Assunto", corpoMd: "x", botao: { texto: "b", url: "javascript:alert(1)" }, sairUrl: "https://a.b/s" }).html.includes("javascript:"), false);
+});
+
+test("provedor: sem MKT_EMAIL_FROM não envia (nunca usa o remetente dos alertas); cabeçalhos de saída com um clique", async () => {
+  assert.deepEqual(pendenciasDeEnvio({ RESEND_API_KEY: "x", ALERT_EMAIL_FROM: "alertas@avanteza.com.br" } as unknown as NodeJS.ProcessEnv), ["MKT_EMAIL_FROM"]);
+  assert.deepEqual(pendenciasDeEnvio({} as NodeJS.ProcessEnv), ["RESEND_API_KEY", "MKT_EMAIL_FROM"]);
+  assert.equal(limiteDiario({} as NodeJS.ProcessEnv), 100);
+  assert.equal(limiteDiario({ MKT_EMAIL_LIMITE_DIA: "3000" } as unknown as NodeJS.ProcessEnv), 3000);
+  let chamou = 0;
+  const semFrom = criarEnviadorResend({ env: { RESEND_API_KEY: "x", ALERT_EMAIL_FROM: "alertas@avanteza.com.br" } as unknown as NodeJS.ProcessEnv, fetchImpl: (async () => { chamou++; return new Response("{}"); }) as unknown as typeof fetch });
+  assert.equal((await semFrom({ para: "a@b.com", assunto: "s", html: "h", texto: "t" })).ok, false);
+  assert.equal(chamou, 0);
+
+  let corpo: Record<string, unknown> = {};
+  const enviar = criarEnviadorResend({ env: ENV_ENVIO, fetchImpl: (async (_u: string, init: RequestInit) => { corpo = JSON.parse(String(init.body)); return new Response(JSON.stringify({ id: "em_1" }), { status: 200 }); }) as unknown as typeof fetch });
+  assert.deepEqual(await enviar({ para: "a@b.com", assunto: "s", html: "h", texto: "t", sairUrl: "https://x.y/api/blog/sair?t=1" }), { ok: true, id: "em_1" });
+  assert.equal(corpo.from, "Avanteza <novidades@news.avanteza.test>");
+  assert.deepEqual(corpo.headers, { "List-Unsubscribe": "<https://x.y/api/blog/sair?t=1>", "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" });
+  const com = (status: number) => criarEnviadorResend({ env: ENV_ENVIO, fetchImpl: (async () => new Response("{}", { status })) as unknown as typeof fetch })({ para: "a@b.com", assunto: "s", html: "h", texto: "t" });
+  assert.equal((await com(429)).limite, true);
+  assert.equal((await com(422)).definitivo, true);
+  assert.equal((await com(403)).limite, true, "chave ou remetente recusado para a fila em vez de queimar os envios");
+});
+
+test("webhook: assinatura Svix conferida (segredo, corpo e relógio); freio da campanha", () => {
+  const segredo = "whsec_" + Buffer.from("chave-de-teste-123").toString("base64");
+  const corpo = JSON.stringify({ type: "email.bounced" });
+  const ts = "1796990000";
+  const sig = "v1," + createHmac("sha256", Buffer.from("chave-de-teste-123")).update(`msg_1.${ts}.${corpo}`).digest("base64");
+  const h = { id: "msg_1", timestamp: ts, assinatura: `v1,invalida ${sig}` };
+  assert.equal(assinaturaValida(segredo, h, corpo, Number(ts) + 10), true);
+  assert.equal(assinaturaValida(segredo, h, corpo + " ", Number(ts) + 10), false, "corpo alterado");
+  assert.equal(assinaturaValida("whsec_" + Buffer.from("outra").toString("base64"), h, corpo, Number(ts) + 10), false, "segredo errado");
+  assert.equal(assinaturaValida(segredo, h, corpo, Number(ts) + 3600), false, "pedido antigo (repetição)");
+  assert.equal(assinaturaValida(segredo, { ...h, assinatura: null }, corpo, Number(ts)), false);
+
+  assert.equal(deveFrear({ fila: 0, enviados: 30, erros: 0, devolvidos: 10, reclamacoes: 0 }), null, "amostra pequena não freia");
+  assert.match(deveFrear({ fila: 0, enviados: 100, erros: 0, devolvidos: 5, reclamacoes: 0 })!, /devoluções/);
+  assert.match(deveFrear({ fila: 0, enviados: 1000, erros: 0, devolvidos: 10, reclamacoes: 4 })!, /spam/);
+  assert.equal(deveFrear({ fila: 0, enviados: 1000, erros: 0, devolvidos: 30, reclamacoes: 2 }), null);
+});
+
+test("e-mail: normalização recusa endereço malformado", () => {
+  assert.equal(normalizarEmail("  Fulano@Empresa.COM.br "), "fulano@empresa.com.br");
+  for (const ruim of ["", "a@b", "a b@c.com", "a@@b.com", "a..b@c.com", "@b.com", "a@b.c", "<script>@x.com"]) assert.equal(normalizarEmail(ruim), null, ruim);
+});
+
+// ─── Com banco ───────────────────────────────────────────────────────────────
+
+const db = { skip: !HAS_DB && "sem TEST_DATABASE_URL" } as const;
+before(async () => { if (HAS_DB) await resetSchema(); });
+after(async () => { if (HAS_DB) await closeDb(); });
+
+const CORPO_IA = "A Receita publicou uma regra nova para o Simples, segundo a Agência Sebrae. Veja [o texto](https://inventado.com/lei).\n\n## O que muda\n\n" + "A mudança afeta o cálculo mensal das empresas e a fonte não informa a data de início. ".repeat(6) + "\n\n## O que fazer agora\n\n- Fale com o contador\n- Confira o faturamento\n- Revise os preços";
+const saidaIa = (noticias: number[]) => JSON.stringify({ noticias, titulo: "Simples Nacional tem regra nova: o que muda", resumo: "A Receita mudou uma regra do Simples. Entenda o efeito no seu caixa.", corpo: CORPO_IA });
+const ENV_IA = { GROQ_API_KEY: "g" } as unknown as NodeJS.ProcessEnv;
+const FEED = [
+  { titulo: "Receita muda regra do Simples", url: "https://fonte.com.br/simples", resumo: "Nova regra publicada.", publicadoEm: new Date().toISOString() },
+  { titulo: "Varejo cresce 2% no mês", url: "https://fonte.com.br/varejo", resumo: "Dados do IBGE.", publicadoEm: new Date().toISOString() },
+  { titulo: "Pix parcelado chega às lojas", url: "https://fonte.com.br/pix", resumo: "Novidade do BC.", publicadoEm: new Date().toISOString() },
+];
+
+test("motor: coleta sem repetir, gera post como rascunho com fontes reais e sem link inventado; nada público até aprovar", db, async () => {
+  assert.equal((await gerarPost({ env: {} as NodeJS.ProcessEnv })).ok, false, "sem chave de IA gratuita o motor não escreve");
+  assert.deepEqual(await adicionarFonte({ nome: "Ruim", url: "http://inseguro.com/feed" }), { ok: false, erro: "Endereço inválido. Use o link https do feed (RSS)." });
+  assert.equal((await adicionarFonte({ nome: "Fonte Teste", url: "https://fonte.com.br/feed" })).ok, true);
+  assert.equal((await adicionarFonte({ nome: "Fonte Fora", url: "https://fora.com.br/feed" })).ok, true);
+  const baixar = async (u: string) => { if (u.includes("fora.com.br")) throw new Error("O feed respondeu 500."); return FEED; };
+  assert.deepEqual(await coletarNoticias({ baixar }), { fontes: 2, novas: 3, falhas: 1 });
+  assert.deepEqual(await coletarNoticias({ baixar }), { fontes: 2, novas: 0, falhas: 1 }, "segunda coleta não duplica");
+  const fontes = await listarFontes();
+  assert.equal(fontes.find((f) => f.nome === "Fonte Fora")!.erro, "O feed respondeu 500.");
+  assert.equal(fontes.find((f) => f.nome === "Fonte Teste")!.erro, null);
+
+  let pedido = "";
+  const fetchImpl = (async (_u: string, init: RequestInit) => { pedido = String(init.body); return respostaIa("```json\n" + saidaIa([1, 99]) + "\n```"); }) as unknown as typeof fetch;
+  const r = await gerarPost({ env: ENV_IA, fetchImpl }, { por: "dono@avanteza.test" });
+  assert.ok(r.ok, JSON.stringify(r));
+  assert.equal(r.publicado, false);
+  assert.equal(r.post.status, "rascunho");
+  assert.equal(r.post.origem, "ia");
+  assert.equal(r.post.modelo, "groq/openai/gpt-oss-120b");
+  assert.equal(r.post.fontes.length, 1, "número de manchete que não existe é ignorado");
+  assert.ok(FEED.some((f) => f.url === r.post.fontes[0].url), "a fonte é uma manchete real da lista");
+  assert.ok(!r.post.corpoMd.includes("inventado.com") && !/\]\(/.test(r.post.corpoMd), "links escritos pela IA saem do texto");
+  assert.match(JSON.parse(pedido).messages[1].content, /Receita muda regra do Simples/);
+  assert.equal(await postPublicado(r.post.slug), null, "rascunho não aparece no blog");
+  assert.equal((await postsPublicados()).length, 0);
+  const [{ n }] = await rawQuery<{ n: number }>("select count(*)::int n from avanteza.blog_noticias where post_id = $1", [r.post.id]);
+  assert.equal(n, 1, "a manchete usada fica marcada e não é reaproveitada");
+
+  const fora = (async () => respostaIa("não sei")) as unknown as typeof fetch;
+  await rawQuery("update avanteza.blog_noticias set post_id = null");
+  const ruim = await gerarPost({ env: ENV_IA, fetchImpl: fora });
+  assert.deepEqual([ruim.ok, !ruim.ok && ruim.motivo], [false, "resposta_invalida"]);
+  const semFonte = await gerarPost({ env: ENV_IA, fetchImpl: (async () => respostaIa(saidaIa([42]))) as unknown as typeof fetch });
+  assert.deepEqual([semFonte.ok, !semFonte.ok && semFonte.motivo], [false, "resposta_invalida"], "post sem fonte real é recusado");
+
+  const pub = await publicarPost(r.post.id, "dono@avanteza.test");
+  assert.equal(pub!.status, "publicado");
+  assert.equal((await postPublicado(r.post.slug))!.titulo, "Simples Nacional tem regra nova: o que muda");
+  const editado = await editarPost(r.post.id, { titulo: "Outro título depois de publicado", resumo: "r", corpoMd: CORPO_IA });
+  assert.equal(editado!.slug, r.post.slug, "o endereço não muda depois de publicado");
+  await mudarStatusPost(r.post.id, "descartado");
+  assert.equal(await postPublicado(r.post.slug), null, "tirado do ar some do blog");
+  assert.equal(await postPublicado("../../etc"), null);
+});
+
+test("rotina do blog: respeita posts por dia, é idempotente no dia e só publica sozinha se o dono ligar", db, async () => {
+  await rawQuery("delete from avanteza.blog_posts");
+  await rawQuery("update avanteza.blog_noticias set post_id = null");
+  const MAIS = ["Juros caem pela terceira vez", "Crédito para pequenas empresas cresce", "Nova regra de nota fiscal em janeiro"].map((titulo, i) => ({ titulo, url: `https://fonte.com.br/mais-${i}`, resumo: "Resumo.", publicadoEm: new Date().toISOString() }));
+  const baixar = async () => [...FEED, ...MAIS];
+  let chamadasIa = 0;
+  const fetchImpl = (async () => { chamadasIa++; return respostaIa(saidaIa([chamadasIa])); }) as unknown as typeof fetch;
+  const deps = { env: ENV_IA, fetchImpl, baixar };
+  const cfg = await lerConfigBlog();
+  assert.deepEqual([cfg.motorAtivo, cfg.postsPorDia, cfg.publicarSozinho], [true, 1, false], "padrão: 1 post por dia, parado em Para aprovar");
+
+  const r1 = await rotinaBlog(deps);
+  assert.equal(r1.gerados, 1);
+  const r2 = await rotinaBlog(deps);
+  assert.equal(r2.gerados, 0, "segunda rodada no mesmo dia não escreve de novo");
+  assert.equal(chamadasIa, 1);
+  assert.equal((await postsPublicados()).length, 0);
+  const [aviso] = await rawQuery<{ titulo: string; link: string }>("select titulo, link from avanteza.notificacoes where tipo = 'blog_para_aprovar'");
+  assert.deepEqual(aviso, { titulo: "Post do blog para aprovar", link: "/marketing/blog" });
+
+  await salvarConfigBlog({ ...cfg, postsPorDia: 2, publicarSozinho: true }, "dono@avanteza.test");
+  const r3 = await rotinaBlog(deps);
+  assert.equal(r3.gerados, 1, "completa até 2 no dia: " + JSON.stringify(r3));
+
+  // Com menos de 3 manchetes novas o motor não escreve (não força assunto).
+  await rawQuery("update avanteza.blog_noticias set post_id = (select id from avanteza.blog_posts limit 1) where id in (select id from avanteza.blog_noticias where post_id is null offset 2)");
+  await salvarConfigBlog({ ...cfg, postsPorDia: 5 }, "dono@avanteza.test");
+  const pouco = await rotinaBlog({ ...deps, baixar: async () => [] });
+  assert.equal(pouco.gerados, 0);
+  assert.match(pouco.erro!, /Poucas notícias/);
+  assert.equal((await postsPublicados()).length, 1, "com a chave ligada pelo dono, publica sozinho");
+  await salvarConfigBlog({ ...cfg, motorAtivo: false }, "dono@avanteza.test");
+  assert.equal((await rotinaBlog(deps)).pulado, "motor desligado");
+  await salvarConfigBlog(cfg, "dono@avanteza.test");
+});
+
+test("inscrição: pendente até confirmar; resposta igual para repetido; sair vale para sempre; importação não ressuscita quem saiu", db, async () => {
+  const enviados: EmailMarketing[] = [];
+  const enviar = async (m: EmailMarketing): Promise<ResultadoEnvio> => { enviados.push(m); return { ok: true, id: `em_${enviados.length}` }; };
+  assert.deepEqual(await inscrever({ email: "não é e-mail" }, { enviar }), { ok: false, erro: "Confira o e-mail digitado." });
+  assert.deepEqual(await inscrever({ email: " Ana@Loja.com.br ", nome: "Ana" }, { enviar }), { ok: true, estado: "confirmar" });
+  assert.equal(enviados.length, 1);
+  assert.equal(enviados[0].para, "ana@loja.com.br");
+  assert.match(enviados[0].html, /Confirmar inscrição/);
+  const [linha] = await rawQuery<{ status: string; token: string }>("select status, token from avanteza.email_inscritos where email = 'ana@loja.com.br'");
+  assert.equal(linha.status, "pendente");
+  assert.ok(enviados[0].html.includes(`/blog/confirmar?t=${linha.token}`));
+  await inscrever({ email: "ana@loja.com.br" }, { enviar });
+  assert.equal(enviados.length, 1, "clique repetido em menos de 10 min não reenvia a confirmação");
+
+  assert.equal(await confirmar("token-que-nao-existe-123"), false);
+  assert.equal(await confirmar("x"), false);
+  assert.equal(await confirmar(linha.token), true);
+  assert.deepEqual(await inscrever({ email: "ana@loja.com.br" }, { enviar }), { ok: true, estado: "ja_ativo" });
+  assert.equal((await contarInscritos()).ativo, 1);
+
+  assert.equal(await sair(linha.token), true);
+  assert.equal((await contarInscritos()).descadastrado, 1);
+  assert.equal(await confirmar(linha.token), false, "link de confirmação antigo não reativa quem saiu");
+
+  const imp = await importarInscritos("bia@x.com; CAIO@y.com.br, ana@loja.com.br\nlixo@ bia@x.com <dani@z.com>", "dono@avanteza.test");
+  assert.deepEqual(imp, { novos: 3, ignorados: 1, invalidos: 1 });
+  assert.equal((await contarInscritos()).ativo, 3);
+  assert.equal((await rawQuery<{ status: string }>("select status from avanteza.email_inscritos where email = 'ana@loja.com.br'"))[0].status, "descadastrado");
+
+  assert.equal(await marcarProblema("bia@x.com", "devolvido"), true);
+  assert.equal((await importarInscritos("bia@x.com", "dono@avanteza.test")).novos, 0, "devolvido não volta por importação");
+});
+
+test("fila: só inscritos ativos, uma vez por pessoa, limite diário, freio por devolução e cabeçalho de saída", db, async () => {
+  await rawQuery("delete from avanteza.email_inscritos");
+  const lista = Array.from({ length: 130 }, (_, i) => `pessoa${i}@empresa${i}.com.br`).join("\n");
+  assert.equal((await importarInscritos(lista, "dono@avanteza.test")).novos, 130);
+  await inscrever({ email: "pendente@x.com" }, {});
+  const enviados: EmailMarketing[] = [];
+  const enviar = async (m: EmailMarketing): Promise<ResultadoEnvio> => { enviados.push(m); return { ok: true, id: `em_${enviados.length}` }; };
+
+  const c = await criarCampanha({ assunto: "Novidades da semana", corpoMd: "Olá, veja o que mudou para a sua empresa nesta semana.", por: "dono@avanteza.test" });
+  assert.match((await agendarCampanha(c.id, new Date(), "dono@avanteza.test", {} as NodeJS.ProcessEnv)).erro!, /MKT_EMAIL_FROM/, "sem remetente de marketing não agenda");
+  assert.equal((await enviarTeste(c.id, "dono@avanteza.test", { enviar })).ok, true);
+  assert.match(enviados[0].assunto, /^\[Teste\] /);
+  enviados.length = 0;
+  assert.deepEqual(await processarFila(5000, { enviar, env: ENV_ENVIO }), { campanhas: 0, enviados: 0, erros: 0, pausadas: 0, concluidas: 0, saldo: 100 - RESERVA_CONFIRMACOES }, "rascunho não é enviado");
+
+  assert.equal((await agendarCampanha(c.id, new Date(Date.now() + 3600_000), "dono@avanteza.test", ENV_ENVIO)).ok, true);
+  assert.equal((await processarFila(5000, { enviar, env: ENV_ENVIO })).enviados, 0, "agendada para o futuro espera");
+  assert.equal((await agendarCampanha(c.id, new Date(Date.now() - 1000), "dono@avanteza.test", ENV_ENVIO)).ok, true);
+
+  const r1 = await processarFila(20_000, { enviar, env: ENV_ENVIO });
+  assert.equal(r1.enviados, 100 - RESERVA_CONFIRMACOES, "para no limite do dia (com a reserva das confirmações)");
+  assert.equal(r1.saldo, 0);
+  assert.equal(new Set(enviados.map((e) => e.para)).size, 90, "ninguém recebe duas vezes");
+  assert.ok(!enviados.some((e) => e.para === "pendente@x.com"), "quem não confirmou não recebe");
+  assert.match(enviados[0].sairUrl!, /\/api\/blog\/sair\?t=/);
+  assert.match(enviados[0].html, /\/blog\/sair\?t=/);
+  let camp = (await obterCampanha(c.id))!;
+  assert.deepEqual([camp.status, camp.numeros.enviados, camp.numeros.fila], ["enviando", 90, 40]);
+  assert.equal((await processarFila(5000, { enviar, env: ENV_ENVIO })).enviados, 0, "mesmo dia: não passa do limite");
+  assert.equal((await saldoDoDia(ENV_ENVIO)).saldo, 0);
+
+  // Quem sai da lista com a campanha em andamento deixa a fila na hora.
+  const [naFila] = await rawQuery<{ token: string; email: string }>("select i.token, i.email from avanteza.email_envios e join avanteza.email_inscritos i on i.id = e.inscrito_id where e.campanha_id = $1 and e.status = 'fila' limit 1", [c.id]);
+  await sair(naFila.token);
+  assert.equal((await obterCampanha(c.id))!.numeros.fila, 39);
+
+  // Dia seguinte: o resto sai e a campanha conclui.
+  const amanha = () => new Date(Date.now() + 25 * 3600_000);
+  const r2 = await processarFila(20_000, { enviar, env: ENV_ENVIO, agora: amanha });
+  assert.deepEqual([r2.enviados, r2.concluidas], [39, 1]);
+  assert.ok(!enviados.some((e) => e.para === naFila.email));
+  camp = (await obterCampanha(c.id))!;
+  assert.deepEqual([camp.status, camp.numeros.enviados, camp.numeros.fila], ["enviada", 129, 0]);
+
+  // Freio: devoluções acima de 4% pausam a campanha em andamento e avisam o dono.
+  await rawQuery("delete from avanteza.email_envios");
+  const c2 = await criarCampanha({ assunto: "Segunda campanha", corpoMd: "Texto da segunda campanha, com tamanho suficiente para passar.", por: "dono@avanteza.test" });
+  await agendarCampanha(c2.id, new Date(Date.now() - 1000), "dono@avanteza.test", { ...ENV_ENVIO, MKT_EMAIL_LIMITE_DIA: "60" } as unknown as NodeJS.ProcessEnv);
+  const r3 = await processarFila(20_000, { enviar, env: { ...ENV_ENVIO, MKT_EMAIL_LIMITE_DIA: "60" } as unknown as NodeJS.ProcessEnv });
+  assert.equal(r3.enviados, 50);
+  const alvos = await rawQuery<{ email: string; provedor_id: string }>("select i.email, e.provedor_id from avanteza.email_envios e join avanteza.email_inscritos i on i.id = e.inscrito_id where e.campanha_id = $1 and e.status = 'enviado' limit 3", [c2.id]);
+  for (const a of alvos) assert.deepEqual(await tratarEvento({ type: "email.bounced", data: { email_id: a.provedor_id, to: [a.email], bounce: { type: "Permanent" } } }), { tratado: true, tipo: "email.bounced", afetados: 1 });
+  assert.deepEqual(await tratarEvento({ type: "email.bounced", data: { to: ["pessoa99@empresa99.com.br"], bounce: { type: "Transient" } } }), { tratado: false, tipo: "email.bounced" }, "devolução temporária não tira da lista");
+  assert.deepEqual(await tratarEvento({ type: "email.delivered", data: { to: ["x@y.com"] } }), { tratado: false, tipo: "email.delivered" });
+  camp = (await obterCampanha(c2.id))!;
+  assert.equal(camp.status, "pausada", "3 devoluções em 50 (6%) pausam a campanha");
+  assert.match(camp.motivoPausa!, /devoluções/);
+  assert.equal(camp.numeros.devolvidos, 3);
+  assert.equal((await contarInscritos()).devolvido, 3);
+  assert.equal((await processarFila(5000, { enviar, env: ENV_ENVIO, agora: amanha })).enviados, 0, "pausada não envia");
+  assert.equal((await rawQuery("select 1 from avanteza.notificacoes where tipo = 'email_campanha_pausada'")).length, 1);
+  assert.equal(await cancelarCampanha(c2.id, "dono@avanteza.test"), true);
+  assert.equal((await obterCampanha(c2.id))!.numeros.fila, 0);
+
+  // Reclamação de spam tira da lista para sempre.
+  await tratarEvento({ type: "email.complained", data: { to: "pessoa100@empresa100.com.br" } });
+  assert.equal((await rawQuery<{ status: string }>("select status from avanteza.email_inscritos where email = 'pessoa100@empresa100.com.br'"))[0].status, "reclamou");
+});
+
+test("fila: limite do provedor (429) para a rodada sem marcar erro; endereço recusado sai como erro", db, async () => {
+  await rawQuery("delete from avanteza.email_envios");
+  await rawQuery("delete from avanteza.email_inscritos");
+  await importarInscritos("a@um.com b@dois.com c@tres.com", "dono@avanteza.test");
+  const c = await criarCampanha({ assunto: "Campanha com falhas", corpoMd: "Texto da campanha com tamanho suficiente para a validação.", por: "dono@avanteza.test" });
+  await agendarCampanha(c.id, new Date(Date.now() - 1000), "dono@avanteza.test", ENV_ENVIO);
+  const limite = await processarFila(5000, { env: ENV_ENVIO, enviar: async () => ({ ok: false, limite: true }) });
+  assert.deepEqual([limite.enviados, limite.erros], [0, 0]);
+  assert.equal((await obterCampanha(c.id))!.numeros.fila, 3, "ninguém perde a vez por causa do limite");
+  const r = await processarFila(5000, { env: ENV_ENVIO, enviar: async (m) => (m.para === "b@dois.com" ? { ok: false, definitivo: true, erro: "Endereço recusado (422)." } : { ok: true, id: "x" }) });
+  assert.deepEqual([r.enviados, r.erros, r.concluidas], [2, 1, 1]);
+  assert.deepEqual((await obterCampanha(c.id))!.numeros, { fila: 0, enviados: 2, erros: 1, devolvidos: 0, reclamacoes: 0 });
+});
+
+test("fila: duas rodadas ao mesmo tempo não mandam em dobro; reserva presa vira erro e não é reenviada", db, async () => {
+  await rawQuery("delete from avanteza.email_envios");
+  await rawQuery("delete from avanteza.email_inscritos");
+  await importarInscritos(Array.from({ length: 30 }, (_, i) => `dupla${i}@empresa.com.br`).join(" "), "dono@avanteza.test");
+  const c = await criarCampanha({ assunto: "Campanha em paralelo", corpoMd: "Texto da campanha com tamanho suficiente para a validação passar.", por: "dono@avanteza.test" });
+  await agendarCampanha(c.id, new Date(Date.now() - 1000), "dono@avanteza.test", ENV_ENVIO);
+  const recebidos: string[] = [];
+  const enviar = async (m: EmailMarketing): Promise<ResultadoEnvio> => { await new Promise((r) => setTimeout(r, 5)); recebidos.push(m.para); return { ok: true, id: "x" }; };
+  const [a, b] = await Promise.all([processarFila(20_000, { enviar, env: ENV_ENVIO }), processarFila(20_000, { enviar, env: ENV_ENVIO })]);
+  assert.equal(a.enviados + b.enviados, 30);
+  assert.equal(new Set(recebidos).size, recebidos.length, "ninguém recebeu duas vezes");
+  assert.equal(recebidos.length, 30);
+  assert.equal((await obterCampanha(c.id))!.status, "enviada");
+
+  // Rodada interrompida no meio de um envio: a reserva antiga vira erro, sem reenviar.
+  const c2 = await criarCampanha({ assunto: "Campanha interrompida", corpoMd: "Texto da campanha com tamanho suficiente para a validação passar.", por: "dono@avanteza.test" });
+  await agendarCampanha(c2.id, new Date(Date.now() - 1000), "dono@avanteza.test", ENV_ENVIO);
+  await processarFila(5000, { env: ENV_ENVIO, enviar: async () => ({ ok: false, limite: true }) });
+  await rawQuery("update avanteza.email_envios set status = 'enviando', enviado_em = now() - interval '20 minutes' where campanha_id = $1 and inscrito_id = (select inscrito_id from avanteza.email_envios where campanha_id = $1 limit 1)", [c2.id]);
+  recebidos.length = 0;
+  await processarFila(20_000, { enviar, env: ENV_ENVIO });
+  assert.equal(recebidos.length, 29);
+  assert.deepEqual((await obterCampanha(c2.id))!.numeros, { fila: 0, enviados: 29, erros: 1, devolvidos: 0, reclamacoes: 0 });
+});
+
+test("campanha a partir do post: resumo + botão para o blog, uma por post", db, async () => {
+  const post = await criarPost({ titulo: "Como organizar o caixa da empresa em dezembro", resumo: "Três passos para fechar o ano no azul.", corpoMd: "Dezembro aperta o caixa de quase toda empresa.\n\nO décimo terceiro e os impostos chegam juntos.\n\n## Passo 1\n\n" + "Separe as contas. ".repeat(20) });
+  const pub = (await publicarPost(post.id, "dono@avanteza.test"))!;
+  const c = await criarCampanhaDoPost(pub, "dono@avanteza.test");
+  assert.equal(c.assunto, pub.titulo);
+  assert.match(c.corpoMd, /^Três passos para fechar o ano no azul\.\n\nDezembro aperta/);
+  assert.ok(!c.corpoMd.includes("Passo 1"), "o e-mail traz a abertura, não o post inteiro");
+  assert.equal((await criarCampanhaDoPost(pub, "dono@avanteza.test")).id, c.id, "não duplica a campanha do mesmo post");
+  let html = "";
+  await enviarTeste(c.id, "dono@avanteza.test", { enviar: async (m) => { html = m.html; return { ok: true }; } });
+  assert.match(html, new RegExp(`/blog/${pub.slug}"[^>]*>Ler no blog<`));
+});
+
+test("rotas novas: cron exige CRON_SECRET, webhook sem segredo responde 503, crons registrados e blog público no middleware", async () => {
+  const cron = readFileSync(new URL("../src/app/api/cron/[job]/route.ts", import.meta.url), "utf8");
+  assert.match(cron, /blog: \(\) => rotinaBlog\(\)/);
+  assert.match(cron, /emails: \(\) => processarFila\(/);
+  const vercel = JSON.parse(readFileSync(new URL("../vercel.json", import.meta.url), "utf8")) as { crons: { path: string }[] };
+  for (const p of ["/api/cron/blog", "/api/cron/emails"]) assert.ok(vercel.crons.some((c) => c.path === p), p);
+  const mw = readFileSync(new URL("../src/middleware.ts", import.meta.url), "utf8");
+  assert.ok(mw.includes("/^\\/blog(\\/|$)/") && mw.includes("/^\\/api\\/blog\\//"));
+  assert.ok(!/\/\^\\\/marketing/.test(mw.split("const PUBLIC")[1].split("];")[0]), "as telas da equipe continuam exigindo sessão");
+
+  const antes = process.env.RESEND_WEBHOOK_SECRET;
+  delete process.env.RESEND_WEBHOOK_SECRET;
+  const { POST } = await import("../src/app/api/webhooks/resend/route");
+  const { NextRequest } = await import("next/server");
+  assert.equal((await POST(new NextRequest("https://app.test/api/webhooks/resend", { method: "POST", body: "{}" }))).status, 503);
+  process.env.RESEND_WEBHOOK_SECRET = "whsec_" + Buffer.from("k").toString("base64");
+  assert.equal((await POST(new NextRequest("https://app.test/api/webhooks/resend", { method: "POST", body: "{}" }))).status, 401, "sem assinatura válida: 401");
+  if (antes === undefined) delete process.env.RESEND_WEBHOOK_SECRET; else process.env.RESEND_WEBHOOK_SECRET = antes;
+});

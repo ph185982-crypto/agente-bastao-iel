@@ -14,6 +14,8 @@
     { "path": "/api/cron/relatorios", "schedule": "17 11 * * 1" },
     { "path": "/api/cron/lembretes", "schedule": "33 12 * * *" },
     { "path": "/api/cron/agenda", "schedule": "14,44 * * * *" },
-    { "path": "/api/cron/marketing", "schedule": "4,19,34,49 * * * *" }
+    { "path": "/api/cron/marketing", "schedule": "4,19,34,49 * * * *" },
+    { "path": "/api/cron/blog", "schedule": "26 9,15 * * *" },
+    { "path": "/api/cron/emails", "schedule": "9,24,39,54 * * * *" }
   ]
 }

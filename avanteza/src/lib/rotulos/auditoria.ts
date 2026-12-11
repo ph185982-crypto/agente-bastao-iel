@@ -9,6 +9,16 @@ const EVENTOS: Record<string, string> = {
   mcp_conector_autorizado: "Conector do Claude autorizado",
   notificacao_segredo_revelado: "Senha do cliente exibida",
   marketing_config: "Campanhas próprias do Marketing alteradas",
+  // ── blog e e-mails (Marketing) ──
+  blog_post_publicado: "Blog: post publicado",
+  blog_post_fora_do_ar: "Blog: post tirado do ar",
+  blog_config: "Blog: configuração alterada",
+  blog_fontes: "Blog: fontes de notícia alteradas",
+  email_campanha_agendada: "E-mails: campanha agendada",
+  email_campanha_cancelada: "E-mails: campanha cancelada",
+  email_campanha_teste: "E-mails: teste de campanha enviado",
+  email_importar_inscritos: "E-mails: inscritos importados",
+  email_inscrito_removido: "E-mails: pessoa tirada da lista",
   // ── executor de marketplaces ──
   proposed: "Ação proposta",
   approved: "Ação aprovada",

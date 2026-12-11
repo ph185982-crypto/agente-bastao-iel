@@ -17,6 +17,8 @@ import { gerarRelatoriosDaSemana, publicarVencidos } from "@/lib/relatorios/gera
 import { rotinaLembretes } from "@/lib/relatorios/lembretes";
 import { sincronizarAgenda } from "@/lib/agenda/integrada";
 import { sincronizarMarketing } from "@/lib/marketing/sync";
+import { rotinaBlog } from "@/lib/blog/motor";
+import { processarFila } from "@/lib/emails/campanhas";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300; // Fluid compute (Hobby permite até 300 s)
@@ -74,6 +76,10 @@ const JOBS: Record<string, () => Promise<unknown>> = {
   agenda: () => sincronizarAgenda("cron"),
   // Marketing próprio (a cada 15 min): hoje e ontem da Meta (Windsor) + funil recente; completa (90 dias, criativos, alcance) 1×/hora.
   marketing: () => sincronizarMarketing("auto"),
+  // Blog (2×/dia): coleta as fontes de notícia e escreve o post do dia com IA gratuita; o post fica "Para aprovar".
+  blog: () => rotinaBlog(),
+  // Newsletter (a cada 15 min): inicia campanhas agendadas e envia o que couber no limite diário. Só para inscritos ativos.
+  emails: () => processarFila(200_000),
   // "daily": fallback diário da Vercel Cron
   daily: async () => ({
     tokens: await refreshTokens(),
