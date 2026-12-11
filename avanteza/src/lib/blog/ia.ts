@@ -1,9 +1,10 @@
-// IA GRATUITA para o blog e os e-mails (pedido do dono, 12/2026: "sem pagar API de IA").
+// IA do blog e dos e-mails: gratuita primeiro, DeepSeek como reserva barata.
 //
-// Mesma ideia do Estúdio (backend/lib/llm.js, `pago: 'nunca'`): uma cascata de provedores com plano gratuito, todos no
-// formato da API de chat da OpenAI. Só entra na fila quem tem chave configurada; nenhum provedor pago é chamado aqui
-// (a Anthropic do resto da Central fica de fora de propósito). Sem nenhuma chave, `iaGratuitaLigada()` devolve false e
-// o motor só coleta as manchetes: os posts ficam para escrever à mão.
+// Mesma ideia do Estúdio (backend/lib/llm.js): uma cascata de provedores no formato da API de chat da OpenAI. Primeiro os
+// que têm plano gratuito (pedido do dono, 12/2026: "sem pagar API de IA"); por último o DeepSeek, que o dono já paga
+// (11/12/2026: "eu pago a API DeepSeek"), cobrado por token e com o raciocínio desligado para gastar menos. Só entra na
+// fila quem tem chave configurada. A Anthropic e a OpenAI do resto da Central ficam de fora de propósito. Sem nenhuma
+// chave, `iaGratuitaLigada()` devolve false e o motor só coleta as manchetes: os posts ficam para escrever à mão.
 //
 // Nunca registre a resposta de erro do provedor em log (pode ecoar chave ou conteúdo).
 import { envOptional } from "../env";
@@ -13,6 +14,10 @@ export interface ProvedorGratis {
   envKey: string;
   baseURL: string;
   modelos: string[];
+  /** Pago por token (barato). Fica depois dos gratuitos. */
+  pago?: boolean;
+  /** Campos a mais no pedido (ex.: desligar o raciocínio). */
+  extra?: Record<string, unknown>;
 }
 
 // Modelos medidos no Estúdio em 30/10/2026. Erro de modelo (404/400/413) cai para o próximo; 401/429/5xx pula o provedor.
@@ -21,6 +26,8 @@ export const PROVEDORES_GRATIS: ProvedorGratis[] = [
   { nome: "gemini", envKey: "GEMINI_API_KEY", baseURL: "https://generativelanguage.googleapis.com/v1beta/openai", modelos: ["gemini-3.5-flash", "gemini-3.6-flash", "gemini-3.1-flash-lite"] },
   { nome: "cerebras", envKey: "CEREBRAS_API_KEY", baseURL: "https://api.cerebras.ai/v1", modelos: ["llama-3.3-70b", "qwen-3-32b"] },
   { nome: "openrouter", envKey: "OPENROUTER_API_KEY", baseURL: "https://openrouter.ai/api/v1", modelos: ["deepseek/deepseek-chat-v3-0324:free", "meta-llama/llama-3.3-70b-instruct:free", "google/gemma-3-27b-it:free"] },
+  // Reserva barata (preço em backend/lib/gastoIa.js: US$ 0,30 por milhão de tokens de entrada e US$ 1,20 de saída no pico).
+  { nome: "deepseek", envKey: "DEEPSEEK_API_KEY", baseURL: "https://api.deepseek.com", modelos: ["deepseek-flash"], pago: true, extra: { thinking: { type: "disabled" } } },
 ];
 
 export const CHAVES_IA_GRATIS = PROVEDORES_GRATIS.map((p) => p.envKey);
@@ -77,7 +84,7 @@ export async function pedirIaGratis(p: PedidoIa, deps: DepsIa = {}): Promise<Res
   const env = deps.env ?? process.env;
   const doFetch = deps.fetchImpl ?? fetch;
   const provedores = provedoresDisponiveis(env);
-  if (!provedores.length) throw new IaIndisponivel(`Nenhuma chave de IA gratuita configurada (${CHAVES_IA_GRATIS.join(", ")}).`);
+  if (!provedores.length) throw new IaIndisponivel(`Nenhuma chave de IA configurada (${CHAVES_IA_GRATIS.join(", ")}).`);
   const tentativas: { provedor: string; modelo: string; status: number | null }[] = [];
 
   for (const prov of provedores) {
@@ -93,6 +100,7 @@ export async function pedirIaGratis(p: PedidoIa, deps: DepsIa = {}): Promise<Res
             max_tokens: p.maxTokens ?? 2500,
             temperature: p.temperatura ?? 0.6,
             ...(p.json ? { response_format: { type: "json_object" } } : {}),
+            ...(prov.extra ?? {}),
           }),
           signal: AbortSignal.timeout(deps.timeoutMs ?? 60_000),
         });
@@ -108,12 +116,12 @@ export async function pedirIaGratis(p: PedidoIa, deps: DepsIa = {}): Promise<Res
         tentativas.push({ provedor: prov.nome, modelo, status });
         if (status === 404 || status === 400 || status === 413 || status === 422) continue; // problema do modelo
         if (status === 503 && prov.nome === "gemini") continue; // sobrecarga é por modelo
-        break; // 401/403/429/5xx: provedor inteiro fora, vai para o próximo
+        break; // 401/402/403/429/5xx: provedor inteiro fora (402 = DeepSeek sem saldo), vai para o próximo
       } catch {
         tentativas.push({ provedor: prov.nome, modelo, status });
         break; // rede/tempo esgotado: próximo provedor
       }
     }
   }
-  throw new IaIndisponivel("Nenhuma IA gratuita respondeu agora (limite do plano gratuito ou serviço fora). Tente mais tarde.", tentativas);
+  throw new IaIndisponivel("Nenhuma IA respondeu agora (limite do plano gratuito, falta de saldo ou serviço fora). Tente mais tarde.", tentativas);
 }
