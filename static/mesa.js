@@ -780,13 +780,15 @@
   window.Mesa = { state, ctx: ctxEditor };
 
   // ── Início ──────────────────────────────────────────────────────────────────
+  // Nunca deixa a tela presa em "Abrindo seu trabalho…": cada etapa tem prazo; passou, o app abre mesmo assim.
+  const comPrazo = (p, ms, fallback) => Promise.race([Promise.resolve(p), new Promise((res) => setTimeout(() => res(fallback), ms))]);
   (async function init() {
     render();
-    const r = await S.iniciar();
-    state.storage = r.estado || { ok: false };
+    const r = await comPrazo(S.iniciar(), 15000, { ok: false, erro: 'O armazenamento do aparelho demorou para abrir.' });
+    state.storage = r.estado || { ok: false, erro: r.erro || null };
     state.migracao = r.migracao || null;
     if (!r.ok) { state.pronto = true; render(); return; }
-    await carregar();
+    try { await comPrazo(carregar(), 20000, null); } catch (e) { console.warn('[mesa] carregar:', e?.message || e); }
     state.pronto = true;
     render();
     // Cópia no servidor: confere estado e sincroniza ao abrir (traz o que foi feito em outro aparelho).

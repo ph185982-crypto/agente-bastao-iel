@@ -301,8 +301,10 @@
     try {
       await abrir();
       const mig = await migrar();
-      await backupDiarioSeNecessario();
-      await pedirPersistencia();
+      // Backup diário e pedido de persistência saem do caminho da tela: se demorarem no celular, não seguram o app
+      // em "Abrindo seu trabalho…". Erro neles só vai para o console.
+      pedirPersistencia().catch((e) => console.warn('[store] persistência:', e?.message || e));
+      backupDiarioSeNecessario().catch((e) => console.warn('[store] backup diário:', e?.message || e));
       return { ok: true, migracao: mig, estado: _okEstado };
     } catch (e) {
       _okEstado.ok = false; _okEstado.erro = String(e?.message || e);
