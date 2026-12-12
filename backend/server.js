@@ -36,6 +36,18 @@ const access = require('./lib/access');
 access.registrarRotas(app);
 // Login único Avanteza ID: fica ANTES da verificação de acesso (é por aqui que o acesso é obtido).
 require('./lib/ssoRota').registrar(app);
+// Erro da tela do app (12/12: a tela ficava em "Abrindo seu trabalho…" no celular e não havia como ver o motivo).
+// Só registra no log do servidor; texto cortado e no máximo 30 por minuto. Fica antes do acesso: com a sessão vencida o
+// erro também chega.
+let _errosCliente = { min: 0, n: 0 };
+app.post('/api/erro-cliente', (req, res) => {
+  const agora = Math.floor(Date.now() / 60000);
+  if (_errosCliente.min !== agora) _errosCliente = { min: agora, n: 0 };
+  if (++_errosCliente.n > 30) return res.status(429).end();
+  const b = req.body || {}; const corta = (x, n) => String(x ?? '').replace(/\s+/g, ' ').slice(0, n);
+  console.error(`[erro-cliente] ${corta(b.onde, 40)} | ${corta(b.mensagem, 300)} | ${corta(b.pilha, 900)} | ${corta(b.tela, 80)} | ${corta(req.headers['user-agent'], 120)}`);
+  res.status(204).end();
+});
 app.use('/api', access.exigeAcesso);
 
 // Routes
