@@ -5,7 +5,7 @@
   const x=()=>window.Mesa.ctx();
   const esc=s=>x().esc(s);
   const MENTE_NOME={ogilvy:'Ogilvy',hopkins:'Hopkins',caples:'Caples',collier:'Collier',schwartz:'Schwartz',halbert:'Halbert',sugarman:'Sugarman',bencivenga:'Bencivenga',kennedy:'Kennedy',bernbach:'Bernbach'};
-  const ui={aba:'prontos',selecionado:null,slides:{},ocupado:null,reprovar:null,motivos:[],detalhe:'',estado:null,experimentos:null,carregando:false,erro:null,source:{modo:'link',url:'',texto:'',formato:'carrossel',estilo:'auto',objetivo:'seguidores'}};
+  const ui={iAprovar:0,saindo:new Set(),aba:'prontos',selecionado:null,slides:{},ocupado:null,reprovar:null,motivos:[],detalhe:'',estado:null,experimentos:null,carregando:false,erro:null,source:{modo:'link',url:'',texto:'',formato:'carrossel',estilo:'auto',objetivo:'seguidores'}};
   const ETAPAS={leitura:'Lendo a matéria',afirmacoes:'Organizando as informações',pesquisa:'Conferindo as fontes',briefing:'Preparando a abordagem',copy:'Escrevendo com a sua voz',auditoria:'Conferindo o conteúdo',foto:'Selecionando as fotos',arte:'Desenhando os slides',motion:'Renderizando o Reel',finalizar:'Finalizando a prévia',publicacao:'Publicando no Instagram'};
   const motivos={texto_longo:'Texto demais',sem_foto:'Quero mais fotos',capa_fraca:'Capa sem impacto',visual:'Mudar o visual',voz:'Não parece comigo',cta:'CTA fraco',tema:'Não gostei do tema',fatos:'Corrigir informação'};
   const padraoNovo=()=>ui.source.formato==='carrossel'&&window.RadarUI?._st?.padrao?.ativo!==false;
@@ -152,17 +152,36 @@
   // Aba Aprovar (pedido do Pedro, 02/12): SÓ os posts prontos para aprovar, um embaixo do outro, cada um com três botões:
   // Postar agora, Agendar e Descartar. Sem título, contadores, abas, agendados, roteiros nem paginação.
   // Post que ainda não passa nos portões não aparece aqui (não dá para aprovar); o motor resolve ou descarta sozinho.
-  function aprovavel(c){const v=versao(c);if(!v)return false;const g=revisar(c);return !g.bloqueios.length&&(c.formato!=='reels'||(c.motion?.estado==='pronto'&&c.motion.hash===v.hash));}
+  // A conferência de qualidade é pesada: guarda o resultado por versão (12/12, a aba Aprovar ficava lenta refazendo tudo a cada toque).
+  const _aprov=new Map();
+  function aprovavel(c){const v=versao(c);if(!v)return false;const k=`${v.id}:${v.hash}:${c.updated_at||''}:${c.status}:${c.motion?.estado||''}:${c.motion?.hash||''}`;const m=_aprov.get(c.id);if(m&&m.k===k)return m.ok;const g=revisar(c);const ok=!g.bloqueios.length&&(c.formato!=='reels'||(c.motion?.estado==='pronto'&&c.motion.hash===v.hash));_aprov.set(c.id,{k,ok});return ok;}
+  // Decisão sem esperar (12/12, Pedro: "difícil de fazer o descarte"): o post sai da tela na hora e o servidor é avisado em
+  // segundo plano; se der erro, ele volta para a fila com o aviso.
+  function decidirFundo(a,c,ctx){
+    const id=c.id;ui.saindo.add(id);ui.erro=null;ctx.render();
+    (async()=>{
+      try{
+        const r=await window.Sync.enviar(c);if(!['igual','enviado'].includes(r.estado))throw new Error('este conteúdo mudou em outro aparelho; atualize a lista');
+        const body=a==='st-descartar-direto'?{acao:'descartar',motivos:[],detalhe:'',hash:versao(c)?.hash}:a==='st-aprovar'?{acao:'aprovar',hash:versao(c)?.hash,agendar:true}:{acao:'aprovar',hash:versao(c)?.hash,agora:true};
+        const reg=await ctx.api(`/api/studio/${encodeURIComponent(id)}/decidir`,{method:'POST',body});
+        await adotar(reg);ui.saindo.delete(id);
+        ctx.toast(a==='st-descartar-direto'?'Descartado.':a==='st-aprovar'?(reg.doc?.agenda?.publicar_em?`Agendado: vai ao ar ${horaDe(reg.doc.agenda.publicar_em)}.`:'Aprovado!'):'Publicando no Instagram agora.');
+      }catch(e){ui.saindo.delete(id);ui.erro=`Não deu para ${a==='st-descartar-direto'?'descartar':'aprovar'} "${String(c.titulo||'').slice(0,40)}": ${e.message}`;ctx.toast(ui.erro);ctx.render();}
+    })();
+  }
   function cartaoSimples(c,pausado){
-    const oc=ui.ocupado||pausado?'disabled':'';const esp=ui.ocupado===c.id?'<span class="es-spin"></span> ':'';
+    const oc=pausado?'disabled':'';const esp='';
     const midia=preview(c).replace(/<p class="st-creditos">[\s\S]*?<\/p>/g,'');
     return `<article class="st-review-card" data-st-card="${esc(c.id)}"><div class="st-card-heading"><h2>${esc(c.titulo)}</h2></div>${c.repost?.conferir_capa?`<p class="st-aviso-capa" style="margin:6px 0;padding:8px 12px;border-radius:10px;background:#FFF4D6;color:#5C4400;font-size:14px">Confira o vídeo antes de aprovar: ele passou só pelo filtro da legenda${c.repost?.conferir_fala?' e é de página estrangeira (veja se dá para entender sem a fala)':''}.</p>`:''}${midia}
-      <div class="st-decisionbar st-decisionbar-top"><button class="st-approve" data-action="st-publicar-agora" data-id="${esc(c.id)}" ${oc}>${esp}Postar agora</button><button class="st-agendar" data-action="st-aprovar" data-id="${esc(c.id)}" ${oc}>${esp}Agendar</button><button class="st-reject st-descartar-btn" data-action="st-descartar-direto" data-id="${esc(c.id)}" ${ui.ocupado?'disabled':''}>Descartar</button></div></article>`;
+      <div class="st-decisionbar st-decisionbar-top"><button class="st-approve" data-action="st-publicar-agora" data-id="${esc(c.id)}" ${oc}>${esp}Postar agora</button><button class="st-agendar" data-action="st-aprovar" data-id="${esc(c.id)}" ${oc}>${esp}Agendar</button><button class="st-reject st-descartar-btn" data-action="st-descartar-direto" data-id="${esc(c.id)}">Descartar</button></div></article>`;
   }
   function render(){
     const pausado=!!original._st.config?.publish_paused;
-    const lista=prontos().filter(aprovavel);
-    return `<div class="st-app st-aprovar-simples">${ui.erro?`<div class="es-warn" role="status">${esc(ui.erro)}</div>`:''}${pausado?'<div class="es-warn" role="status">Publicações pausadas: Postar agora e Agendar voltam quando você retomar.</div>':''}${lista.map((c)=>cartaoSimples(c,pausado)).join('')||'<p class="st-preparing-note">Nenhum post para aprovar agora.</p>'}</div>${modal()}`;
+    // Um post por vez, ocupando a tela (12/12: com todos de uma vez a aba ficava lenta e a prévia descentralizada).
+    const lista=prontos().filter(c=>!ui.saindo.has(c.id)).filter(aprovavel);
+    const i=Math.max(0,Math.min(ui.iAprovar,lista.length-1));ui.iAprovar=i;const atual=lista[i];
+    const topo=lista.length?`<div class="st-ap-topo"><button data-action="st-ap-ant" ${i?'':'disabled'} aria-label="Post anterior">‹</button><span>${i+1} de ${lista.length}</span><button data-action="st-ap-prox" ${i<lista.length-1?'':'disabled'} aria-label="Próximo post">›</button></div>`:'';
+    return `<div class="st-app st-aprovar-simples st-um-por-vez">${ui.erro?`<div class="es-warn" role="status">${esc(ui.erro)}</div>`:''}${pausado?'<div class="es-warn" role="status">Publicações pausadas: Postar agora e Agendar voltam quando você retomar.</div>':''}${topo}${atual?cartaoSimples(atual,pausado):'<p class="st-preparing-note">Nenhum post para aprovar agora.</p>'}</div>${modal()}`;
   }
   function modeloCriacao(){
     const gm=window.GrowthModel,s=ui.source,p=gm.plano(s.formato,s.objetivo);
@@ -197,6 +216,8 @@
     if(!a.startsWith('st-'))return original.acao(a,el,ctx);
     if(a.startsWith('st-link-'))return window.StudioVideo.action(a,el);
     const id=el.dataset.id;const c=id?ctx.state.contents.find(c=>c.id===id):null;
+    if(a==='st-ap-ant'||a==='st-ap-prox'){ui.iAprovar=Math.max(0,ui.iAprovar+(a==='st-ap-prox'?1:-1));ctx.render();window.scrollTo?.({top:0});return true;}
+    if(c&&['st-descartar-direto','st-aprovar','st-publicar-agora'].includes(a)&&el.closest('.st-um-por-vez')){decidirFundo(a,c,ctx);return true;}
     try{
       switch(a){
         case 'st-criar':ctx.state.tab='mesa';ctx.state.sub=null;ctx.render();return true;
@@ -293,7 +314,7 @@
   root.addEventListener('scroll',e=>{const el=e.target;if(!el.dataset?.stCarousel)return;const id=el.dataset.stCarousel;const i=Math.round(el.scrollLeft/el.clientWidth);ui.slides[id]=i;const counter=root.querySelector(`[data-st-counter="${CSS.escape(id)}"]`);if(counter)counter.textContent=`${i+1}/${el.children.length}`;el.parentElement.querySelectorAll('.st-dots button').forEach((b,n)=>b.setAttribute('aria-current',String(n===i)));},true);
   root.addEventListener('keydown',e=>{const d=root.querySelector('[role="dialog"]');if(!d)return;if(e.key==='Escape'){ui.reprovar=null;x().render();}if(e.key==='Tab'){const els=[...d.querySelectorAll('button:not(:disabled),textarea')];const first=els[0],last=els.at(-1);if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}}});
   const oldApos=window.MesaEditor.aposRender;window.MesaEditor.aposRender=(root,...args)=>{oldApos(root,...args);aposRender(root);};
-  window.MesaCentral={...original,render,acao,carregar:async(...args)=>{await original.carregar(...args);await atualizar({silencioso:true});},badge:()=>prontos().filter(aprovavel).length};
+  window.MesaCentral={...original,render,acao,carregar:async(...args)=>{await original.carregar(...args);await atualizar({silencioso:true});},badge:()=>prontos().filter(c=>!ui.saindo.has(c.id)).filter(aprovavel).length};
   window.StudioMobile={telaCriar,perfil,atualizar,ui,monitorar,roteiros};
   window.Mesa.state.tab='central';
   setTimeout(()=>{original.carregar(x()).catch(()=>{});atualizar({silencioso:true});x().api('/api/studio/experimentos').then(d=>{ui.experimentos=d;}).catch(()=>{});},1200);
