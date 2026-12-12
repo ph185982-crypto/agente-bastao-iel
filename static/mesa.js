@@ -564,7 +564,23 @@
     return ['ok', 'Conectado ao servidor'];
   }
 
+  // Erro na tela: em vez de ficar parado em "Abrindo seu trabalho…", mostra o que houve com um botão de recarregar e manda o
+  // erro para o log do servidor (12/12).
+  let _erroMostrado = false;
+  function mostrarErroTela(onde, e) {
+    const msg = String(e?.message || e || 'erro desconhecido'); const pilha = String(e?.stack || '').split('\n').slice(0, 6).join(' ⏎ ');
+    try { fetch('/api/erro-cliente', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ onde, mensagem: msg, pilha, tela: `${state.tab}:${state.sub || ''}` }) }).catch(() => {}); } catch { /* sem rede */ }
+    console.error('[mesa]', onde, e);
+    if (_erroMostrado && onde !== 'render') return;
+    _erroMostrado = true;
+    root.innerHTML = `<main class="es-main"><div class="es-card" style="margin:24px 16px;padding:18px"><div class="es-label">A tela não abriu</div><p class="es-text" style="margin:8px 0">Algo deu erro ao desenhar esta tela. O erro já foi enviado para correção.</p><p class="es-text" style="font-size:12px;opacity:.7;word-break:break-word">${esc(msg).slice(0, 240)}</p><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="es-btn primary" onclick="location.reload()">Recarregar</button><button class="es-btn" onclick="try{localStorage.setItem('pico_tab','central')}catch(e){};location.href=location.pathname+'?tab=central'">Abrir em Aprovar</button></div></div></main>`;
+  }
+  window.addEventListener('error', (ev) => { if (!state.pronto) mostrarErroTela('window', ev.error || ev.message); });
+  window.addEventListener('unhandledrejection', (ev) => { if (!state.pronto) mostrarErroTela('promessa', ev.reason); });
   function render() {
+    try { renderTela(); } catch (e) { mostrarErroTela('render', e); }
+  }
+  function renderTela() {
     if (!state.pronto) { root.innerHTML = '<main class="es-main"><div class="es-empty-day">Abrindo seu trabalho…</div></main>'; return; }
     const scroll = root.querySelector('.es-main')?.scrollTop || 0;
     if (ultimaTela) scrollDasTelas.set(ultimaTela, scroll);
@@ -782,9 +798,9 @@
   // ── Início ──────────────────────────────────────────────────────────────────
   // Nunca deixa a tela presa em "Abrindo seu trabalho…": cada etapa tem prazo; passou, o app abre mesmo assim.
   const comPrazo = (p, ms, fallback) => Promise.race([Promise.resolve(p), new Promise((res) => setTimeout(() => res(fallback), ms))]);
-  (async function init() {
+  (async function init() { try {
     render();
-    const r = await comPrazo(S.iniciar(), 15000, { ok: false, erro: 'O armazenamento do aparelho demorou para abrir.' });
+    const r = await comPrazo(Promise.resolve().then(() => S.iniciar()), 15000, { ok: false, erro: 'O armazenamento do aparelho demorou para abrir.' });
     state.storage = r.estado || { ok: false, erro: r.erro || null };
     state.migracao = r.migracao || null;
     if (!r.ok) { state.pronto = true; render(); return; }
@@ -795,5 +811,5 @@
     carregarSync().then(() => { render(); if (state.servidor?.configurado) sincronizar(); }).catch(() => {});
     window.addEventListener('pico-sync', async (ev) => { if (window.Sync) { state.syncMeta[ev.detail.id] = (await window.Sync.meta(ev.detail.id)) || {}; } });
     api('/api/account').then((x) => { state.conta = { ...state.conta, esperado: x.esperado, ambiente: x.ambiente_com_problema }; render(); }).catch(() => {});
-  })();
+  } catch (e) { state.pronto = true; mostrarErroTela('init', e); } })();
 })();
