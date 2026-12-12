@@ -93,16 +93,33 @@
         if (!tem('memory')) db.createObjectStore('memory', { keyPath: 'id' });
         if (!tem('settings')) db.createObjectStore('settings');
       };
-      req.onsuccess = () => { _db = req.result; _db.onversionchange = () => { _db.close(); _db = null; }; resolve(_db); };
+      req.onsuccess = () => {
+        const db = req.result; _db = db;
+        db.onversionchange = () => { db.close(); if (_db === db) _db = null; };
+        // O Safari do iPhone fecha a conexão sozinho (app em segundo plano): esquece a conexão para reabrir na próxima vez.
+        db.onclose = () => { if (_db === db) _db = null; };
+        resolve(db);
+      };
       req.onerror = () => { _okEstado = { ok: false, erro: String(req.error?.message || req.error), persistente: false }; reject(req.error); };
       req.onblocked = () => reject(new Error('Feche as outras abas do app para atualizar o armazenamento.'));
     });
   }
 
+  // 12/12: no iPhone a conexão pode estar fechando ("The database connection is closing"). Reabre e tenta de novo uma vez.
+  const conexaoFechada = (e) => e && (e.name === 'InvalidStateError' || /connection is clos|database.*clos/i.test(String(e.message || e)));
   async function tx(store, mode, fn) {
+    try { return await tx1(store, mode, fn); } catch (e) {
+      if (!conexaoFechada(e)) throw e;
+      try { _db?.close(); } catch {}
+      _db = null;
+      return tx1(store, mode, fn);
+    }
+  }
+  async function tx1(store, mode, fn) {
     const db = await abrir();
     return new Promise((resolve, reject) => {
-      const t = db.transaction(store, mode);
+      let t;
+      try { t = db.transaction(store, mode); } catch (e) { reject(e); return; }
       let out;
       try { out = fn(t.objectStore(store)); } catch (e) { reject(e); return; }
       t.oncomplete = () => resolve(out && 'result' in out ? out.result : out);

@@ -164,7 +164,8 @@
         const r=await window.Sync.enviar(c);if(!['igual','enviado'].includes(r.estado))throw new Error('este conteúdo mudou em outro aparelho; atualize a lista');
         const body=a==='st-descartar-direto'?{acao:'descartar',motivos:[],detalhe:'',hash:versao(c)?.hash}:a==='st-aprovar'?{acao:'aprovar',hash:versao(c)?.hash,agendar:true}:{acao:'aprovar',hash:versao(c)?.hash,agora:true};
         const reg=await ctx.api(`/api/studio/${encodeURIComponent(id)}/decidir`,{method:'POST',body});
-        await adotar(reg);ui.saindo.delete(id);
+        // O servidor já decidiu: se a cópia local do aparelho falhar, o post continua fora da fila (não volta com erro).
+        try{await adotar(reg);ui.saindo.delete(id);}catch(e2){console.warn('adotar',e2);}
         ctx.toast(a==='st-descartar-direto'?'Descartado.':a==='st-aprovar'?(reg.doc?.agenda?.publicar_em?`Agendado: vai ao ar ${horaDe(reg.doc.agenda.publicar_em)}.`:'Aprovado!'):'Publicando no Instagram agora.');
       }catch(e){ui.saindo.delete(id);ui.erro=`Não deu para ${a==='st-descartar-direto'?'descartar':'aprovar'} "${String(c.titulo||'').slice(0,40)}": ${e.message}`;ctx.toast(ui.erro);ctx.render();}
     })();
@@ -172,7 +173,7 @@
   function cartaoSimples(c,pausado){
     const oc=pausado?'disabled':'';const esp='';
     const midia=preview(c).replace(/<p class="st-creditos">[\s\S]*?<\/p>/g,'');
-    return `<article class="st-review-card" data-st-card="${esc(c.id)}"><div class="st-card-heading"><h2>${esc(c.titulo)}</h2></div>${c.repost?.conferir_capa?`<p class="st-aviso-capa" style="margin:6px 0;padding:8px 12px;border-radius:10px;background:#FFF4D6;color:#5C4400;font-size:14px">Confira o vídeo antes de aprovar: ele passou só pelo filtro da legenda${c.repost?.conferir_fala?' e é de página estrangeira (veja se dá para entender sem a fala)':''}.</p>`:''}${midia}
+    return `<article class="st-review-card" data-st-card="${esc(c.id)}"><div class="st-card-heading"><h2>${esc(c.titulo)}</h2></div>${c.repost?.conferir_capa?`<p class="st-aviso-capa" style="margin:6px 0;padding:8px 12px;border-radius:10px;background:#FFF4D6;color:#5C4400;font-size:14px">Confira o vídeo${c.repost?.conferir_fala?' · página estrangeira':''}</p>`:''}${midia}
       <div class="st-decisionbar st-decisionbar-top"><button class="st-approve" data-action="st-publicar-agora" data-id="${esc(c.id)}" ${oc}>${esp}Postar agora</button><button class="st-agendar" data-action="st-aprovar" data-id="${esc(c.id)}" ${oc}>${esp}Agendar</button><button class="st-reject st-descartar-btn" data-action="st-descartar-direto" data-id="${esc(c.id)}">Descartar</button></div></article>`;
   }
   function render(){
