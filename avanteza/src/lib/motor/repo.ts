@@ -90,8 +90,10 @@ async function tarefasDosServicos(serviceIds: string[]): Promise<Map<string, Tar
 
 export interface Pessoa { id: string; email: string; name: string | null; role: string; delivery_roles: string[] }
 
+/** Quem pode receber tarefa: administrador, membro e operador ativos. O revisor só lê (ex.: a conta de revisão da Shopee) e não
+ *  aparece nos filtros de pessoa nem na escolha de responsável; usuário desativado em /usuarios também some. */
 export async function listarEquipe(): Promise<Pessoa[]> {
-  return rawQuery<Pessoa>("select id, email, name, role, delivery_roles from avanteza.admins where role <> 'client' and active order by coalesce(name, email)");
+  return rawQuery<Pessoa>("select id, email, name, role, delivery_roles from avanteza.admins where role in ('admin','member','operador') and active order by coalesce(name, email)");
 }
 
 export async function idDoUsuario(email: string): Promise<string | null> {
