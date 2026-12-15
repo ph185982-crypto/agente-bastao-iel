@@ -347,6 +347,11 @@ test("rotina do blog: respeita posts por dia, é idempotente no dia e só public
   const pouco = await rotinaBlog({ ...deps, baixar: async () => [] });
   assert.equal(pouco.gerados, 0);
   assert.match(pouco.erro!, /Poucas notícias/);
+  const falhas = await rawQuery<{ titulo: string; corpo: string }>("select titulo, corpo from avanteza.notificacoes where tipo = 'blog_motor_falhou'");
+  assert.equal(falhas.length, 1, "falha sem nenhum post avisa no sino");
+  assert.match(falhas[0].corpo, /Poucas notícias/);
+  await rotinaBlog({ ...deps, baixar: async () => [] });
+  assert.equal((await rawQuery("select 1 from avanteza.notificacoes where tipo = 'blog_motor_falhou'")).length, 1, "um aviso por dia");
   assert.equal((await postsPublicados()).length, 1, "com a chave ligada pelo dono, publica sozinho");
   await salvarConfigBlog({ ...cfg, motorAtivo: false }, "dono@avanteza.test");
   assert.equal((await rotinaBlog(deps)).pulado, "motor desligado");
