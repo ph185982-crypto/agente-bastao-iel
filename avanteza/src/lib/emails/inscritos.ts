@@ -41,7 +41,7 @@ export type ResultadoInscricao = { ok: true; estado: "confirmar" | "ja_ativo" | 
 
 /**
  * Inscrição pelo formulário do blog. A resposta é a mesma para e-mail novo e repetido (não revela quem já está na lista).
- * Sem envio configurado (MKT_EMAIL_FROM), a pessoa entra como "pendente" e fica aguardando: nada é ativado sem confirmação.
+ * Sem envio configurado (RESEND_API_KEY), a pessoa entra como "pendente" e fica aguardando: nada é ativado sem confirmação.
  */
 export async function inscrever(dados: { email: unknown; nome?: unknown; origem?: string }, deps: DepsInscricao = {}): Promise<ResultadoInscricao> {
   const email = normalizarEmail(dados.email);

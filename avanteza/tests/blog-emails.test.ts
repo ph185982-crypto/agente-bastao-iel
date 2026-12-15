@@ -13,7 +13,7 @@ import { markdownParaHtml, markdownParaTexto, minutosDeLeitura } from "../src/li
 import { slugDe, criarPost, publicarPost, postPublicado, postsPublicados, editarPost, mudarStatusPost, validarPost } from "../src/lib/blog/posts";
 import { adicionarFonte, coletarNoticias, gerarPost, limparCorpo, rotinaBlog, salvarConfigBlog, lerConfigBlog, listarFontes, promptDoPost } from "../src/lib/blog/motor";
 import { montarEmail } from "../src/lib/emails/modelo";
-import { criarEnviadorResend, limiteDiario, pendenciasDeEnvio, type EmailMarketing, type ResultadoEnvio } from "../src/lib/emails/provedor";
+import { criarEnviadorResend, limiteDiario, pendenciasDeEnvio, remetenteMarketing, type EmailMarketing, type ResultadoEnvio } from "../src/lib/emails/provedor";
 import { confirmar, contarInscritos, importarInscritos, inscrever, marcarProblema, normalizarEmail, sair } from "../src/lib/emails/inscritos";
 import { agendarCampanha, cancelarCampanha, criarCampanha, criarCampanhaDoPost, deveFrear, enviarTeste, obterCampanha, processarFila, saldoDoDia, RESERVA_CONFIRMACOES } from "../src/lib/emails/campanhas";
 import { assinaturaValida, tratarEvento } from "../src/lib/emails/webhook";
@@ -179,14 +179,20 @@ test("modelo do e-mail: escapa assunto, traz botão, link de saída e versão em
   assert.equal(montarEmail({ assunto: "Assunto", corpoMd: "x", botao: { texto: "b", url: "javascript:alert(1)" }, sairUrl: "https://a.b/s" }).html.includes("javascript:"), false);
 });
 
-test("provedor: sem MKT_EMAIL_FROM não envia (nunca usa o remetente dos alertas); cabeçalhos de saída com um clique", async () => {
-  assert.deepEqual(pendenciasDeEnvio({ RESEND_API_KEY: "x", ALERT_EMAIL_FROM: "alertas@avanteza.com.br" } as unknown as NodeJS.ProcessEnv), ["MKT_EMAIL_FROM"]);
-  assert.deepEqual(pendenciasDeEnvio({} as NodeJS.ProcessEnv), ["RESEND_API_KEY", "MKT_EMAIL_FROM"]);
+test("provedor: sem MKT_EMAIL_FROM usa novidades@ (nunca o remetente dos alertas); sem chave não envia; cabeçalhos de saída com um clique", async () => {
+  const soChave = { RESEND_API_KEY: "x", ALERT_EMAIL_FROM: "Avanteza <alertas@avanteza.com.br>" } as unknown as NodeJS.ProcessEnv;
+  assert.deepEqual(pendenciasDeEnvio(soChave), []);
+  assert.equal(remetenteMarketing(soChave), "Avanteza <novidades@avanteza.com.br>");
+  assert.equal(remetenteMarketing({ MKT_EMAIL_FROM: "Avanteza <news@news.avanteza.com.br>" } as unknown as NodeJS.ProcessEnv), "Avanteza <news@news.avanteza.com.br>");
+  assert.deepEqual(pendenciasDeEnvio({} as NodeJS.ProcessEnv), ["RESEND_API_KEY"]);
+  let deFrom = "";
+  await criarEnviadorResend({ env: soChave, fetchImpl: (async (_u: string, init: RequestInit) => { deFrom = JSON.parse(String(init.body)).from; return new Response(JSON.stringify({ id: "x" })); }) as unknown as typeof fetch })({ para: "a@b.com", assunto: "s", html: "h", texto: "t" });
+  assert.equal(deFrom, "Avanteza <novidades@avanteza.com.br>");
   assert.equal(limiteDiario({} as NodeJS.ProcessEnv), 100);
   assert.equal(limiteDiario({ MKT_EMAIL_LIMITE_DIA: "3000" } as unknown as NodeJS.ProcessEnv), 3000);
   let chamou = 0;
-  const semFrom = criarEnviadorResend({ env: { RESEND_API_KEY: "x", ALERT_EMAIL_FROM: "alertas@avanteza.com.br" } as unknown as NodeJS.ProcessEnv, fetchImpl: (async () => { chamou++; return new Response("{}"); }) as unknown as typeof fetch });
-  assert.equal((await semFrom({ para: "a@b.com", assunto: "s", html: "h", texto: "t" })).ok, false);
+  const semChave = criarEnviadorResend({ env: { ALERT_EMAIL_FROM: "alertas@avanteza.com.br" } as unknown as NodeJS.ProcessEnv, fetchImpl: (async () => { chamou++; return new Response("{}"); }) as unknown as typeof fetch });
+  assert.equal((await semChave({ para: "a@b.com", assunto: "s", html: "h", texto: "t" })).ok, false);
   assert.equal(chamou, 0);
 
   let corpo: Record<string, unknown> = {};
@@ -362,7 +368,7 @@ test("fila: só inscritos ativos, uma vez por pessoa, limite diário, freio por 
   const enviar = async (m: EmailMarketing): Promise<ResultadoEnvio> => { enviados.push(m); return { ok: true, id: `em_${enviados.length}` }; };
 
   const c = await criarCampanha({ assunto: "Novidades da semana", corpoMd: "Olá, veja o que mudou para a sua empresa nesta semana.", por: "dono@avanteza.test" });
-  assert.match((await agendarCampanha(c.id, new Date(), "dono@avanteza.test", {} as NodeJS.ProcessEnv)).erro!, /MKT_EMAIL_FROM/, "sem remetente de marketing não agenda");
+  assert.match((await agendarCampanha(c.id, new Date(), "dono@avanteza.test", {} as NodeJS.ProcessEnv)).erro!, /RESEND_API_KEY/, "sem chave da Resend não agenda");
   assert.equal((await enviarTeste(c.id, "dono@avanteza.test", { enviar })).ok, true);
   assert.match(enviados[0].assunto, /^\[Teste\] /);
   enviados.length = 0;
