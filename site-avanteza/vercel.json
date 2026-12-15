@@ -1,0 +1,10 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "rewrites": [
+    { "source": "/blog", "destination": "https://app.avanteza.com.br/blog" },
+    { "source": "/blog/:path*", "destination": "https://app.avanteza.com.br/blog/:path*" },
+    { "source": "/api/blog/:path*", "destination": "https://app.avanteza.com.br/api/blog/:path*" },
+    { "source": "/_next/:path*", "destination": "https://app.avanteza.com.br/_next/:path*" },
+    { "source": "/icon.svg", "destination": "https://app.avanteza.com.br/icon.svg" }
+  ]
+}

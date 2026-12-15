@@ -2,3 +2,4 @@ User-agent: *
 Allow: /
 
 Sitemap: https://avanteza.com.br/sitemap.xml
+Sitemap: https://avanteza.com.br/blog/sitemap.xml
