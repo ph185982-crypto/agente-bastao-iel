@@ -55,8 +55,12 @@ function paraPost(l: Linha): Post {
 }
 
 /** Endereço público do blog. `BLOG_URL` troca para o domínio do site (ex.: https://avanteza.com.br/blog) quando a reescrita existir. */
-export function blogUrl(): string {
-  return (envOptional("BLOG_URL") ?? `${appUrl()}/blog`).replace(/\/$/, "");
+/** Endereço público do blog. Em produção é o do site (avanteza.com.br/blog, que repassa para cá), para o Google contar
+ *  os posts a favor do site; nas prévias e nos testes, o da própria Central. `BLOG_URL` vale acima de tudo. */
+export const BLOG_URL_SITE = "https://avanteza.com.br/blog";
+export function blogUrl(env: NodeJS.ProcessEnv = process.env): string {
+  const padrao = env.VERCEL_ENV === "production" ? BLOG_URL_SITE : `${appUrl()}/blog`;
+  return (envOptional("BLOG_URL") ?? padrao).replace(/\/$/, "");
 }
 export function urlDoPost(slug: string): string {
   return `${blogUrl()}/${slug}`;
