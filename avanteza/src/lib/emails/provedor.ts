@@ -1,7 +1,7 @@
 // Envio dos e-mails de MARKETING (newsletter). Separado dos alertas de propósito:
-//   - remetente próprio em `MKT_EMAIL_FROM` (ex.: "Avanteza <novidades@news.avanteza.com.br>"), de preferência num
-//     subdomínio só de marketing, para um problema aqui não derrubar os e-mails de alerta e de acesso dos clientes;
-//   - sem `MKT_EMAIL_FROM` nada é enviado (não cai no remetente dos alertas por conta própria);
+//   - remetente próprio da newsletter: `MKT_EMAIL_FROM` ou, sem ela, `REMETENTE_PADRAO` (novidades@avanteza.com.br, no
+//     domínio já verificado na Resend pelos alertas). Nunca usa o endereço dos alertas (alertas@). Um subdomínio só de
+//     marketing em `MKT_EMAIL_FROM` protege ainda mais a reputação dos e-mails de alerta e de acesso dos clientes;
 //   - limite diário em `MKT_EMAIL_LIMITE_DIA` (padrão 100 = plano gratuito da Resend). A fila respeita esse teto.
 // Só para quem se inscreveu: a política da Resend proíbe lista comprada ou raspada (conta encerrada sem aviso).
 import { envOptional } from "@/lib/env";
@@ -27,8 +27,11 @@ export interface ResultadoEnvio {
 
 export type Enviador = (m: EmailMarketing) => Promise<ResultadoEnvio>;
 
-export function remetenteMarketing(env: NodeJS.ProcessEnv = process.env): string | null {
-  return env.MKT_EMAIL_FROM && env.MKT_EMAIL_FROM.includes("@") ? env.MKT_EMAIL_FROM : null;
+/** Remetente da newsletter quando `MKT_EMAIL_FROM` não existe (decisão do dono, 15/12/2026: funcionar sem mais variáveis). */
+export const REMETENTE_PADRAO = "Avanteza <novidades@avanteza.com.br>";
+
+export function remetenteMarketing(env: NodeJS.ProcessEnv = process.env): string {
+  return env.MKT_EMAIL_FROM && env.MKT_EMAIL_FROM.includes("@") ? env.MKT_EMAIL_FROM : REMETENTE_PADRAO;
 }
 
 export function limiteDiario(env: NodeJS.ProcessEnv = process.env): number {
@@ -40,7 +43,6 @@ export function limiteDiario(env: NodeJS.ProcessEnv = process.env): number {
 export function pendenciasDeEnvio(env: NodeJS.ProcessEnv = process.env): string[] {
   const falta: string[] = [];
   if (!env.RESEND_API_KEY) falta.push("RESEND_API_KEY");
-  if (!remetenteMarketing(env)) falta.push("MKT_EMAIL_FROM");
   return falta;
 }
 
@@ -53,7 +55,7 @@ export function criarEnviadorResend(deps: { env?: NodeJS.ProcessEnv; fetchImpl?:
   const doFetch = deps.fetchImpl ?? fetch;
   return async (m) => {
     const from = remetenteMarketing(env);
-    if (!env.RESEND_API_KEY || !from) return { ok: false, erro: "Envio de marketing não configurado." };
+    if (!env.RESEND_API_KEY) return { ok: false, erro: "Envio de marketing não configurado." };
     const headers: Record<string, string> = {};
     if (m.sairUrl) {
       headers["List-Unsubscribe"] = `<${m.sairUrl}>`;
