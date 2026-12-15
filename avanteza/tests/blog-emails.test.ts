@@ -27,14 +27,41 @@ function respostaIa(conteudo: string, status = 200): Response {
 // ─── IA gratuita ─────────────────────────────────────────────────────────────
 
 test("IA do blog: gratuitas primeiro e DeepSeek por último (único pago); Anthropic e OpenAI fora; sem chave fica desligada", async () => {
-  assert.deepEqual(PROVEDORES_GRATIS.map((p) => p.nome), ["groq", "gemini", "cerebras", "openrouter", "deepseek"]);
-  assert.deepEqual(PROVEDORES_GRATIS.filter((p) => p.pago).map((p) => p.nome), ["deepseek"], "o único pago é o DeepSeek, e fica por último");
+  assert.deepEqual(PROVEDORES_GRATIS.map((p) => p.nome), ["groq", "gemini", "cerebras", "openrouter", "deepseek", "vercel-gateway"]);
+  assert.deepEqual(PROVEDORES_GRATIS.filter((p) => p.pago).map((p) => p.nome), ["deepseek", "vercel-gateway"], "os pagos (DeepSeek direto e pelo gateway) ficam por último");
+  assert.ok(PROVEDORES_GRATIS.find((p) => p.nome === "vercel-gateway")!.modelos.every((m) => m.startsWith("deepseek/")), "no gateway só DeepSeek");
   const fonte = readFileSync(new URL("../src/lib/blog/ia.ts", import.meta.url), "utf8");
   assert.ok(!/api\.anthropic\.com|api\.openai\.com|ANTHROPIC_API_KEY|OPENAI_API_KEY/i.test(fonte), "Anthropic e OpenAI não entram na IA do blog");
   assert.ok(PROVEDORES_GRATIS.find((p) => p.nome === "openrouter")!.modelos.every((m) => m.endsWith(":free")), "no OpenRouter só modelos :free");
   assert.equal(iaGratuitaLigada({} as NodeJS.ProcessEnv), false);
   assert.equal(iaGratuitaLigada({ ANTHROPIC_API_KEY: "x" } as unknown as NodeJS.ProcessEnv), false, "chave paga não liga o motor do blog");
   await assert.rejects(() => pedirIaGratis({ sistema: "s", usuario: "u" }, { env: {} as NodeJS.ProcessEnv }), IaIndisponivel);
+});
+
+test("IA do blog na Vercel sem chave nenhuma: usa o AI Gateway com o token OIDC; sem token ou sem crédito (402) não trava", async () => {
+  const naVercel = { VERCEL: "1" } as unknown as NodeJS.ProcessEnv;
+  assert.equal(iaGratuitaLigada(naVercel), true);
+  const chamadas: { url: string; modelo: string; auth: string | null }[] = [];
+  const fetchImpl = (async (url: string, init: RequestInit) => {
+    chamadas.push({ url: String(url), modelo: JSON.parse(String(init.body)).model, auth: new Headers(init.headers).get("authorization") });
+    return respostaIa("texto");
+  }) as unknown as typeof fetch;
+  const r = await pedirIaGratis({ sistema: "s", usuario: "u" }, { env: naVercel, fetchImpl, tokenOidc: () => "oidc-do-pedido" });
+  assert.deepEqual(r, { texto: "texto", provedor: "vercel-gateway", modelo: "deepseek/deepseek-v3.2" });
+  assert.equal(chamadas[0].url, "https://ai-gateway.vercel.sh/v1/chat/completions");
+  assert.equal(chamadas[0].auth, "Bearer oidc-do-pedido");
+
+  chamadas.length = 0;
+  await assert.rejects(() => pedirIaGratis({ sistema: "s", usuario: "u" }, { env: naVercel, fetchImpl, tokenOidc: () => null }), IaIndisponivel);
+  assert.equal(chamadas.length, 0, "sem token OIDC nem chama o gateway");
+
+  const semCredito = (async () => new Response("{}", { status: 402 })) as unknown as typeof fetch;
+  await assert.rejects(() => pedirIaGratis({ sistema: "s", usuario: "u" }, { env: naVercel, fetchImpl: semCredito, tokenOidc: () => "t" }), IaIndisponivel);
+
+  // Com a chave do DeepSeek também configurada, o DeepSeek direto vem antes do gateway.
+  chamadas.length = 0;
+  await pedirIaGratis({ sistema: "s", usuario: "u" }, { env: { VERCEL: "1", DEEPSEEK_API_KEY: "k" } as unknown as NodeJS.ProcessEnv, fetchImpl, tokenOidc: () => "t" });
+  assert.equal(chamadas[0].url, "https://api.deepseek.com/chat/completions");
 });
 
 test("IA gratuita: cai para o próximo modelo em 404, pula o provedor em 429 e usa o primeiro que responde", async () => {

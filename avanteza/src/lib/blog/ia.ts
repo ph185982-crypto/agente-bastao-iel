@@ -3,7 +3,9 @@
 // Mesma ideia do Estúdio (backend/lib/llm.js): uma cascata de provedores no formato da API de chat da OpenAI. Primeiro os
 // que têm plano gratuito (pedido do dono, 12/2026: "sem pagar API de IA"); por último o DeepSeek, que o dono já paga
 // (11/12/2026: "eu pago a API DeepSeek"), cobrado por token e com o raciocínio desligado para gastar menos. Só entra na
-// fila quem tem chave configurada. A Anthropic e a OpenAI do resto da Central ficam de fora de propósito. Sem nenhuma
+// fila quem tem chave configurada. Na Vercel, o AI Gateway da própria Vercel entra sem chave nenhuma (token OIDC que a
+// Vercel põe em cada pedido; 15/12/2026, o dono pediu para resolver "pelo conector da Vercel"), cobrado nos créditos de IA do
+// time; sem crédito ele responde 402 e a cascata segue. A Anthropic e a OpenAI do resto da Central ficam de fora de propósito. Sem nenhuma
 // chave, `iaGratuitaLigada()` devolve false e o motor só coleta as manchetes: os posts ficam para escrever à mão.
 //
 // Nunca registre a resposta de erro do provedor em log (pode ecoar chave ou conteúdo).
@@ -18,6 +20,8 @@ export interface ProvedorGratis {
   pago?: boolean;
   /** Campos a mais no pedido (ex.: desligar o raciocínio). */
   extra?: Record<string, unknown>;
+  /** Na Vercel, entra sem `envKey` usando o token OIDC do pedido (AI Gateway). */
+  oidc?: boolean;
 }
 
 // Modelos medidos no Estúdio em 30/10/2026. Erro de modelo (404/400/413) cai para o próximo; 401/429/5xx pula o provedor.
@@ -28,12 +32,26 @@ export const PROVEDORES_GRATIS: ProvedorGratis[] = [
   { nome: "openrouter", envKey: "OPENROUTER_API_KEY", baseURL: "https://openrouter.ai/api/v1", modelos: ["deepseek/deepseek-chat-v3-0324:free", "meta-llama/llama-3.3-70b-instruct:free", "google/gemma-3-27b-it:free"] },
   // Reserva barata (preço em backend/lib/gastoIa.js: US$ 0,30 por milhão de tokens de entrada e US$ 1,20 de saída no pico).
   { nome: "deepseek", envKey: "DEEPSEEK_API_KEY", baseURL: "https://api.deepseek.com", modelos: ["deepseek-flash"], pago: true, extra: { thinking: { type: "disabled" } } },
+  // DeepSeek pelo AI Gateway da Vercel (US$ 0,62/0,13 por milhão de tokens de entrada em 15/12/2026). Modelos sem raciocínio
+  // primeiro, para o limite de tokens ir todo para o texto.
+  { nome: "vercel-gateway", envKey: "AI_GATEWAY_API_KEY", oidc: true, baseURL: "https://ai-gateway.vercel.sh/v1", modelos: ["deepseek/deepseek-v3.2", "deepseek/deepseek-v4-flash"], pago: true },
 ];
 
 export const CHAVES_IA_GRATIS = PROVEDORES_GRATIS.map((p) => p.envKey);
 
+/** Roda dentro da Vercel (lá o token OIDC chega em cada pedido). */
+function naVercel(env: NodeJS.ProcessEnv): boolean {
+  return env.VERCEL === "1" || Boolean(env.VERCEL_OIDC_TOKEN);
+}
+
 export function provedoresDisponiveis(env: NodeJS.ProcessEnv = process.env): ProvedorGratis[] {
-  return PROVEDORES_GRATIS.filter((p) => Boolean(env[p.envKey]));
+  return PROVEDORES_GRATIS.filter((p) => Boolean(env[p.envKey]) || (p.oidc === true && naVercel(env)));
+}
+
+/** Token OIDC do pedido atual na Vercel (o mesmo que o pacote @vercel/oidc lê), ou da variável em desenvolvimento. */
+export function tokenOidcVercel(env: NodeJS.ProcessEnv = process.env): string | null {
+  const ctx = (globalThis as Record<symbol, { get?: () => { headers?: Record<string, string | undefined> } } | undefined>)[Symbol.for("@vercel/request-context")];
+  return ctx?.get?.()?.headers?.["x-vercel-oidc-token"] ?? env.VERCEL_OIDC_TOKEN ?? null;
 }
 
 export function iaGratuitaLigada(env: NodeJS.ProcessEnv = process.env): boolean {
@@ -65,6 +83,8 @@ export interface DepsIa {
   env?: NodeJS.ProcessEnv;
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
+  /** Para testes: substitui a leitura do token OIDC da Vercel. */
+  tokenOidc?: () => string | null;
 }
 
 /** Só o primeiro objeto JSON do texto (alguns modelos cercam a resposta com ```json ou comentários). */
@@ -88,12 +108,17 @@ export async function pedirIaGratis(p: PedidoIa, deps: DepsIa = {}): Promise<Res
   const tentativas: { provedor: string; modelo: string; status: number | null }[] = [];
 
   for (const prov of provedores) {
+    const chave = env[prov.envKey] || (prov.oidc ? (deps.tokenOidc ?? (() => tokenOidcVercel(env)))() : null);
+    if (!chave) {
+      tentativas.push({ provedor: prov.nome, modelo: prov.modelos[0], status: null });
+      continue; // na Vercel sem o token OIDC (opção desligada no projeto): próximo provedor
+    }
     for (const modelo of prov.modelos) {
       let status: number | null = null;
       try {
         const res = await doFetch(`${prov.baseURL}/chat/completions`, {
           method: "POST",
-          headers: { Authorization: `Bearer ${env[prov.envKey]}`, "Content-Type": "application/json" },
+          headers: { Authorization: `Bearer ${chave}`, "Content-Type": "application/json" },
           body: JSON.stringify({
             model: modelo,
             messages: [{ role: "system", content: p.sistema }, { role: "user", content: p.usuario }],
@@ -116,7 +141,7 @@ export async function pedirIaGratis(p: PedidoIa, deps: DepsIa = {}): Promise<Res
         tentativas.push({ provedor: prov.nome, modelo, status });
         if (status === 404 || status === 400 || status === 413 || status === 422) continue; // problema do modelo
         if (status === 503 && prov.nome === "gemini") continue; // sobrecarga é por modelo
-        break; // 401/402/403/429/5xx: provedor inteiro fora (402 = DeepSeek sem saldo), vai para o próximo
+        break; // 401/402/403/429/5xx: provedor inteiro fora (402 = sem saldo/crédito), vai para o próximo
       } catch {
         tentativas.push({ provedor: prov.nome, modelo, status });
         break; // rede/tempo esgotado: próximo provedor
