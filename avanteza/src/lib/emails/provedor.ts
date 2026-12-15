@@ -67,7 +67,12 @@ async function interpretar(res: Response, lerId: (corpo: any) => string | undefi
     const corpo = await res.json().catch(() => null);
     return { ok: true, id: lerId(corpo) };
   }
-  await res.text().catch(() => "");
+  const corpo = (await res.text().catch(() => "")).slice(0, 2000); // só para classificar; nunca registrado
+  // Remetente/domínio ainda não verificado no provedor (Brevo e Mailjet respondem 400): o provedor sai da rodada; o
+  // endereço do inscrito não tem culpa e não pode virar erro.
+  if ((res.status === 400 || res.status === 403) && /sender|from|domain|remetente/i.test(corpo) && /valid|verif|authori|authenticat|not allowed|unknown/i.test(corpo)) {
+    return { ok: false, limite: true, erro: "Remetente ainda não verificado neste serviço de e-mail." };
+  }
   if (res.status === 429 || res.status === 402) return { ok: false, limite: true, erro: "Limite do serviço de e-mail atingido." };
   if (res.status === 422 || res.status === 400) return { ok: false, definitivo: true, erro: `Endereço recusado (${res.status}).` };
   if (res.status === 401 || res.status === 403) return { ok: false, limite: true, erro: `Serviço de e-mail recusou a chave ou o remetente (${res.status}).` };

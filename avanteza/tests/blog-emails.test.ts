@@ -559,6 +559,12 @@ test("rodízio: só entra quem tem chave; tetos padrão 100/300/200; Brevo e Mai
   assert.equal(pedidos[1].corpo.Messages[0].From.Email, "novidades@avanteza.com.br");
   assert.equal(pedidos[1].corpo.Messages[0].Headers["List-Unsubscribe"], "<https://x/api/blog/sair?t=1>");
 
+  // Remetente ainda não verificado (400 da Brevo): o serviço sai da rodada, o inscrito não vira erro.
+  const naoVerificado = await criarEnviadorDe("brevo", { env: ENV_RODIZIO, fetchImpl: (async () => new Response(JSON.stringify({ code: "invalid_parameter", message: "Sending has been rejected because the sender you used novidades@avanteza.com.br is not valid. Validate your sender or authenticate your domain" }), { status: 400 })) as unknown as typeof fetch })(m);
+  assert.deepEqual([naoVerificado.ok, naoVerificado.limite, naoVerificado.definitivo], [false, true, undefined]);
+  const enderecoRuim = await criarEnviadorDe("brevo", { env: ENV_RODIZIO, fetchImpl: (async () => new Response(JSON.stringify({ code: "invalid_parameter", message: "email is not valid in to" }), { status: 400 })) as unknown as typeof fetch })(m);
+  assert.equal(enderecoRuim.definitivo, true, "endereço inválido continua definitivo");
+
   // Avulso (confirmação, teste): Resend no limite → Brevo assume; endereço recusado não tenta o próximo.
   const usados: string[] = [];
   const avulso = (statusResend: number) => criarEnviadorAvulso({ env: ENV_RODIZIO, fetchImpl: (async (url: string) => {
