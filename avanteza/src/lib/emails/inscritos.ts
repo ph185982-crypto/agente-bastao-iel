@@ -6,7 +6,7 @@ import { randomToken } from "@/lib/crypto";
 import { appUrl } from "@/lib/env";
 import { blogUrl } from "@/lib/blog/posts";
 import { montarEmail } from "./modelo";
-import { criarEnviadorResend, envioLigado, type Enviador } from "./provedor";
+import { criarEnviadorAvulso, envioLigado, type Enviador } from "./provedor";
 
 export type StatusInscrito = "pendente" | "ativo" | "descadastrado" | "devolvido" | "reclamou";
 
@@ -63,7 +63,7 @@ export async function inscrever(dados: { email: unknown; nome?: unknown; origem?
     await rawQuery("insert into avanteza.email_inscritos (email, nome, origem, token) values ($1,$2,$3,$4) on conflict (email) do nothing", [email, nome, (dados.origem ?? "blog").slice(0, 40), token]);
   }
   if (reenviar && (deps.enviar || envioLigado(deps.env))) {
-    const enviar = deps.enviar ?? criarEnviadorResend({ env: deps.env });
+    const enviar = deps.enviar ?? criarEnviadorAvulso({ env: deps.env });
     const { html, texto } = montarEmail({
       assunto: "Confirme sua inscrição no blog da Avanteza",
       previa: "Falta um clique para você receber as novidades.",

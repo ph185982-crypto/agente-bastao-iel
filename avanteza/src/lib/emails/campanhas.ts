@@ -9,7 +9,7 @@
 import { rawQuery } from "@/lib/db/client";
 import { urlDoPost, type Post } from "@/lib/blog/posts";
 import { montarEmail } from "./modelo";
-import { criarEnviadorResend, envioLigado, limiteDiario, pendenciasDeEnvio, type Enviador } from "./provedor";
+import { criarEnviadorAvulso, envioLigado, limiteDoProvedor, pendenciasDeEnvio, provedoresDeEnvio, type Enviador, type ProvedorEmail } from "./provedor";
 import { normalizarEmail, urlSair, urlSairUmClique } from "./inscritos";
 
 export type StatusCampanha = "rascunho" | "agendada" | "enviando" | "pausada" | "enviada" | "cancelada";
@@ -149,6 +149,8 @@ export async function previaDaCampanha(id: string): Promise<{ html: string; text
 
 export interface DepsFila {
   enviar?: Enviador;
+  /** Para testes: um enviador por provedor do rodízio (vale acima de `enviar`). */
+  enviadores?: Partial<Record<ProvedorEmail["nome"], Enviador>>;
   env?: NodeJS.ProcessEnv;
   agora?: () => Date;
 }
@@ -161,15 +163,38 @@ export async function enviarTeste(id: string, para: string, deps: DepsFila = {})
   const c = await obterCampanha(id);
   if (!c) return { ok: false, erro: "Campanha não encontrada." };
   const { html, texto } = montarEmail({ assunto: c.assunto, previa: c.previa, corpoMd: c.corpoMd, botao: await botaoDaCampanha(c), sairUrl: urlSair("teste-sem-efeito-0000"), motivo: "Este é um envio de TESTE da campanha, só para você." });
-  const r = await (deps.enviar ?? criarEnviadorResend({ env: deps.env }))({ para: email, assunto: `[Teste] ${c.assunto}`, html, texto });
+  const r = await (deps.enviar ?? criarEnviadorAvulso({ env: deps.env }))({ para: email, assunto: `[Teste] ${c.assunto}`, html, texto });
   return r.ok ? { ok: true } : { ok: false, erro: r.erro ?? "Falha no envio." };
 }
 
-/** Quantos e-mails de campanha ainda cabem hoje (janela de 24 h). */
-export async function saldoDoDia(env: NodeJS.ProcessEnv = process.env, agora: Date = new Date()): Promise<{ limite: number; enviados24h: number; saldo: number }> {
-  const limite = limiteDiario(env);
-  const [{ n }] = await rawQuery<{ n: number }>("select count(*)::int n from avanteza.email_envios where status in ('enviado','enviando','devolvido','reclamou') and enviado_em > $1", [new Date(agora.getTime() - 86_400_000).toISOString()]);
-  return { limite, enviados24h: n, saldo: Math.max(0, limite - RESERVA_CONFIRMACOES - n) };
+export interface SaldoProvedor {
+  nome: ProvedorEmail["nome"];
+  rotulo: string;
+  limite: number;
+  enviados24h: number;
+  saldo: number;
+}
+
+/**
+ * Quantos e-mails de campanha ainda cabem hoje (janela de 24 h), no total e por provedor do rodízio. A reserva para os
+ * e-mails de confirmação de inscrição sai do primeiro provedor. Envio antigo sem provedor registrado conta na Resend.
+ */
+export async function saldoDoDia(env: NodeJS.ProcessEnv = process.env, agora: Date = new Date()): Promise<{ limite: number; enviados24h: number; saldo: number; provedores: SaldoProvedor[] }> {
+  const ps = provedoresDeEnvio(env);
+  const linhas = await rawQuery<{ provedor: string; n: number }>(
+    "select coalesce(provedor, 'resend') provedor, count(*)::int n from avanteza.email_envios where status in ('enviado','enviando','devolvido','reclamou') and enviado_em > $1 group by 1",
+    [new Date(agora.getTime() - 86_400_000).toISOString()],
+  );
+  const usados = new Map(linhas.map((l) => [l.provedor, l.n]));
+  const total24h = linhas.reduce((t, l) => t + l.n, 0);
+  const provedores = ps.map((p, i) => {
+    const limite = limiteDoProvedor(p, env);
+    const enviados24h = usados.get(p.nome) ?? 0;
+    return { nome: p.nome, rotulo: p.rotulo, limite, enviados24h, saldo: Math.max(0, limite - (i === 0 ? RESERVA_CONFIRMACOES : 0) - enviados24h) };
+  });
+  const limite = provedores.length ? provedores.reduce((t, p) => t + p.limite, 0) : limiteDoProvedor({ envLimite: "MKT_EMAIL_LIMITE_DIA", limitePadrao: 100 } as ProvedorEmail, env);
+  const saldo = provedores.reduce((t, p) => t + p.saldo, 0);
+  return { limite, enviados24h: total24h, saldo, provedores };
 }
 
 export function deveFrear(n: NumerosCampanha): string | null {
@@ -198,7 +223,6 @@ export async function processarFila(maxMs = 200_000, deps: DepsFila = {}): Promi
   const agora = deps.agora ?? (() => new Date());
   const out: ResultadoFila = { campanhas: 0, enviados: 0, erros: 0, pausadas: 0, concluidas: 0, saldo: 0 };
   if (!deps.enviar && !envioLigado(env)) return { ...out, pulado: `envio não configurado (${pendenciasDeEnvio(env).join(", ")})` };
-  const enviar = deps.enviar ?? criarEnviadorResend({ env });
   const fim = Date.now() + maxMs;
 
   // 0. Reserva presa de uma rodada interrompida: não dá para saber se o e-mail saiu, então não reenvia.
@@ -216,8 +240,13 @@ export async function processarFila(maxMs = 200_000, deps: DepsFila = {}): Promi
     );
   }
 
-  // 2. Envia, da campanha mais antiga para a mais nova.
-  let { saldo } = await saldoDoDia(env, agora());
+  // 2. Envia, da campanha mais antiga para a mais nova, em rodízio: cada provedor até o próprio teto do dia; limite,
+  //    chave recusada ou falha temporária tiram só aquele provedor desta rodada.
+  const { provedores } = await saldoDoDia(env, agora());
+  const disponiveis = provedores.map((s) => ({ ...s, enviar: deps.enviadores?.[s.nome] ?? deps.enviar ?? PROVEDORES_POR_NOME(env, s.nome) }));
+  const atual = () => disponiveis.find((p) => p.saldo > 0) ?? null;
+  const saldoTotal = () => disponiveis.reduce((t, p) => t + p.saldo, 0);
+  let saldo = saldoTotal();
   const ativas = await rawQuery<{ id: string }>("select id from avanteza.email_campanhas where status = 'enviando' order by iniciada_em");
   out.campanhas = ativas.length;
   let parar = false;
@@ -248,15 +277,19 @@ export async function processarFila(maxMs = 200_000, deps: DepsFila = {}): Promi
         const reserva = await rawQuery("update avanteza.email_envios set status = 'enviando', enviado_em = now() where campanha_id = $1 and inscrito_id = $2 and status = 'fila' returning 1", [id, d.inscrito_id]);
         if (!reserva.length) continue; // outra rodada pegou este envio
         const { html, texto } = montarEmail({ assunto: c.assunto, previa: c.previa, corpoMd: c.corpoMd, botao, sairUrl: urlSair(d.token) });
-        const r = await enviar({ para: d.email, assunto: c.assunto, html, texto, sairUrl: urlSairUmClique(d.token) });
+        const pv = atual()!;
+        const r = await pv.enviar({ para: d.email, assunto: c.assunto, html, texto, sairUrl: urlSairUmClique(d.token) });
         if (r.ok) {
-          await rawQuery("update avanteza.email_envios set status = 'enviado', provedor_id = $3, enviado_em = now(), tentativas = tentativas + 1, erro = null where campanha_id = $1 and inscrito_id = $2", [id, d.inscrito_id, r.id ?? null]);
+          await rawQuery("update avanteza.email_envios set status = 'enviado', provedor_id = $3, provedor = $4, enviado_em = now(), tentativas = tentativas + 1, erro = null where campanha_id = $1 and inscrito_id = $2", [id, d.inscrito_id, r.id ?? null, pv.nome]);
           out.enviados++;
-          saldo--;
+          pv.saldo--;
+          saldo = saldoTotal();
         } else if (r.limite) {
           await rawQuery("update avanteza.email_envios set status = 'fila', enviado_em = null where campanha_id = $1 and inscrito_id = $2 and status = 'enviando'", [id, d.inscrito_id]);
-          parar = true; // limite ou chave recusada: continua na próxima rodada, sem marcar erro em ninguém
-          break;
+          // Limite ou chave recusada: este provedor sai da rodada, sem marcar erro em ninguém; o próximo assume.
+          pv.saldo = 0;
+          saldo = saldoTotal();
+          if (saldo <= 0) { parar = true; break; }
         } else {
           // Erro definitivo, ou 3 tentativas sem sucesso: sai da fila como erro.
           await rawQuery(
@@ -264,7 +297,12 @@ export async function processarFila(maxMs = 200_000, deps: DepsFila = {}): Promi
             [id, d.inscrito_id, (r.erro ?? "Falha no envio.").slice(0, 200), Boolean(r.definitivo)],
           );
           out.erros++;
-          if (!r.definitivo) { parar = true; break; } // falha temporária: não martela o provedor nesta rodada
+          if (!r.definitivo) {
+            // Falha temporária: não martela este provedor nesta rodada; o próximo do rodízio continua.
+            pv.saldo = 0;
+            saldo = saldoTotal();
+            if (saldo <= 0) { parar = true; break; }
+          }
         }
       }
       if (parar) break;
@@ -278,6 +316,11 @@ export async function processarFila(maxMs = 200_000, deps: DepsFila = {}): Promi
   }
   out.saldo = saldo;
   return out;
+}
+
+/** Enviador de um provedor do rodízio (separado para os testes poderem trocar o fetch). */
+function PROVEDORES_POR_NOME(env: NodeJS.ProcessEnv, nome: ProvedorEmail["nome"]): Enviador {
+  return provedoresDeEnvio(env).find((p) => p.nome === nome)!.criar(env, fetch);
 }
 
 async function pausar(id: string, motivo: string): Promise<void> {

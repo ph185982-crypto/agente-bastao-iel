@@ -13,10 +13,10 @@ import { markdownParaHtml, markdownParaTexto, minutosDeLeitura } from "../src/li
 import { slugDe, criarPost, publicarPost, postPublicado, postsPublicados, editarPost, mudarStatusPost, validarPost } from "../src/lib/blog/posts";
 import { adicionarFonte, coletarNoticias, gerarPost, limparCorpo, rotinaBlog, salvarConfigBlog, lerConfigBlog, listarFontes, promptDoPost } from "../src/lib/blog/motor";
 import { montarEmail } from "../src/lib/emails/modelo";
-import { criarEnviadorResend, limiteDiario, pendenciasDeEnvio, remetenteMarketing, type EmailMarketing, type ResultadoEnvio } from "../src/lib/emails/provedor";
+import { criarEnviadorAvulso, criarEnviadorDe, criarEnviadorResend, limiteDiario, provedoresDeEnvio, separarRemetente, pendenciasDeEnvio, remetenteMarketing, type EmailMarketing, type ResultadoEnvio } from "../src/lib/emails/provedor";
 import { confirmar, contarInscritos, importarInscritos, inscrever, marcarProblema, normalizarEmail, sair } from "../src/lib/emails/inscritos";
 import { agendarCampanha, cancelarCampanha, criarCampanha, criarCampanhaDoPost, deveFrear, enviarTeste, obterCampanha, processarFila, saldoDoDia, RESERVA_CONFIRMACOES } from "../src/lib/emails/campanhas";
-import { assinaturaValida, tratarEvento } from "../src/lib/emails/webhook";
+import { assinaturaValida, marcaDoAviso, tokenAviso, tokenAvisoValido, tratarAviso, tratarEvento } from "../src/lib/emails/webhook";
 
 const ENV_ENVIO = { RESEND_API_KEY: "re_teste", MKT_EMAIL_FROM: "Avanteza <novidades@news.avanteza.test>", MKT_EMAIL_LIMITE_DIA: "100" } as unknown as NodeJS.ProcessEnv;
 
@@ -525,4 +525,109 @@ test("rotas novas: cron exige CRON_SECRET, webhook sem segredo responde 503, cro
   process.env.RESEND_WEBHOOK_SECRET = "whsec_" + Buffer.from("k").toString("base64");
   assert.equal((await POST(new NextRequest("https://app.test/api/webhooks/resend", { method: "POST", body: "{}" }))).status, 401, "sem assinatura válida: 401");
   if (antes === undefined) delete process.env.RESEND_WEBHOOK_SECRET; else process.env.RESEND_WEBHOOK_SECRET = antes;
+});
+
+
+// ─── Rodízio de provedores gratuitos (Resend → Brevo → Mailjet) ────────────────────────────────────────────────
+
+const ENV_RODIZIO = { RESEND_API_KEY: "re", BREVO_API_KEY: "br", MAILJET_API_KEY: "mj", MAILJET_SECRET_KEY: "mjs" } as unknown as NodeJS.ProcessEnv;
+
+test("rodízio: só entra quem tem chave; tetos padrão 100/300/200; Brevo e Mailjet no formato de cada API", async () => {
+  assert.deepEqual(provedoresDeEnvio(ENV_RODIZIO).map((p) => p.nome), ["resend", "brevo", "mailjet"]);
+  assert.deepEqual(provedoresDeEnvio({ BREVO_API_KEY: "b", MAILJET_API_KEY: "só a pública" } as unknown as NodeJS.ProcessEnv).map((p) => p.nome), ["brevo"], "Mailjet precisa das duas chaves");
+  assert.equal(limiteDiario(ENV_RODIZIO), 600);
+  assert.equal(limiteDiario({ ...ENV_RODIZIO, BREVO_LIMITE_DIA: "50" } as unknown as NodeJS.ProcessEnv), 350);
+  assert.deepEqual(pendenciasDeEnvio({ BREVO_API_KEY: "b" } as unknown as NodeJS.ProcessEnv), [], "basta um provedor");
+  assert.deepEqual(separarRemetente("Avanteza <novidades@avanteza.com.br>"), { nome: "Avanteza", email: "novidades@avanteza.com.br" });
+
+  const pedidos: { url: string; headers: Headers; corpo: any }[] = [];
+  const fetchImpl = (async (url: string, init: RequestInit) => {
+    pedidos.push({ url: String(url), headers: new Headers(init.headers), corpo: JSON.parse(String(init.body)) });
+    if (String(url).includes("brevo")) return new Response(JSON.stringify({ messageId: "<b1@smtp-relay>" }), { status: 201 });
+    return new Response(JSON.stringify({ Messages: [{ Status: "success", To: [{ MessageID: 123456 }] }] }), { status: 200 });
+  }) as unknown as typeof fetch;
+  const m = { para: "a@b.com", assunto: "Assunto", html: "<p>h</p>", texto: "t", sairUrl: "https://x/api/blog/sair?t=1" };
+  assert.deepEqual(await criarEnviadorDe("brevo", { env: ENV_RODIZIO, fetchImpl })(m), { ok: true, id: "<b1@smtp-relay>" });
+  assert.equal(pedidos[0].url, "https://api.brevo.com/v3/smtp/email");
+  assert.equal(pedidos[0].headers.get("api-key"), "br");
+  assert.deepEqual(pedidos[0].corpo.sender, { name: "Avanteza", email: "novidades@avanteza.com.br" });
+  assert.deepEqual(pedidos[0].corpo.to, [{ email: "a@b.com" }]);
+  assert.equal(pedidos[0].corpo.headers["List-Unsubscribe-Post"], "List-Unsubscribe=One-Click");
+  assert.deepEqual(await criarEnviadorDe("mailjet", { env: ENV_RODIZIO, fetchImpl })(m), { ok: true, id: "123456" });
+  assert.equal(pedidos[1].url, "https://api.mailjet.com/v3.1/send");
+  assert.equal(pedidos[1].headers.get("authorization"), `Basic ${Buffer.from("mj:mjs").toString("base64")}`);
+  assert.equal(pedidos[1].corpo.Messages[0].From.Email, "novidades@avanteza.com.br");
+  assert.equal(pedidos[1].corpo.Messages[0].Headers["List-Unsubscribe"], "<https://x/api/blog/sair?t=1>");
+
+  // Avulso (confirmação, teste): Resend no limite → Brevo assume; endereço recusado não tenta o próximo.
+  const usados: string[] = [];
+  const avulso = (statusResend: number) => criarEnviadorAvulso({ env: ENV_RODIZIO, fetchImpl: (async (url: string) => {
+    usados.push(String(url));
+    return String(url).includes("resend") ? new Response("{}", { status: statusResend }) : new Response(JSON.stringify({ messageId: "b" }), { status: 201 });
+  }) as unknown as typeof fetch });
+  assert.deepEqual(await avulso(429)(m), { ok: true, id: "b" });
+  assert.deepEqual(usados.map((u) => new URL(u).hostname), ["api.resend.com", "api.brevo.com"]);
+  usados.length = 0;
+  assert.equal((await avulso(422)(m)).definitivo, true);
+  assert.equal(usados.length, 1);
+});
+
+test("rodízio na fila: Resend até o teto, depois Brevo e Mailjet; limite de um não para os outros; provedor gravado", db, async () => {
+  await rawQuery("delete from avanteza.email_envios");
+  await rawQuery("delete from avanteza.email_inscritos");
+  await importarInscritos(Array.from({ length: 40 }, (_, i) => `rod${i}@empresa.com.br`).join(" "), "dono@avanteza.test");
+  const env = { ...ENV_RODIZIO, MKT_EMAIL_LIMITE_DIA: "15", BREVO_LIMITE_DIA: "10", MAILJET_LIMITE_DIA: "30" } as unknown as NodeJS.ProcessEnv;
+  const por: Record<string, number> = { resend: 0, brevo: 0, mailjet: 0 };
+  const ok = (nome: string) => async (): Promise<ResultadoEnvio> => { por[nome]++; return { ok: true, id: `${nome}-${por[nome]}` }; };
+  const c = await criarCampanha({ assunto: "Campanha do rodízio", corpoMd: "Texto da campanha com tamanho suficiente para a validação passar.", por: "dono@avanteza.test" });
+  await agendarCampanha(c.id, new Date(Date.now() - 1000), "dono@avanteza.test", env);
+
+  const s0 = await saldoDoDia(env);
+  assert.deepEqual(s0.provedores.map((p) => [p.nome, p.saldo]), [["resend", 15 - RESERVA_CONFIRMACOES], ["brevo", 10], ["mailjet", 30]]);
+  // Brevo recusa (limite) logo no primeiro: sai da rodada e a Mailjet assume.
+  const r = await processarFila(20_000, { env, enviadores: { resend: ok("resend"), brevo: async () => ({ ok: false, limite: true }), mailjet: ok("mailjet") } });
+  assert.equal(r.enviados, 35, "5 (Resend, já sem a reserva) + 30 (Mailjet); a Brevo saiu da rodada");
+  assert.deepEqual(por, { resend: 5, brevo: 0, mailjet: 30 });
+  const grav = await rawQuery<{ provedor: string; n: number }>("select provedor, count(*)::int n from avanteza.email_envios where campanha_id = $1 and status = 'enviado' group by 1 order by 1", [c.id]);
+  assert.deepEqual(grav, [{ provedor: "mailjet", n: 30 }, { provedor: "resend", n: 5 }]);
+  assert.equal((await obterCampanha(c.id))!.numeros.fila, 5, "o resto espera o dia seguinte, sem erro");
+  const s1 = await saldoDoDia(env);
+  assert.deepEqual(s1.provedores.map((p) => [p.nome, p.enviados24h, p.saldo]), [["resend", 5, 0], ["brevo", 0, 10], ["mailjet", 30, 0]], "a Brevo volta a ter vez na próxima rodada");
+  // Próxima rodada: a Brevo responde e leva o que faltava.
+  const r2 = await processarFila(20_000, { env, enviadores: { resend: ok("resend"), brevo: ok("brevo"), mailjet: ok("mailjet") } });
+  assert.deepEqual([r2.enviados, r2.concluidas, por.brevo], [5, 1, 5]);
+});
+
+test("avisos da Brevo e da Mailjet: token do endereço, só devolução definitiva e spam contam", db, async () => {
+  const t = tokenAviso("brevo", "segredo-de-teste");
+  assert.equal(t.length, 32);
+  assert.notEqual(t, tokenAviso("mailjet", "segredo-de-teste"), "um token por provedor");
+  assert.equal(tokenAvisoValido("brevo", "segredo-de-teste", t), true);
+  assert.equal(tokenAvisoValido("brevo", "segredo-de-teste", "x".repeat(32)), false);
+  assert.equal(tokenAvisoValido("brevo", undefined, t), false);
+
+  assert.deepEqual(marcaDoAviso("brevo", { event: "hard_bounce", email: "a@b.com", "message-id": "<m1>" }), { email: "a@b.com", marca: "devolvido", id: "<m1>" });
+  assert.equal(marcaDoAviso("brevo", { event: "soft_bounce", email: "a@b.com" }), null, "temporária não tira da lista");
+  assert.deepEqual(marcaDoAviso("brevo", { event: "spam", email: "a@b.com" })?.marca, "reclamou");
+  assert.deepEqual(marcaDoAviso("mailjet", { event: "bounce", hard_bounce: true, email: "c@d.com", MessageID: 99 }), { email: "c@d.com", marca: "devolvido", id: "99" });
+  assert.equal(marcaDoAviso("mailjet", { event: "bounce", hard_bounce: false, email: "c@d.com" }), null);
+  assert.equal(marcaDoAviso("mailjet", { event: "open", email: "c@d.com" }), null);
+
+  await rawQuery("delete from avanteza.email_inscritos");
+  await importarInscritos("aviso1@x.com aviso2@y.com", "dono@avanteza.test");
+  assert.deepEqual(await tratarAviso("mailjet", [{ event: "spam", email: "aviso1@x.com" }, { event: "sent", email: "aviso2@y.com" }]), { tratados: 1 });
+  assert.deepEqual(await tratarAviso("brevo", { event: "hard_bounce", email: "aviso2@y.com" }), { tratados: 1 });
+  const st = await rawQuery<{ email: string; status: string }>("select email, status from avanteza.email_inscritos order by email");
+  assert.deepEqual(st, [{ email: "aviso1@x.com", status: "reclamou" }, { email: "aviso2@y.com", status: "devolvido" }]);
+});
+
+test("rota dos avisos: provedor desconhecido 404, token errado 401", async () => {
+  process.env.SESSION_SECRET = process.env.SESSION_SECRET ?? "s".repeat(40);
+  const { POST } = await import("../src/app/api/webhooks/email/[provedor]/route");
+  const { NextRequest } = await import("next/server");
+  const req = (url: string) => new NextRequest(url, { method: "POST", body: "[]" });
+  assert.equal((await POST(req("https://app.avanteza.com.br/api/webhooks/email/sendgrid?t=x"), { params: Promise.resolve({ provedor: "sendgrid" }) })).status, 404);
+  assert.equal((await POST(req("https://app.avanteza.com.br/api/webhooks/email/brevo?t=errado"), { params: Promise.resolve({ provedor: "brevo" }) })).status, 401);
+  const t = tokenAviso("brevo", process.env.SESSION_SECRET!);
+  assert.equal((await POST(req(`https://app.avanteza.com.br/api/webhooks/email/brevo?t=${t}`), { params: Promise.resolve({ provedor: "brevo" }) })).status, 200, "token certo, lista vazia de eventos");
 });
