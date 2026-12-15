@@ -73,3 +73,9 @@
 .mkb-inscrito { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .mkb-inscrito-quem { flex: 1 1 240px; min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
 .mkb-inscrito form { display: contents; }
+
+/* Rodízio de serviços de envio */
+.mkb-rodizio h3 { margin: 0; }
+.mkb-rodizio > p { margin: 6px 0 10px; }
+.mkb-aviso-url { margin-top: 6px; overflow-wrap: anywhere; }
+.mkb-aviso-url code { user-select: all; }

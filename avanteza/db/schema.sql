@@ -1231,3 +1231,5 @@ create table if not exists avanteza.email_envios (
 create index if not exists email_envios_fila_idx on avanteza.email_envios(campanha_id) where status = 'fila';
 create index if not exists email_envios_enviado_idx on avanteza.email_envios(enviado_em) where status = 'enviado';
 create index if not exists email_envios_provedor_idx on avanteza.email_envios(provedor_id) where provedor_id is not null;
+-- Rodízio de provedores gratuitos (15/12/2026): qual serviço enviou (resend, brevo, mailjet). Nulo = antigo (Resend).
+alter table avanteza.email_envios add column if not exists provedor text;
