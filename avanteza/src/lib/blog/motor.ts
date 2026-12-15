@@ -285,6 +285,13 @@ export async function rotinaBlog(deps: DepsMotor = {}): Promise<ResultadoRotina>
       ).catch(() => null);
     }
   }
+  if (erro && gerados === 0) {
+    // Avisa no sino (uma vez por dia) por que o motor não escreveu: sem isso a falha só aparece nos registros da rotina.
+    await rawQuery(
+      "insert into avanteza.notificacoes (tipo, titulo, corpo, link, para, dedup_key) values ('blog_motor_falhou', $1, $2, '/marketing/blog', 'admin', $3) on conflict (dedup_key) do nothing",
+      ["O motor do blog não escreveu hoje", erro.slice(0, 300), `blog-falha:${hoje}`],
+    ).catch(() => null);
+  }
   return { coleta, gerados, ...(erro ? { erro } : {}) };
 }
 
