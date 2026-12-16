@@ -8,7 +8,7 @@ import { z } from "zod";
 import { rawQuery } from "@/lib/db/client";
 import { spDate } from "@/lib/dates";
 import { baixarFeed, urlPublica, type ItemFeed } from "./rss";
-import { extrairJson, iaGratuitaLigada, pedirIaGratis, IaIndisponivel, type DepsIa } from "./ia";
+import { extrairJson, iaGratuitaLigada, pedirIaGratis, IaIndisponivel, resumoTentativas, type DepsIa } from "./ia";
 import { criarPost, publicarPost, type FontePost, type Post } from "./posts";
 
 // ─── Configuração ────────────────────────────────────────────────────────────
@@ -216,7 +216,9 @@ export async function gerarPost(deps: DepsMotor = {}, opcoes: { por?: string } =
   try {
     resp = await pedirIaGratis({ ...prompt, json: true, maxTokens: 2600, temperatura: 0.5 }, deps);
   } catch (e) {
-    return { ok: false, motivo: "ia_indisponivel", mensagem: e instanceof IaIndisponivel ? e.message : "A IA não respondeu." };
+    if (!(e instanceof IaIndisponivel)) return { ok: false, motivo: "ia_indisponivel", mensagem: "A IA não respondeu." };
+    const resumo = resumoTentativas(e.tentativas);
+    return { ok: false, motivo: "ia_indisponivel", mensagem: resumo ? `${e.message} Tentativas: ${resumo}.` : e.message };
   }
   let saida: z.infer<typeof SaidaPost>;
   try {
