@@ -81,6 +81,7 @@ app.use('/api/videos', require('./routes/videos'));
 app.use('/api/reciclagem', require('./routes/reciclagem'));
 app.use('/api/historias', require('./routes/historias'));
 app.use('/api/linkedin', require('./routes/linkedin'));
+app.use('/api/agendados', require('./routes/agendados')); // vídeos prontos com dia e hora (Instagram Reels + LinkedIn)
 app.use('/api/tiktok', require('./routes/tiktok'));
 app.use('/api/carrosseis', require('./routes/carrosseis')); // diálogo ilustrado e papel de parede (topo de funil)
 app.use('/api/crescimento', require('./routes/crescimento'));

@@ -49,6 +49,10 @@
   },
   "rewrites": [
     {
+      "source": "/agendados",
+      "destination": "/agendados.html"
+    },
+    {
       "source": "/termos",
       "destination": "/termos.html"
     },
@@ -89,6 +93,10 @@
     {
       "path": "/api/reciclagem/em-alta/coletar",
       "schedule": "17 */3 * * *"
+    },
+    {
+      "path": "/api/agendados/rodada",
+      "schedule": "*/15 * * * *"
     }
   ],
   "git": {

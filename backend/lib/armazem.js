@@ -193,6 +193,8 @@ function postgres({ url, pool }) {
 
   return {
     tipo: 'postgres', duravel: true, iniciar,
+    // SQL direto para módulos com tabela própria (ex.: posts_agendados). Parâmetros sempre por $n.
+    async sql(texto, params) { await iniciar(); return q(texto, params); },
     conteudos: {
       async listar(conta) {
         await iniciar();
