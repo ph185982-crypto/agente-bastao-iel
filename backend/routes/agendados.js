@@ -7,7 +7,7 @@ const access = require('../lib/access');
 const { limita } = access;
 
 const router = express.Router();
-const erro = (res, e) => { if (!e.status) console.error('[agendados]', String(e.message).slice(0, 300)); return res.status(e.status || 500).json({ error: e.status ? e.message : 'Falha na fila de posts agendados.', code: e.code || 'AGENDADOS', ...(e.problemas ? { problemas: e.problemas } : {}) }); };
+const erro = (res, e) => { console.warn(`[agendados] ${e.status || 500} ${e.code || ''}: ${String(e.message).slice(0, 300)}`); return res.status(e.status || 500).json({ error: e.status ? e.message : 'Falha na fila de posts agendados.', code: e.code || 'AGENDADOS', ...(e.problemas ? { problemas: e.problemas } : {}) }); };
 const iguais = (a, b) => { const x = Buffer.from(String(a)); const y = Buffer.from(String(b)); return x.length === y.length && crypto.timingSafeEqual(x, y); };
 function autorizado(req) {
   const h = String(req.headers?.authorization || ''); const bearer = h.startsWith('Bearer ') ? h.slice(7) : '';
@@ -55,7 +55,9 @@ router.post('/importar', limita({ max: 10, janelaMs: 60000, nome: 'agendados-imp
       } catch { problemas.push(`${arquivo}: não respondeu.`); }
     }
     if (problemas.length) return res.status(400).json({ error: `Vídeo(s) com problema: ${problemas.slice(0, 4).join(' ')}`, code: 'VIDEO', problemas });
-    res.json({ ...(await AG.importar({ calendario, videos: conferidos })), simulacao: await AG.simulacao() });
+    const r = await AG.importar({ calendario, videos: conferidos }); const sim = await AG.simulacao();
+    console.log(`[agendados] importação: ${r.gravadas} gravadas, ${r.mantidas} mantidas, ${Object.keys(conferidos).length} vídeo(s) novos; fila ${sim.total} (${sim.primeira} a ${sim.ultima}), sem vídeo: ${sim.sem_video.length}`);
+    res.json({ ...r, simulacao: sim });
   } catch (e) { erro(res, e); }
 });
 
@@ -63,10 +65,17 @@ router.post('/ativar', async (req, res) => { try { res.json(await AG.definirAtiv
 router.post('/empurrar', async (req, res) => { try { res.json(await AG.empurrar(req.body?.dias)); } catch (e) { erro(res, e); } });
 router.post('/repetir/:id', async (req, res) => { try { res.json(await AG.repetir(req.params.id)); } catch (e) { erro(res, e); } });
 router.post('/teste/linkedin/apagar', limita({ max: 5, janelaMs: 60000, nome: 'agendados-teste' }), async (req, res) => { try { res.json(await AG.apagarTesteLinkedin()); } catch (e) { erro(res, e); } });
-router.post('/teste/:rede', limita({ max: 5, janelaMs: 60000, nome: 'agendados-teste' }), async (req, res) => { try { res.json(await AG.testar(String(req.params.rede))); } catch (e) { erro(res, e); } });
+router.post('/teste/:rede', limita({ max: 5, janelaMs: 60000, nome: 'agendados-teste' }), async (req, res) => { try { const r = await AG.testar(String(req.params.rede)); console.log(`[agendados] teste ${r.rede}: ${r.resultado}${r.motivo ? ` (${String(r.motivo).slice(0, 160)})` : ''}`); res.json(r); } catch (e) { erro(res, e); } });
 
 // Cron da Vercel (GET com Authorization: Bearer CRON_SECRET; ver ROTAS_CRON em lib/access.js).
-const rodar = async (req, res) => { try { res.json(await AG.rodada()); } catch (e) { erro(res, e); } };
+const rodar = async (req, res) => {
+  try {
+    const r = await AG.rodada();
+    // Uma linha por rodada (sem legenda nem token): dá para acompanhar pelos logs da Vercel.
+    console.log(`[agendados] rodada: ${r.pulado || (r.ativo ? 'ligada' : 'pausada')} (${r.origem || '-'})${(r.resultados || []).map((x) => ` | ${x.rede} ${String(x.ordem).padStart(2, '0')}: ${x.resultado}${x.motivo ? ` (${String(x.motivo).slice(0, 120)})` : ''}`).join('')}`);
+    res.json(r);
+  } catch (e) { erro(res, e); }
+};
 router.get('/rodada', rodar);
 router.post('/rodada', rodar);
 
