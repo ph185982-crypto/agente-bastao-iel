@@ -64,6 +64,25 @@ export class IaIndisponivel extends Error {
   }
 }
 
+/** Resumo legível das tentativas, sem chave nem corpo de resposta: "vercel-gateway: sem crédito (402)". */
+export function resumoTentativas(t: IaIndisponivel["tentativas"]): string {
+  const porProvedor = new Map<string, string>();
+  for (const x of t) {
+    const s = x.status;
+    const motivo =
+      s === null ? "sem chave ou token" :
+      s === 0 ? "sem resposta" :
+      s === 402 ? "sem crédito (402)" :
+      s === 429 ? "limite atingido (429)" :
+      s === 401 || s === 403 ? `acesso recusado (${s})` :
+      s >= 500 ? `serviço fora (${s})` :
+      s >= 200 && s < 300 ? "resposta vazia" :
+      `erro ${s}`;
+    porProvedor.set(x.provedor, motivo); // fica o último motivo de cada provedor
+  }
+  return [...porProvedor].map(([p, m]) => `${p}: ${m}`).join("; ");
+}
+
 export interface PedidoIa {
   sistema: string;
   usuario: string;
@@ -143,8 +162,8 @@ export async function pedirIaGratis(p: PedidoIa, deps: DepsIa = {}): Promise<Res
         if (status === 503 && prov.nome === "gemini") continue; // sobrecarga é por modelo
         break; // 401/402/403/429/5xx: provedor inteiro fora (402 = sem saldo/crédito), vai para o próximo
       } catch {
-        tentativas.push({ provedor: prov.nome, modelo, status });
-        break; // rede/tempo esgotado: próximo provedor
+        tentativas.push({ provedor: prov.nome, modelo, status: status ?? 0 });
+        break; // rede/tempo esgotado (status 0): próximo provedor
       }
     }
   }

@@ -7,7 +7,7 @@ import { createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { HAS_DB, resetSchema, closeDb } from "./_mapa-fixtures";
 import { rawQuery } from "../src/lib/db/client";
-import { extrairJson, iaGratuitaLigada, pedirIaGratis, IaIndisponivel, PROVEDORES_GRATIS } from "../src/lib/blog/ia";
+import { extrairJson, iaGratuitaLigada, pedirIaGratis, IaIndisponivel, PROVEDORES_GRATIS, resumoTentativas } from "../src/lib/blog/ia";
 import { lerFeed, textoLimpo, urlPublica } from "../src/lib/blog/rss";
 import { markdownParaHtml, markdownParaTexto, minutosDeLeitura } from "../src/lib/blog/markdown";
 import { slugDe, criarPost, publicarPost, postPublicado, postsPublicados, editarPost, mudarStatusPost, validarPost } from "../src/lib/blog/posts";
@@ -57,6 +57,17 @@ test("IA do blog na Vercel sem chave nenhuma: usa o AI Gateway com o token OIDC;
 
   const semCredito = (async () => new Response("{}", { status: 402 })) as unknown as typeof fetch;
   await assert.rejects(() => pedirIaGratis({ sistema: "s", usuario: "u" }, { env: naVercel, fetchImpl: semCredito, tokenOidc: () => "t" }), IaIndisponivel);
+
+  // O motivo de cada provedor vai no aviso, sem chave nem corpo da resposta.
+  const motivo = async (deps: Parameters<typeof pedirIaGratis>[1]) =>
+    pedirIaGratis({ sistema: "s", usuario: "u" }, deps).then(() => "", (e: IaIndisponivel) => resumoTentativas(e.tentativas));
+  assert.equal(await motivo({ env: naVercel, fetchImpl, tokenOidc: () => null }), "vercel-gateway: sem chave ou token");
+  assert.equal(await motivo({ env: naVercel, fetchImpl: semCredito, tokenOidc: () => "t" }), "vercel-gateway: sem crédito (402)");
+  const foraDoAr = (async () => { throw new Error("timeout"); }) as unknown as typeof fetch;
+  assert.equal(
+    await motivo({ env: { VERCEL: "1", GROQ_API_KEY: "g" } as unknown as NodeJS.ProcessEnv, fetchImpl: foraDoAr, tokenOidc: () => "t" }),
+    "groq: sem resposta; vercel-gateway: sem resposta",
+  );
 
   // Com a chave do DeepSeek também configurada, o DeepSeek direto vem antes do gateway.
   chamadas.length = 0;
