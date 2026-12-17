@@ -10,6 +10,9 @@ on:
         description: 'Chave pública RSA (SPKI DER em base64) de quem vai usar a sessão'
         required: true
         type: string
+  # Mesmo efeito, disparado pela API (POST /repos/.../dispatches, event_type "agendados-sessao", client_payload.chave).
+  repository_dispatch:
+    types: [agendados-sessao]
 permissions:
   contents: read
   id-token: write
@@ -21,7 +24,7 @@ jobs:
       - name: Abrir sessão (resposta cifrada)
         env:
           URL: ${{ vars.MONITOR_URL || 'https://agente-bastao-iel.vercel.app' }}
-          CHAVE: ${{ inputs.chave }}
+          CHAVE: ${{ inputs.chave || github.event.client_payload.chave }}
         run: |
           python3 - <<'PY'
           import json, os, urllib.error, urllib.request
