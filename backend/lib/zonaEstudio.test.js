@@ -36,7 +36,7 @@ test('vercel.json: build gera dist/estudio e /estudio/api vai para a função; t
   assert.strictEqual(r[idx('/estudio/api/(.*)')].destination, '/api/index');
   assert.ok(idx('/estudio/(.*)') > idx('/estudio/api/(.*)'), 'a API vem antes do catch-all da zona');
   assert.ok(idx('/estudio/(.*)') < idx('/(.*)'), 'o catch-all da zona vem antes do geral');
-  assert.strictEqual(r[idx('/estudio')].destination, '/estudio/index.html');
+  assert.deepStrictEqual(v.redirects.find((x) => x.source === '/estudio'), { source: '/estudio', destination: '/estudio/', permanent: false }, 'sem a barra, os caminhos relativos das telas sairiam da zona');
 });
 
 test('servidor: /estudio/api/* chega nas mesmas rotas e o cookie de leitura usa o caminho da zona', async () => {

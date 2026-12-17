@@ -61,10 +61,6 @@
       "destination": "/privacidade.html"
     },
     {
-      "source": "/estudio",
-      "destination": "/estudio/index.html"
-    },
-    {
       "source": "/estudio/agendados",
       "destination": "/estudio/agendados.html"
     },
@@ -128,5 +124,12 @@
       "main": true,
       "claude/*": false
     }
-  }
+  },
+  "redirects": [
+    {
+      "source": "/estudio",
+      "destination": "/estudio/",
+      "permanent": false
+    }
+  ]
 }

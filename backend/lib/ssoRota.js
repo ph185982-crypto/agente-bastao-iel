@@ -42,7 +42,8 @@ function registrar(app, { keys } = {}) {
   app.get('/api/sso/central', (req, res) => redirecionar(res, `${HUB}/central`));
 
   app.get('/api/sso/callback', async (req, res) => {
-    const erro = (codigo) => redirecionar(res, `/#sso_erro=${codigo}`);
+    let naZona = false;
+    const erro = (codigo) => redirecionar(res, `${naZona ? `${HUB}/estudio/` : '/'}#sso_erro=${codigo}`);
     let usuario;
     try {
       usuario = await verifyAvantezaToken(req.query.token, { audience: APP_ID, keys });
@@ -50,11 +51,14 @@ function registrar(app, { keys } = {}) {
       console.warn('[sso] token recusado:', String(e.message).slice(0, 80));
       return erro(/JWKS|fetch|timeout|aborted/i.test(String(e.message)) ? 'central' : 'invalido');
     }
+    naZona = /^\/estudio(\/|$|\?)/.test(caminhoSeguro(usuario.returnTo));
     if (jaUsado(usuario.jti)) return erro('invalido');
     try {
       await access.carregarDono();
       const estado = access.estadoAcesso();
-      const destino = caminhoSeguro(usuario.returnTo);
+      // Login começado em app.avanteza.com.br/estudio (zona na Central): volta para lá, não para o endereço antigo.
+      const volta = caminhoSeguro(usuario.returnTo);
+      const destino = /^\/estudio(\/|$|\?)/.test(volta) ? `${HUB}${volta}` : volta;
       // App aberto (computador local ou modo público): não há token a emitir, só entra.
       if (estado === 'aberto_local' || estado === 'aberto_publico') return redirecionar(res, destino);
       // Sem código no servidor não existe segredo para assinar o token de acesso: continua fechado.
