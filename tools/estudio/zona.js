@@ -15,7 +15,9 @@ const INTACTOS = new Set(['vercelBlobClient.js']);
 function prefixar(texto, arquivo = '') {
   // Linha marcada com "zona:ignorar" fica como está (ex.: o ajuste de prefixo em tempo de execução do auth.js).
   let t = texto.split('\n').map((l) => (l.includes('zona:ignorar') ? l : l.replace(CAMINHO, `$1${PREFIXO}/`))).join('\n');
-  if (/\.html$/i.test(arquivo)) t = t.replace(/href="\/"/g, `href="${PREFIXO}/"`);
+  // HTML: "./arquivo" vira absoluto. Na Central, /estudio/ pode virar /estudio (o Next tira a barra final), e aí um
+  // caminho relativo sairia da zona.
+  if (/\.html$/i.test(arquivo)) t = t.replace(/href="\/"/g, `href="${PREFIXO}/"`).replace(/(src|href)="\.\//g, `$1="${PREFIXO}/`);
   if (/\.webmanifest$/i.test(arquivo)) t = t.replace(/"(start_url|scope)"\s*:\s*"\/"/g, `"$1": "${PREFIXO}/"`);
   return t;
 }
