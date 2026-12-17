@@ -39,6 +39,31 @@ router.post('/blob', limita({ max: 60, janelaMs: 60000, nome: 'agendados-blob' }
   } catch (e) { erro(res, e); }
 });
 
+// Sessão curta da fila (1 h, só /api/agendados/*), pedida pelo workflow agendados-sessao.yml com o token OIDC do runner.
+// Volta cifrada com a chave pública de quem disparou: o repositório é público e o log também. Serve para enviar vídeos e
+// importar o calendário de fora do navegador, sem cadastrar chave nova.
+router.post('/sessao', limita({ max: 5, janelaMs: 60000, nome: 'agendados-sessao' }), async (req, res) => {
+  try {
+    const exp = Math.floor(Date.now() / 1000) + 3600;
+    const token = access.sign({ sub: 'github-agendados', escopo: 'agendados', exp });
+    console.log('[agendados] sessão de 1 h aberta pelo workflow');
+    res.json({ cifrado: require('../lib/raioX').cifrar({ token, exp }, req.body?.chave || req.query?.chave) });
+  } catch (e) { erro(res, e); }
+});
+
+// Token de envio para um vídeo do calendário (envio fora do navegador, com a sessão acima). Só agendados/<NN_AAAA-MM-DD_slug.mp4>, só MP4, até 100 MB, vale 1 h.
+router.post('/token-blob', limita({ max: 60, janelaMs: 60000, nome: 'agendados-token' }), async (req, res) => {
+  try {
+    if (!process.env.BLOB_READ_WRITE_TOKEN) return res.status(503).json({ error: 'Armazenamento de vídeo desligado (falta BLOB_READ_WRITE_TOKEN).', code: 'SEM_BLOB' });
+    const arquivo = String(req.body?.arquivo || '');
+    if (!AG.ARQUIVO.test(arquivo)) return res.status(400).json({ error: 'O arquivo precisa ser um MP4 do calendário (NN_AAAA-MM-DD_slug.mp4).', code: 'CAMINHO' });
+    const pathname = `agendados/${arquivo}`;
+    const { generateClientTokenFromReadWriteToken } = require('@vercel/blob/client');
+    const clientToken = await generateClientTokenFromReadWriteToken({ token: process.env.BLOB_READ_WRITE_TOKEN, pathname, allowedContentTypes: ['video/mp4'], maximumSizeInBytes: 100 * 1048576, addRandomSuffix: true, validUntil: Date.now() + 3600 * 1000 });
+    res.json({ clientToken, pathname });
+  } catch (e) { erro(res, e); }
+});
+
 // Importa o calendário e as URLs dos vídeos. Confere cada URL (200 e video/mp4) antes de gravar.
 router.post('/importar', limita({ max: 10, janelaMs: 60000, nome: 'agendados-importar' }), async (req, res) => {
   try {
