@@ -33,7 +33,21 @@
   const originalFetch = window.fetch.bind(window);
   let mostrando = false;
 
+  // Sob app.avanteza.com.br/estudio (cópia gerada por tools/estudio/zona.js), URLs "/api/..." que vêm prontas do servidor
+  // (imagens, vídeos, links) ganham o prefixo aqui. No endereço antigo nada muda.
+  const ZONA = /^\/estudio(\/|$)/.test(location.pathname) ? '/estudio' : '';
+  const naZona = (u) => (ZONA && typeof u === 'string' && u.startsWith('/api/') ? ZONA + u : u); // zona:ignorar
+  if (ZONA) {
+    const ATR = ['src', 'href', 'poster'];
+    const ajustar = (el) => { for (const a of ATR) { const v = el.getAttribute?.(a); if (v && v !== naZona(v)) el.setAttribute(a, naZona(v)); } };
+    new MutationObserver((ms) => { for (const m of ms) {
+      if (m.type === 'attributes') ajustar(m.target);
+      else m.addedNodes.forEach((n) => { if (n.nodeType === 1) { ajustar(n); n.querySelectorAll?.('[src],[href],[poster]').forEach(ajustar); } });
+    } }).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ATR });
+  }
+
   window.fetch = function (input, init) {
+    if (typeof input === 'string') input = naZona(input);
     const url = typeof input === 'string' ? input : input?.url || '';
     const ehApi = url.startsWith('/api/') || url.startsWith(`${location.origin}/api/`);
     if (!ehApi) return originalFetch(input, init);

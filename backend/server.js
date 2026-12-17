@@ -15,6 +15,13 @@ else
 if (!process.env.RAPIDAPI_KEY) console.warn('WARNING: RAPIDAPI_KEY is not set — dependent features will fail');
 
 const app = express();
+
+// Estúdio sob app.avanteza.com.br/estudio (a Central reescreve /estudio/* para cá): tira o prefixo antes das rotas e
+// guarda que o pedido veio pela zona (cookie e redirecionamentos usam o prefixo). Ver tools/estudio/zona.js.
+app.use((req, res, next) => {
+  if (/^\/estudio\/api(\/|$|\?)/.test(req.url)) { req.zona = '/estudio'; req.url = req.url.slice(8); req.originalUrl = req.url; }
+  next();
+});
 const PORT = process.env.PORT || 3001;
 
 app.use(cors({
