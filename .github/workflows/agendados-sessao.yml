@@ -1,0 +1,41 @@
+# Posts agendados: abre uma sessão de 1 hora, válida só em /api/agendados/*, para enviar os vídeos e importar o calendário
+# de fora do navegador (ex.: pelo Claude, quando o Pedro manda os vídeos no chat). Não publica nada.
+# O repositório é PÚBLICO, então o log também é: a sessão volta SEMPRE cifrada com a chave pública informada ao disparar
+# (RSA-OAEP + AES-256-GCM, a mesma do Raio-X). Identificação: token OIDC do runner (backend/lib/githubOidc.js).
+name: Posts agendados (sessão cifrada)
+on:
+  workflow_dispatch:
+    inputs:
+      chave:
+        description: 'Chave pública RSA (SPKI DER em base64) de quem vai usar a sessão'
+        required: true
+        type: string
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  sessao:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Abrir sessão (resposta cifrada)
+        env:
+          URL: ${{ vars.MONITOR_URL || 'https://agente-bastao-iel.vercel.app' }}
+          CHAVE: ${{ inputs.chave }}
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.error, urllib.request
+          base = os.environ['URL'].rstrip('/')
+          req = urllib.request.Request(os.environ['ACTIONS_ID_TOKEN_REQUEST_URL'] + '&audience=agente-bastao-iel', headers={'Authorization': 'Bearer ' + os.environ['ACTIONS_ID_TOKEN_REQUEST_TOKEN']})
+          oidc = json.load(urllib.request.urlopen(req, timeout=20))['value']
+          corpo = json.dumps({'chave': os.environ['CHAVE'].strip()}).encode()
+          req = urllib.request.Request(f'{base}/api/agendados/sessao', data=corpo, method='POST', headers={'Authorization': 'Bearer ' + oidc, 'Content-Type': 'application/json'})
+          try:
+              r = json.load(urllib.request.urlopen(req, timeout=60))
+          except urllib.error.HTTPError as e:
+              print('AGERRO', e.code, e.read()[:300].decode('utf8', 'replace')); raise SystemExit(1)
+          c = r['cifrado']
+          for i in range(0, len(c), 3000):
+              print(f'AG|{i // 3000}|{c[i:i + 3000]}')
+          print(f'AGFIM|{len(c)}')
+          PY
