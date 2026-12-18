@@ -154,8 +154,9 @@ async function importar({ calendario, videos = {} }, { a = armazem() } = {}) {
       const r = await db.q(`
         insert into posts_agendados (ordem, rede, teste, titulo, tipo, arquivo, publicar_em, video_url, video_bytes, legenda)
         values ($1, $2, false, $3, $4, $5, $6, $7, $8, $9)
+        -- Linha que já existe mantém a data: só "Empurrar datas" muda o horário (reimportar não desfaz o empurrão).
         on conflict (rede, ordem, teste) do update set titulo = excluded.titulo, tipo = excluded.tipo, arquivo = excluded.arquivo,
-          publicar_em = excluded.publicar_em, legenda = excluded.legenda,
+          legenda = excluded.legenda,
           video_url = coalesce(excluded.video_url, posts_agendados.video_url), video_bytes = coalesce(excluded.video_bytes, posts_agendados.video_bytes),
           atualizado_em = now()
         where posts_agendados.status = 'pendente'
