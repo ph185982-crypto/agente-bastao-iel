@@ -167,6 +167,13 @@ test('fila: falha tenta 3 vezes com 10 min de intervalo, depois erro e aviso; re
   const li = sim.linhas.filter((l) => l.rede === 'linkedin').map((l) => [l.quando.match(/\d{2}\/\d{2}\/\d{4}/)[0], l.status]);
   assert.deepEqual(li, [['17/12/2026', 'publicado'], ['20/12/2026', 'pendente'], ['21/12/2026', 'pendente']]);
   assert.equal((await AG.listar({ a })).find((l) => l.rede === 'instagram' && l.ordem === 1).status, 'pendente');
+
+  // Reimportar o mesmo calendário (ex.: para enviar mais vídeos) não desfaz o empurrão e ainda grava o vídeo novo.
+  const cal3 = calendario(3);
+  await AG.importar({ calendario: cal3, videos: { [cal3[2].arquivo]: { url: VIDEO(9), bytes: 2000 } } }, { a });
+  const depois = (await AG.listar({ a })).filter((l) => l.rede === 'instagram');
+  assert.deepEqual(depois.map((l) => l.quando.match(/\d{2}\/\d{2}\/\d{4}/)[0]), ['19/12/2026', '20/12/2026', '21/12/2026']);
+  assert.equal(depois.find((l) => l.ordem === 3).video_url, VIDEO(9));
   await a.fechar();
 });
 
