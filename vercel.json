@@ -1,7 +1,7 @@
 {
   "version": 2,
   "installCommand": "npm install --production",
-  "buildCommand": "mkdir -p dist && cp static/* dist/",
+  "buildCommand": "mkdir -p dist && cp static/* dist/ && node tools/estudio/zona.js static dist/estudio",
   "outputDirectory": "dist",
   "functions": {
     "api/index.js": {
@@ -61,8 +61,32 @@
       "destination": "/privacidade.html"
     },
     {
+      "source": "/estudio",
+      "destination": "/estudio/index.html"
+    },
+    {
+      "source": "/estudio/agendados",
+      "destination": "/estudio/agendados.html"
+    },
+    {
+      "source": "/estudio/termos",
+      "destination": "/estudio/termos.html"
+    },
+    {
+      "source": "/estudio/privacidade",
+      "destination": "/estudio/privacidade.html"
+    },
+    {
+      "source": "/estudio/api/(.*)",
+      "destination": "/api/index"
+    },
+    {
       "source": "/api/(.*)",
       "destination": "/api/index"
+    },
+    {
+      "source": "/estudio/(.*)",
+      "destination": "/estudio/index.html"
     },
     {
       "source": "/(.*)",

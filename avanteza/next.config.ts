@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 import { origemVendedoria, redirecionamentosComercial, reescritasComercial } from "./src/lib/comercial/zona";
 import { reescritasMcp } from "./src/lib/mcp/reescritas";
+import { origemEstudio, reescritasEstudio } from "./src/lib/estudio/zona";
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
@@ -8,9 +9,10 @@ const nextConfig: NextConfig = {
   experimental: { serverActions: { bodySizeLimit: "5mb" } },
   // Comercial (Vendedor IA) sob /comercial/*: reescrita para VENDEDORIA_URL (src/lib/comercial/zona.ts).
   // Reverter = apagar estas duas funções (e COMERCIAL_ZONA=0 nos atalhos).
+  // Estúdio (conteúdo e vídeo) sob /estudio/*: reescrita para ESTUDIO_URL (src/lib/estudio/zona.ts).
   async rewrites() {
     // beforeFiles: descoberta OAuth do conector do Claude (/.well-known/oauth-*), antes de qualquer outra rota (src/lib/mcp/reescritas.ts).
-    return { beforeFiles: reescritasMcp(), afterFiles: reescritasComercial(origemVendedoria()), fallback: [] };
+    return { beforeFiles: reescritasMcp(), afterFiles: [...reescritasComercial(origemVendedoria()), ...reescritasEstudio(origemEstudio())], fallback: [] };
   },
   async redirects() {
     return redirecionamentosComercial();

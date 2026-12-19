@@ -95,7 +95,7 @@ const tokenDe = (req) => {
 };
 function gravarCookie(req, res, token, exp) {
   const seguro = publicado() || req.secure || req.headers?.['x-forwarded-proto'] === 'https';
-  res.setHeader('Set-Cookie', `${COOKIE}=${encodeURIComponent(token)}; Path=/api; HttpOnly; SameSite=Strict; Max-Age=${Math.max(0, exp - Math.floor(Date.now() / 1000))}${seguro ? '; Secure' : ''}`);
+  res.setHeader('Set-Cookie', `${COOKIE}=${encodeURIComponent(token)}; Path=${req.zona || ''}/api; HttpOnly; SameSite=Strict; Max-Age=${Math.max(0, exp - Math.floor(Date.now() / 1000))}${seguro ? '; Secure' : ''}`);
 }
 
 // Emite o token de acesso do app (o mesmo para o login por código e para o login único Avanteza ID) e grava o cookie de leitura.
@@ -221,7 +221,7 @@ function registrarRotas(app) {
     const { token, exp } = emitirAcesso(req, res);
     res.json({ protected: true, token, expires_at: exp });
   });
-  r.post('/sair', (req, res) => { res.setHeader('Set-Cookie', `${COOKIE}=; Path=/api; HttpOnly; SameSite=Strict; Max-Age=0`); res.json({ ok: true }); });
+  r.post('/sair', (req, res) => { res.setHeader('Set-Cookie', `${COOKIE}=; Path=${req.zona || ''}/api; HttpOnly; SameSite=Strict; Max-Age=0`); res.json({ ok: true }); });
   // Sessão já aberta (token só no navegador): grava o cookie de leitura para as imagens carregarem.
   r.post('/cookie', (req, res) => {
     const h = req.headers?.authorization || ''; const p = h.startsWith('Bearer ') ? verify(h.slice(7)) : null;

@@ -115,6 +115,13 @@ test('callback: JWT válido emite o token de acesso do app, no fragmento, e o mi
   assert.strictEqual((await fetch(`${base}/api/privado`, { headers: { authorization: `Bearer ${login.token}` } })).status, 200);
 });
 
+test('callback: login começado na zona /estudio volta para a Central (app.avanteza.com.br/estudio), com o token no fragmento', async () => {
+  await sobe({ VERCEL: '1', APP_ACCESS_CODE: 'codigo-de-teste-sso-1' });
+  const r = await callback(assinar({ ret: '/estudio/agendados' }));
+  assert.strictEqual(r.status, 302);
+  assert.match(r.headers.get('location'), /^https:\/\/app\.avanteza\.com\.br\/estudio\/agendados#sso=[\w-]+\.[\w-]+$/);
+});
+
 test('callback: token recusado volta para a tela de acesso com mensagem curta e não emite nada', async () => {
   await sobe({ VERCEL: '1', APP_ACCESS_CODE: 'codigo-de-teste-sso-1' });
   const ruins = { 'audience errada': assinar({ aud: 'crm' }), expirado: assinar({ exp: agora() - 120 }), 'outra chave': assinar({}, { chave: outra.privateKey }), malformado: 'abc', vazio: '' };
