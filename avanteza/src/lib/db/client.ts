@@ -81,6 +81,33 @@ export async function rawQuery<T = Row>(text: string, params: unknown[] = []): P
   return (await sql().query(text, params as any[], { types } as any)) as T[];
 }
 
+/** Várias consultas numa transação só (tudo ou nada). Não interativa: cada passo não lê o resultado do anterior; use
+ *  subconsultas (ex.: `(select id from ... where numero = $1)`). Devolve as linhas de cada passo. */
+export async function rawTransaction(passos: { text: string; params?: unknown[] }[]): Promise<Row[][]> {
+  const local = localUrl();
+  if (local) {
+    if (!localPool) {
+      const pg: any = (await import(/* webpackIgnore: true */ "pg")).default;
+      localPool = new pg.Pool({ connectionString: local, types });
+    }
+    const c = await (localPool as any).connect();
+    try {
+      await c.query("begin");
+      const out: Row[][] = [];
+      for (const p of passos) out.push((await c.query(p.text, p.params ?? [])).rows);
+      await c.query("commit");
+      return out;
+    } catch (e) {
+      await c.query("rollback").catch(() => {});
+      throw e;
+    } finally {
+      c.release();
+    }
+  }
+  const s = sql();
+  return (await s.transaction(passos.map((p) => s.query(p.text, (p.params ?? []) as any[], { types } as any)) as any)) as Row[][];
+}
+
 /** Encerra o pool local (testes). */
 export async function closeLocalPool() {
   const p = localPool as any;
