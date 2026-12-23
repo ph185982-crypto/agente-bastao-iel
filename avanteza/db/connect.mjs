@@ -1,21 +1,11 @@
-// Conexão para os scripts de banco (apply, seed). Postgres local usa `pg`; o resto usa o driver da Neon.
-export function isLocalUrl(url) {
-  try {
-    const h = new URL(url).hostname;
-    return h === "localhost" || h === "127.0.0.1" || h === "::1" || h === "[::1]";
-  } catch {
-    return false;
-  }
-}
+// Conexão para os scripts de banco (apply, seed, migrar-build). Neon usa o driver dela; o resto usa `pg` (db/destino.mjs).
+import { ehLocal, ehNeon, opcoesPg } from "./destino.mjs";
+export const isLocalUrl = ehLocal;
 
 export async function connect(url = process.env.DATABASE_URL ?? process.env.NEON_URL) {
   if (!url) throw new Error("Defina DATABASE_URL");
-  if (isLocalUrl(url)) {
-    const pg = (await import("pg")).default;
-    const pool = new pg.Pool({ connectionString: url });
-    return { query: (t, p) => pool.query(t, p), end: () => pool.end(), local: true };
-  }
-  const { Pool } = await import("@neondatabase/serverless");
-  const pool = new Pool({ connectionString: url });
-  return { query: (t, p) => pool.query(t, p), end: () => pool.end(), local: false };
+  const pool = ehNeon(url)
+    ? new (await import("@neondatabase/serverless")).Pool({ connectionString: url })
+    : new (await import("pg")).default.Pool(opcoesPg(url));
+  return { query: (t, p) => pool.query(t, p), end: () => pool.end(), local: ehLocal(url) };
 }

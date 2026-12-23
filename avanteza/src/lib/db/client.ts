@@ -1,7 +1,8 @@
-// Camada de dados sobre Postgres (Neon, via HTTP). Expõe o mesmo subconjunto de API de consulta que o
+// Camada de dados sobre Postgres (Neon via HTTP, ou qualquer outro Postgres — Supabase, local — via `pg`). Expõe o mesmo subconjunto de API de consulta que o
 // restante do código usa (from/select/insert/update/upsert/delete + filtros), sempre com parâmetros
 // ($1, $2…) — nunca concatenando valores no SQL. Só roda no servidor.
 import { neon, types as pgTypes } from "@neondatabase/serverless";
+import { ehNeon, opcoesPg } from "../../../db/destino.mjs";
 
 const SCHEMA = "avanteza";
 const IDENT = /^[a-z_][a-z0-9_]*$/;
@@ -56,41 +57,36 @@ function sql() {
   return sqlFn;
 }
 
-// Postgres local (desenvolvimento e testes): URL com host localhost usa o driver `pg`. Produção (Neon) nunca passa por aqui.
-let localPool: { query: (t: string, p: unknown[]) => Promise<{ rows: any[] }> } | null = null;
-function localUrl(): string | null {
+// Fora da Neon (Supabase em produção, localhost nos testes) usa o driver `pg`, com poucas conexões por instância.
+let pool: any = null;
+function urlPg(): string | null {
   const url = process.env.DATABASE_URL ?? process.env.POSTGRES_URL;
-  if (!url) return null;
-  try {
-    const h = new URL(url).hostname;
-    return h === "localhost" || h === "127.0.0.1" || h === "[::1]" ? url : null;
-  } catch {
-    return null;
+  return url && !ehNeon(url) ? url : null;
+}
+async function obterPool(url: string): Promise<any> {
+  if (!pool) {
+    const pg: any = (await import("pg")).default;
+    if (!pool) {
+      pool = new pg.Pool({ ...opcoesPg(url), types, max: 5, idleTimeoutMillis: 10_000, connectionTimeoutMillis: 10_000 });
+      // Conexão ociosa derrubada pelo servidor: sem este ouvinte, o Node encerraria o processo.
+      pool.on("error", (e: Error) => console.error("[banco] conexão ociosa caiu:", e.message));
+    }
   }
+  return pool;
 }
 
 export async function rawQuery<T = Row>(text: string, params: unknown[] = []): Promise<T[]> {
-  const local = localUrl();
-  if (local) {
-    if (!localPool) {
-      const pg: any = (await import(/* webpackIgnore: true */ "pg")).default;
-      localPool = new pg.Pool({ connectionString: local, types });
-    }
-    return (await localPool!.query(text, params)).rows as T[];
-  }
+  const url = urlPg();
+  if (url) return (await (await obterPool(url)).query(text, params)).rows as T[];
   return (await sql().query(text, params as any[], { types } as any)) as T[];
 }
 
 /** Várias consultas numa transação só (tudo ou nada). Não interativa: cada passo não lê o resultado do anterior; use
  *  subconsultas (ex.: `(select id from ... where numero = $1)`). Devolve as linhas de cada passo. */
 export async function rawTransaction(passos: { text: string; params?: unknown[] }[]): Promise<Row[][]> {
-  const local = localUrl();
-  if (local) {
-    if (!localPool) {
-      const pg: any = (await import(/* webpackIgnore: true */ "pg")).default;
-      localPool = new pg.Pool({ connectionString: local, types });
-    }
-    const c = await (localPool as any).connect();
+  const url = urlPg();
+  if (url) {
+    const c = await (await obterPool(url)).connect();
     try {
       await c.query("begin");
       const out: Row[][] = [];
@@ -110,8 +106,8 @@ export async function rawTransaction(passos: { text: string; params?: unknown[] 
 
 /** Encerra o pool local (testes). */
 export async function closeLocalPool() {
-  const p = localPool as any;
-  localPool = null;
+  const p = pool;
+  pool = null;
   if (p?.end) await p.end();
 }
 

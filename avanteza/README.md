@@ -30,6 +30,8 @@ supabase/migrations/                     0001 schema + RLS, 0002 pg_cron
 ```
 
 ### Rotinas
+O banco pode ser Neon ou Supabase: o app escolhe o driver pelo endereço (`db/destino.mjs`). Para mudar de um para o outro: `db/copiar-banco.mjs` (`--relatorio`, `--copiar`, `--verificar`).
+
 As rotinas rodam na **Vercel Cron** (plano Pro), com `Authorization: Bearer <CRON_SECRET>` (horários agrupados para o Neon dormir entre as rodadas: 100 h de computação/mês no plano grátis). O Supabase não é mais usado., que chama as rotas com `Authorization: Bearer <CRON_SECRET>`
 (segredo guardado no Vault, nome `avanteza_cron_secret`):
 
