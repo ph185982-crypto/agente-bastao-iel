@@ -14,6 +14,7 @@ const PERMITIDAS: RegExp[] = [
   /^\/operacoes\/ferramentas\/?$/, // Ferramentas da equipe (Drive, ChatGPT…)
   /^\/operacoes\/acessos\/?$/, // Acessos: todos os logins (equipe e empresas) e "Importar lista"
   /^\/operacoes\/aprovacoes(\/|$)/, // Aprovações do cliente
+  /^\/minha-senha\/?$/, // trocar a própria senha (obrigatório depois de uma senha temporária)
   /^\/api\/operacoes\//, // quadro e cofre de acessos (as rotas conferem o papel de novo)
   /^\/api\/agenda\//, // eventos do próprio Google Agenda
   /^\/api\/google\/(conectar|callback|desconectar)\/?$/, // conexão do próprio Google Agenda
