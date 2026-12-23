@@ -1,5 +1,5 @@
 // Perfil "Operador" (etapa 3; 07/12, chegada da Aline): quem executa as entregas. Abre SÓ Operações — Quadro, Hoje,
-// Agenda (Google), Carteira (com os acessos de cada cliente), Acessos, Ferramentas — e as aprovações do cliente; nada de Financeiro,
+// Agenda (Google), Carteira (com os acessos de cada cliente), Acessos, Ferramentas, Método (trilha de treinamento) — e as aprovações do cliente; nada de Financeiro,
 // Pessoal, Comercial, Ajustes, Usuários, Auditoria, Onboarding nem a ficha administrativa do
 // cliente (/clientes). A regra vale NO SERVIDOR (middleware), não só no menu: endereço direto fora da lista cai em "Sem acesso" (página) ou 403 (API).
 // Sem dependências de servidor: usada também no middleware (Edge).
@@ -14,6 +14,8 @@ const PERMITIDAS: RegExp[] = [
   /^\/operacoes\/ferramentas\/?$/, // Ferramentas da equipe (Drive, ChatGPT…)
   /^\/operacoes\/acessos\/?$/, // Acessos: todos os logins (equipe e empresas) e "Importar lista"
   /^\/operacoes\/aprovacoes(\/|$)/, // Aprovações do cliente
+  /^\/operacoes\/metodo(\/[a-z0-9-]{1,80})?\/?$/, // Método: a trilha, cada aula e a prova (gabarito e correção o servidor nega)
+  /^\/api\/metodo\//, // aula, progresso e prova da própria pessoa (as rotas conferem o papel de novo)
   /^\/api\/operacoes\//, // quadro e cofre de acessos (as rotas conferem o papel de novo)
   /^\/api\/agenda\//, // eventos do próprio Google Agenda
   /^\/api\/google\/(conectar|callback|desconectar)\/?$/, // conexão do próprio Google Agenda
