@@ -1,32 +1,7 @@
-# Dependencies
 node_modules/
-frontend/node_modules/
-backend/node_modules/
-
-# Build output
-frontend/dist/
-
-# Environment files
-.env
-frontend/.env
-backend/.env
-
-# OS
-.DS_Store
-
-# Claude Code internal
-.claude/*
-!.claude/skills/
-
-# Netlify CLI cache
-.netlify/
+.next/
 .vercel
-tests/e2e/out/
-dist/
-.env.local
-.env.*.local
-previas/
-
-# Python: bytecode gerado (não versionar)
-__pycache__/
-*.pyc
+.env
+.env*.local
+*.tsbuildinfo
+next-env.d.ts
