@@ -13,11 +13,15 @@ const LOTE = 100;
 const q = (n) => `"${n.replace(/"/g, '""')}"`;
 const t = (n) => `${S}.${q(n)}`;
 
-async function abrir(url) {
+// Mesma escrita de datas e números nos dois lados: o texto vai e volta sem perda. `set local` porque, no pooler do
+// Supabase (modo transação), um `set` fora da transação pode cair em outra conexão.
+const AJUSTES = "set local timezone = 'UTC'; set local datestyle = 'ISO, YMD'; set local intervalstyle = 'postgres'; set local extra_float_digits = 1; set local bytea_output = 'hex'; set local statement_timeout = 0; set local idle_in_transaction_session_timeout = 0";
+
+async function abrir(url, inicio) {
   const c = new pg.Client(opcoesPg(url));
   await c.connect();
-  // Mesma escrita de datas e números nos dois lados: o texto vai e volta sem perda.
-  await c.query("set timezone = 'UTC'; set datestyle = 'ISO, YMD'; set intervalstyle = 'postgres'; set extra_float_digits = 1; set bytea_output = 'hex'; set statement_timeout = 0");
+  await c.query(inicio);
+  await c.query(AJUSTES);
   return c;
 }
 
@@ -83,10 +87,9 @@ async function copiarTabela(o, d, tab, cols) {
 export async function copiar({ origemUrl, destinoUrl, modo, refazer = false, log = console.log }) {
   const alvo = (u) => { const x = new URL(u); return `${x.hostname}:${x.port}${x.pathname}`; };
   if (alvo(origemUrl) === alvo(destinoUrl)) throw new Error("Origem e destino são o mesmo banco.");
-  const o = await abrir(origemUrl);
-  const d = await abrir(destinoUrl);
+  const o = await abrir(origemUrl, "begin isolation level repeatable read read only"); // retrato único da origem, sem gravar nela
+  const d = await abrir(destinoUrl, modo === "copiar" ? "begin" : "begin isolation level repeatable read read only");
   try {
-    await o.query("begin isolation level repeatable read read only"); // retrato único da origem, sem gravar nela
     const colsO = await estrutura(o);
     if (!colsO.size) throw new Error("A origem não tem tabelas.");
     const { rows: [tam] } = await o.query("select round(sum(pg_total_relation_size(c.oid)) / 1048576.0, 1)::float8 as mb from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = $1 and c.relkind = 'r'", [S]);
@@ -101,7 +104,6 @@ export async function copiar({ origemUrl, destinoUrl, modo, refazer = false, log
     }
 
     if (modo === "copiar") {
-      await d.query("begin");
       try {
         await d.query(readFileSync(new URL("./schema.sql", import.meta.url), "utf8"));
         const colsD = await estrutura(d);
@@ -150,7 +152,7 @@ export async function copiar({ origemUrl, destinoUrl, modo, refazer = false, log
     }
     throw new Error("Use --relatorio, --copiar ou --verificar.");
   } finally {
-    await o.query("rollback").catch(() => {});
+    for (const c of [o, d]) await c.query("rollback").catch(() => {}); // depois do commit não faz nada
     await o.end();
     await d.end();
   }
