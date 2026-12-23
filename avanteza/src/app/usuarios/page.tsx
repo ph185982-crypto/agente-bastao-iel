@@ -8,14 +8,16 @@ import { Flash } from "@/components/Flash";
 import { EquipeShell } from "@/components/shell/EquipeShell";
 import { PageHeader } from "@/components/shell/GlassCard";
 import { requireUser } from "@/lib/auth";
+import { SenhaTemporaria } from "./SenhaTemporaria";
 
 export const dynamic = "force-dynamic";
 const ROLE: Record<string, string> = { admin: "Administrador (tudo)", member: "Membro (apps marcados)", reviewer: "Revisor (só leitura: Marketplaces, Dashboards e Financeiro da empresa)", operador: "Operador (Hoje, Clientes e Aprovações)" };
 
-function UserForm({ u }: { u?: { email: string; name: string | null; role: string; apps: string[]; active: boolean } }) {
+function UserForm({ u, eu }: { u?: { email: string; name: string | null; role: string; apps: string[]; active: boolean; trocar_senha?: boolean }; eu?: string }) {
   const names = Object.fromEntries(apps().map((a) => [a.id, a.name]));
   return (
-    <form action={saveUser} className="card stack" style={{ marginTop: 0 }}>
+    <div className="card stack" style={{ marginTop: 0 }}>
+    <form action={saveUser} className="stack">
       {u ? <input type="hidden" name="email" value={u.email} /> : <div className="field"><label>E-mail</label><input name="email" type="email" required /></div>}
       {u && <div><strong>{u.email}</strong> {!u.active && <span className="pill pill-danger">desativado</span>}</div>}
       <div className="field"><label>Nome</label><input name="name" defaultValue={u?.name ?? ""} /></div>
@@ -29,14 +31,17 @@ function UserForm({ u }: { u?: { email: string; name: string | null; role: strin
       <label className="check"><input type="checkbox" name="active" defaultChecked={u ? u.active : true} /> Ativo</label>
       <Submit className="btn btn-sm">{u ? "Salvar" : "Criar usuário"}</Submit>
     </form>
+    {u && u.active && u.email !== eu && <SenhaTemporaria email={u.email} pendente={u.trocar_senha === true} />}
+    </div>
   );
 }
 
 export default async function Usuarios({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const sp = await searchParams;
   await requireOwner();
-  const { data: users } = await adminDb().from("admins").select("email, name, role, apps, active").neq("role", "client").order("email");
   const sess = await requireUser();
+  let { data: users, error } = await adminDb().from("admins").select("email, name, role, apps, active, trocar_senha").neq("role", "client").order("email");
+  if (error) ({ data: users } = await adminDb().from("admins").select("email, name, role, apps, active").neq("role", "client").order("email")); // banco sem a coluna nova
   return (
     <EquipeShell sess={sess}>
       <Flash sp={sp} />
@@ -44,7 +49,7 @@ export default async function Usuarios({ searchParams }: { searchParams: Promise
         <p className="muted small" style={{ marginTop: 6 }}>Mudanças valem no próximo login do usuário.</p>
       </PageHeader>
       <h2>Equipe</h2>
-      <div className="grid two">{(users ?? []).map((u: any) => <UserForm key={u.email} u={u} />)}</div>
+      <div className="grid two">{(users ?? []).map((u: any) => <UserForm key={u.email} u={u} eu={sess.email} />)}</div>
       <h2>Novo usuário</h2>
       <UserForm />
     </EquipeShell>

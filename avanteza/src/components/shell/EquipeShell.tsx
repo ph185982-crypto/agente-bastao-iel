@@ -33,6 +33,7 @@ export function EquipeShell({ sess, children, badges, tag, homeHref, banner }: {
       bottom={
         <>
           <div className="sb-who" title={sess.email}>{sess.name || sess.email}</div>
+          <a href="/minha-senha" className="small muted sb-senha">Trocar minha senha</a>
           <SairButton />
         </>
       }

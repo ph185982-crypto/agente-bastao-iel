@@ -6,6 +6,7 @@ const EVENTOS: Record<string, string> = {
   // ── acesso ──
   sso_login: "Login",
   password_changed: "Senha alterada",
+  senha_temporaria_gerada: "Senha temporária gerada",
   mcp_conector_autorizado: "Conector do Claude autorizado",
   notificacao_segredo_revelado: "Senha do cliente exibida",
   marketing_config: "Campanhas próprias do Marketing alteradas",
