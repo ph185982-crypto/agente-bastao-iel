@@ -1,5 +1,5 @@
 // Marketing = o marketing PRÓPRIO da Avanteza (09/12, pedido do dono): campanhas da nossa conta na Meta (lidas pelo
-// Windsor.ai a cada 15 min, src/lib/marketing/sync.ts) juntadas ao funil do Vendedor IA pelo id do anúncio. KPIs com
+// Windsor.ai a cada 3 h, src/lib/marketing/sync.ts) juntadas ao funil do Vendedor IA pelo id do anúncio. KPIs com
 // variação, gráficos, funil completo, ranking de campanhas e a galeria dos anúncios com criativo e análise de cada um.
 // As contas e canais dos CLIENTES foram para Operações → Canais dos clientes (/operacoes/canais); as âncoras antigas
 // (#canais, #anuncios-clientes) levam para lá. O Conteúdo continua aqui, e o Blog e os E-mails (12/2026) têm telas

@@ -16,6 +16,7 @@ const PERMITIDAS: RegExp[] = [
   /^\/operacoes\/aprovacoes(\/|$)/, // Aprovações do cliente
   /^\/operacoes\/metodo(\/[a-z0-9-]{1,80})?\/?$/, // Método: a trilha, cada aula e a prova (gabarito e correção o servidor nega)
   /^\/api\/metodo\//, // aula, progresso e prova da própria pessoa (as rotas conferem o papel de novo)
+  /^\/minha-senha\/?$/, // trocar a própria senha (obrigatório depois de uma senha temporária)
   /^\/api\/operacoes\//, // quadro e cofre de acessos (as rotas conferem o papel de novo)
   /^\/api\/agenda\//, // eventos do próprio Google Agenda
   /^\/api\/google\/(conectar|callback|desconectar)\/?$/, // conexão do próprio Google Agenda

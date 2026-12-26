@@ -172,6 +172,11 @@ test("Método: toda rota de /api/metodo passa pelo miolo com a sessão (que conf
   assert.ok(rotas.length >= 2);
   for (const f of rotas) {
     const src = readFileSync(f, "utf8");
+    if (f.endsWith("/importar-link/route.ts")) {
+      // sem cookie: o miolo confere o link assinado e o cadastro de administrador (tests/metodo-conector.test.ts)
+      assert.match(src, /return rotaImportarPorLink\(req, usuarioDoMcp\)/);
+      continue;
+    }
     const handlers = [...src.matchAll(/export async function (GET|POST|PATCH|PUT|DELETE)/g)].length;
     assert.ok(handlers > 0, f);
     assert.equal((src.match(/return rota[A-Z]\w*\(await currentSession\(\)/g) ?? []).length, handlers, `toda função usa o miolo com a sessão: ${f}`);
