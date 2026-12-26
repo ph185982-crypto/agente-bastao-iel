@@ -8,10 +8,11 @@ import { podeVerDashboards } from "@/lib/dashboards/nav";
 import { podeVerEntregas } from "@/lib/entregas/acesso";
 import { podeVerMotor } from "@/lib/motor/acesso";
 import { podeVerMarketing } from "@/lib/marketing/acesso";
+import { podeVerMetodo } from "@/lib/metodo/acesso";
 
 export type DepId = "operacoes" | "comercial" | "marketing" | "financeiro";
 /** O que o usuário precisa poder para ver o módulo. */
-type Requisito = { app: string } | "dashboards" | "financeiro" | "pessoal" | "entregas" | "motor" | "marketing";
+type Requisito = { app: string } | "dashboards" | "financeiro" | "pessoal" | "entregas" | "motor" | "marketing" | "metodo";
 
 export interface Modulo {
   id: string;
@@ -51,6 +52,7 @@ export function departamentos(): Departamento[] {
         { id: "aprovacoes", nome: "Aprovações", icon: "check", href: "/operacoes/aprovacoes", descricao: "Do cliente (peças e criativos) e da automação (ações dos marketplaces).", requer: "motor" },
         { id: "relatorios-clientes", nome: "Relatórios", icon: "doc", href: "/operacoes/relatorios", descricao: "Relatórios semanais de cada cliente (PDF) e diários dos marketplaces.", requer: "motor" },
         { id: "playbooks", nome: "Rotinas", icon: "list", href: "/operacoes/playbooks", descricao: "Serviços vendidos, tarefas-modelo, prazos e recorrências.", requer: "motor" },
+        { id: "metodo", nome: "Método", icon: "doc", href: "/operacoes/metodo", descricao: "Trilha de treinamento da equipe: aulas, passo a passo de cada tarefa e prova.", requer: "metodo" },
         { id: "canais", nome: "Canais dos clientes", icon: "signal", href: "/operacoes/canais", descricao: "Contas de anúncios de cada cliente (Meta ou Windsor.ai) e o estado da conexão.", requer: "dashboards" },
         { id: "funil-entrega", nome: "Entregas", icon: "truck", href: "/operacoes/entregas", descricao: "Quadro por etapa e pilar, renovações e modelos das entregas aos clientes.", requer: "entregas" },
         { id: "clientes", nome: "Clientes", icon: "users", href: "/clientes", descricao: "Cadastro, plano de ação, reuniões e o Portal do cliente.", requer: { app: "marketplaces" } },
@@ -113,6 +115,7 @@ export function moduloVisivel(sess: Session | null, m: Modulo): boolean {
   if (r === "entregas") return podeVerEntregas(sess);
   if (r === "motor") return podeVerMotor(sess);
   if (r === "marketing") return podeVerMarketing(sess);
+  if (r === "metodo") return podeVerMetodo(sess);
   return canUseApp(sess, r.app);
 }
 
