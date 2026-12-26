@@ -1,0 +1,80 @@
+// Ferramentas do MÉTODO (trilha de treinamento) no conector do Claude. Só administrador (o conector inteiro já é).
+// Importar usa a MESMA validação e a mesma transação da tela (src/lib/metodo/aulas.ts): aula nova entra NÃO liberada;
+// reimportar o mesmo número atualiza o conteúdo, sobe a versão e mantém liberação, progresso e provas.
+// Arquivos grandes (imagens em base64) não cabem no texto de uma chamada: metodo_link_importacao gera um link de 30 min
+// para enviar o arquivo direto à Central. Gabarito, respostas e notas restritas nunca saem por aqui.
+import { z } from "zod";
+import { appUrl } from "@/lib/env";
+import { listarAulas, importarAula, simularImportacao } from "@/lib/metodo/aulas";
+import { assinarLinkImportacao, VALIDADE_LINK_S } from "@/lib/metodo/link";
+import { LIMITE_BYTES } from "@/lib/metodo/rotas";
+import { ErroFerramenta, def, ehAdmin, exigir, type Ferramenta } from "./ferramentas";
+
+function lerJson(conteudo: string): unknown {
+  try { return JSON.parse(conteudo); } catch { throw new ErroFerramenta("O conteúdo não é um JSON válido (mande o arquivo da aula inteiro, sem cortes)."); }
+}
+
+export const FERRAMENTAS_METODO: Ferramenta[] = [
+  def({
+    nome: "metodo_aulas",
+    titulo: "Método: aulas importadas",
+    descricao: "Lista as aulas do Método (trilha de treinamento em Operações): número, título, plataforma, slides, cartões, versão e se já está liberada para a equipe. Sem gabarito nem conteúdo.",
+    entrada: {},
+    escrita: false,
+    async executar(ator) {
+      exigir(ehAdmin(ator));
+      const aulas = await listarAulas(ator.sessao);
+      return { total: aulas.length, aulas, tela: `${appUrl()}/operacoes/metodo` };
+    },
+  }),
+  def({
+    nome: "metodo_link_importacao",
+    titulo: "Método: link para importar aulas",
+    descricao:
+      "Gera um link temporário (30 min) para importar os arquivos JSON das aulas do Método direto na Central, sem passar o conteúdo pela conversa (use para arquivos com imagens, que são grandes). " +
+      "Envie cada arquivo com POST, corpo = o JSON do arquivo, e o cabeçalho de autorização devolvido; acrescente ?simular=1 para só validar. " +
+      "Aula nova entra NÃO liberada (o administrador libera na tela). Mesmo número = atualiza a aula existente. Não mostre o link a outras pessoas.",
+    entrada: {},
+    escrita: true,
+    async executar(ator) {
+      exigir(ehAdmin(ator));
+      const { token, expiraEm } = assinarLinkImportacao(ator.email);
+      const url = `${appUrl()}/api/metodo/importar-link`;
+      return {
+        url,
+        autorizacao: `Bearer ${token}`,
+        expira_em: expiraEm.toISOString(),
+        validade_min: VALIDADE_LINK_S / 60,
+        limite_mb_por_arquivo: Math.floor(LIMITE_BYTES / 100_000) / 10,
+        exemplo: `curl -sS -X POST "${url}" -H "Authorization: Bearer ${token}" -H "content-type: application/json" --data-binary @aula-1.json`,
+        resposta: "{ ok: true, aula: { numero, titulo, versao_conteudo, nova, publicada } } ou { error } / { ok: false, erros: [...] } (422 na simulação).",
+        depois: `${appUrl()}/operacoes/metodo — conferir e liberar cada aula para a equipe.`,
+      };
+    },
+  }),
+  def({
+    nome: "metodo_importar_aula",
+    titulo: "Método: importar uma aula (texto)",
+    descricao:
+      "Importa UMA aula do Método mandando o conteúdo do arquivo JSON aqui mesmo. Só para arquivos pequenos; arquivos com imagens (centenas de KB ou mais) vão pelo metodo_link_importacao. " +
+      "simular=true só valida e mostra o resumo (nova ou atualiza). Aula nova entra NÃO liberada.",
+    entrada: {
+      conteudo: z.string().min(2).max(LIMITE_BYTES).describe("O conteúdo inteiro do arquivo da aula (JSON)."),
+      simular: z.boolean().optional().describe("true = só valida, não grava."),
+    },
+    escrita: true,
+    async executar(ator, a) {
+      exigir(ehAdmin(ator));
+      const aula = lerJson(a.conteudo);
+      if (a.simular) {
+        const r = await simularImportacao(aula);
+        if (!r.ok) return { ok: false, erros: r.erros };
+        return { ok: true, simulacao: true, resumo: r.resumo };
+      }
+      const v = await simularImportacao(aula);
+      if (!v.ok) return { ok: false, erros: v.erros };
+      if (v.resumo.conflito) throw new ErroFerramenta(v.resumo.conflito);
+      return { ok: true, aula: await importarAula(ator.email, aula), tela: `${appUrl()}/operacoes/metodo` };
+    },
+  }),
+];
