@@ -165,6 +165,12 @@ export function corpoLigacao(l: LigacaoIA, central: string): Record<string, unkn
   };
 }
 
+/** Pedido de sala do Meet. Sem isto o Google ignora `conferenceDataVersion=1` e o evento nasce sem link. */
+export const comMeet = (corpo: Record<string, unknown>, ligacaoId: string): Record<string, unknown> => ({
+  ...corpo,
+  conferenceData: { createRequest: { requestId: `avz-${ligacaoId}`, conferenceSolutionKey: { type: "hangoutsMeet" } } },
+});
+
 export const hashLigacao = (l: LigacaoIA) => [l.inicio, l.fim, l.nome, l.empresa ?? "", l.telefone ?? "", l.faturamento ?? ""].join("|");
 
 // ─── Sincronização (plano puro: o que criar, atualizar ou apagar no Google) ─────────────────────────────────────────
@@ -182,7 +188,7 @@ export function planoSemanal(s: ReuniaoSemanal): Passo<ReuniaoSemanal> {
   return { acao: "nada", item: s };
 }
 
-export interface LigacaoGuardada { ligacao_id: string; google_evento_id: string | null; sincronizado_hash: string | null; cancelada: boolean }
+export interface LigacaoGuardada { ligacao_id: string; google_evento_id: string | null; sincronizado_hash: string | null; cancelada: boolean; meet?: string | null }
 
 /** Ligações: cria as novas, atualiza as remarcadas e apaga as canceladas. As que o Vendedor IA já pôs no Google ficam de fora. */
 export function planoLigacoes(ligacoes: LigacaoIA[], guardadas: LigacaoGuardada[], agora: Date): Passo<LigacaoIA>[] {
@@ -197,7 +203,7 @@ export function planoLigacoes(ligacoes: LigacaoIA[], guardadas: LigacaoGuardada[
     }
     if (new Date(l.fim).getTime() < agora.getTime() - 86_400_000) { out.push({ acao: "nada", item: l }); continue; } // passado: não mexe
     if (!ja?.google_evento_id || ja.cancelada) out.push({ acao: "criar", item: l });
-    else if (ja.sincronizado_hash !== hashLigacao(l)) out.push({ acao: "atualizar", item: l, googleId: ja.google_evento_id });
+    else if (ja.sincronizado_hash !== hashLigacao(l) || (l.tipo === "consultoria" && ja.meet === null)) out.push({ acao: "atualizar", item: l, googleId: ja.google_evento_id });
     else out.push({ acao: "nada", item: l });
   }
   return out;
