@@ -210,6 +210,7 @@ const ROTINAS: Record<string, string> = {
   relatorios: "Relatórios semanais", "ai-daily": "Análise do dia (IA)", channels: "Coleta dos canais",
   anuncios: "Coleta de anúncios e aviso de recarga", entregas: "Rotinas de entrega", lembretes: "Lembretes aos clientes",
   marketing: "Marketing da Avanteza (Meta e funil)",
+  agenda: "Agenda integrada", blog: "Blog", emails: "Envio de e-mails",
   daily: "Rotina diária",
 };
 

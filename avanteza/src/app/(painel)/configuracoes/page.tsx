@@ -9,6 +9,7 @@ import { redirectUri } from "@/lib/oauth";
 import { dt } from "@/lib/format";
 import { pillEstado, rotuloEstado, rotulosEstados } from "@/lib/rotulos/estados";
 import { rotuloRotina } from "@/lib/rotulos/auditoria";
+import { consumoDoMes, HORAS_DO_PLANO, ECONOMIA } from "@/lib/consumo-banco";
 
 export default async function Configuracoes({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const sp = await searchParams;
@@ -18,6 +19,7 @@ export default async function Configuracoes({ searchParams }: { searchParams: Pr
     db.from("action_policies").select("*").is("client_id", null),
     adminDb().from("job_runs").select("job, status, started_at, details").order("started_at", { ascending: false }).limit(12),
   ]);
+  const consumo = await consumoDoMes().catch(() => null);
   const missing = missingConfig();
   const optional = ["RESEND_API_KEY", "ALERT_EMAIL_FROM", "ALERT_EMAIL_TO", "ANTHROPIC_API_KEY", "SHOPEE_PARTNER_ID", "SHOPEE_PARTNER_KEY", "TIKTOK_APP_KEY", "TIKTOK_APP_SECRET", "TIKTOK_SERVICE_ID"].filter((k) => !process.env[k]);
   const urls = [
@@ -47,6 +49,20 @@ export default async function Configuracoes({ searchParams }: { searchParams: Pr
       <form action={sendTestEmail} style={{ marginTop: 8 }}>
         <Submit className="btn btn-sm btn-ghost">Enviar e-mail de teste</Submit>
       </form>
+
+      {consumo && (
+        <>
+          <h2>Consumo do banco de dados</h2>
+          <div className={consumo.nivel === "normal" ? "card" : "notice"}>
+            <strong>Cerca de {Math.round(consumo.minutos / 60)} de {HORAS_DO_PLANO} horas neste mês</strong>
+            <p className="small muted" style={{ margin: "4px 0 0" }}>
+              {consumo.nivel === "economia"
+                ? "Modo econômico ligado: as rotinas rodam às 7h, 13h e 19h até o mês virar. Marketing, agenda e anúncios só pelo botão de atualizar."
+                : `É uma estimativa. Ao chegar a ${Math.round(HORAS_DO_PLANO * ECONOMIA)} horas, a Central reduz as rotinas sozinha para o banco não parar.`}
+            </p>
+          </div>
+        </>
+      )}
 
       <h2>Modos padrão por tipo de ação</h2>
       <div className="card">

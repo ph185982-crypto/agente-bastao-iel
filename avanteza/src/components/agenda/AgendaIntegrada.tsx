@@ -1,6 +1,6 @@
 // Agenda integrada (09/12/2026): a mesma tela em Operações → Agenda e em Comercial → Calendário. Semana com três fontes,
 // cada uma com sua cor: Google Agenda de quem está vendo, reuniões semanais dos clientes ativos e ligações que a IA marcou
-// no Vendedor IA. "Sincronizar agora" leva reuniões semanais e ligações para o Google (o cron da Central repete a cada 30 min).
+// no Vendedor IA. "Sincronizar agora" leva reuniões semanais e ligações para o Google (o cron da Central repete de hora em hora).
 import Link from "next/link";
 import { spDate } from "@/lib/dates";
 import { rawQuery } from "@/lib/db/client";

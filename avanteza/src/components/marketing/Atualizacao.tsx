@@ -1,6 +1,7 @@
 "use client";
-// "Atualizado há X min" (conta sozinho), botão "Atualizar agora" e recarga automática: a cada 60 s pergunta à Central se há
-// uma sincronização nova (cron de 15 min ou o botão de outra pessoa) e, se houver, recarrega os números sem perder a rolagem.
+// "Atualizado há X min" (conta sozinho), botão "Atualizar agora" e recarga automática: a cada 10 min, com a tela em uso, pergunta à Central se há
+// uma sincronização nova (cron de 3 em 3 h ou o botão de outra pessoa) e, se houver, recarrega os números sem perder a rolagem.
+import { consultaPeriodica } from "@/components/shell/consulta-periodica";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { atualizarAgora } from "@/app/(equipe)/marketing/actions";
@@ -25,16 +26,15 @@ export function Atualizacao({ ultimo, ultimoFunil, rodando: rodandoInicial }: { 
   useEffect(() => { visto.current = ultimo; }, [ultimo]);
   useEffect(() => {
     const relogio = setInterval(() => setAgora(Date.now()), 30_000);
-    const consulta = setInterval(async () => {
-      if (document.hidden) return;
+    const parar = consultaPeriodica(async () => {
       try {
         const r = await fetch("/api/marketing/estado", { cache: "no-store" });
         if (!r.ok) return;
         const e = (await r.json()) as { ultimoLeve: string | null };
         if (e.ultimoLeve && e.ultimoLeve !== visto.current) { visto.current = e.ultimoLeve; router.refresh(); }
-      } catch { /* sem rede: tenta no próximo minuto */ }
-    }, 60_000);
-    return () => { clearInterval(relogio); clearInterval(consulta); };
+      } catch { /* sem rede: tenta na próxima vez */ }
+    }, 10 * 60_000);
+    return () => { clearInterval(relogio); parar(); };
   }, [router]);
 
   const clicar = () => iniciar(async () => {
@@ -46,7 +46,7 @@ export function Atualizacao({ ultimo, ultimoFunil, rodando: rodandoInicial }: { 
 
   return (
     <div className="mk-atualiza" role="group" aria-label="Atualização dos números">
-      <span className="mk-ponto" data-vivo={ultimo && agora - Date.parse(ultimo) < 30 * 60_000 ? "1" : "0"} aria-hidden="true" />
+      <span className="mk-ponto" data-vivo={ultimo && agora - Date.parse(ultimo) < 4 * 60 * 60_000 ? "1" : "0"} aria-hidden="true" />
       <span className="small">
         <b>Meta {ha(ultimo, agora)}</b>
         <span className="muted"> · funil {ha(ultimoFunil, agora)} · a Meta chega pelo Windsor com até ~15 min de atraso</span>

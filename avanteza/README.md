@@ -30,16 +30,25 @@ supabase/migrations/                     0001 schema + RLS, 0002 pg_cron
 ```
 
 ### Rotinas
-As rotinas rodam na **Vercel Cron** (plano Pro), com `Authorization: Bearer <CRON_SECRET>` (horários agrupados para o Neon dormir entre as rodadas: 100 h de computação/mês no plano grátis). O Supabase não é mais usado., que chama as rotas com `Authorization: Bearer <CRON_SECRET>`
-(segredo guardado no Vault, nome `avanteza_cron_secret`):
+As rotinas rodam na **Vercel Cron** (plano Pro, `vercel.json`), com `Authorization: Bearer <CRON_SECRET>`.
+
+**Trava de consumo do banco.** O Neon grátis dá 100 CU-horas por mês (400 h ligado no tamanho mínimo) e suspende o banco
+quando acaba (aconteceu em 23/12/2026). Ele dorme após 5 min sem consulta, então o que gasta é acordá-lo muitas vezes:
+- toda rotina começa nos **6 primeiros minutos da hora**, das 6h às 22h (`tests/consumo-banco.test.ts` reprova o resto);
+- aviso de marketplace só toca no banco se for **pergunta**; pedidos e anúncios vêm na coleta de hora em hora;
+- tela aberta consulta só por `consulta-periodica.ts` (visível, em uso, a cada 10 min); blog público lê do cache;
+- `src/lib/consumo-banco.ts` estima as horas do mês: avisa em 60% e entra em modo econômico em 75% (Ajustes mostra).
 
 | Rotina | Frequência | O que faz |
 |---|---|---|
-| `tick` | a cada 20 min | renova tokens que vencem em < 1 h, processa webhooks, executa aprovadas |
-| `collect` | a cada 40 min | coleta 1 conta por vez (a mais desatualizada), até 45 s por chamada |
-| `alerts` | de hora em hora | avalia regras, abre/resolve alertas, envia e-mail |
-| `ai-daily` | 7h–8h (Brasília) | agente de IA + relatório diário, um cliente por vez |
-| `daily` | 1×/dia (Vercel Cron) | fallback: tokens + coleta + alertas + IA |
+| `tick` | de hora em hora | renova tokens, processa a fila, executa aprovadas, eventos entre sistemas |
+| `collect` | de hora em hora | coleta as contas (a mais desatualizada primeiro); na 1ª do dia relê 7 dias de pedidos |
+| `agenda`, `alerts`, `emails` | de hora em hora | agenda do Google, alertas, campanhas de e-mail |
+| `marketing` | a cada 3 h | Meta e funil, além do botão "Atualizar agora" |
+| `anuncios` | a cada 2 h | anúncios dos clientes e aviso de recarga |
+| `ai-daily` | 7h às 9h (Brasília) | agente de IA + relatório diário, um cliente por vez |
+| `blog` | 6h e 12h | notícias e post do dia (fica para aprovar) |
+| `channels`, `entregas`, `lembretes`, `relatorios` | 1×/dia (relatórios: segunda) | canais, entregas, lembretes e relatório semanal |
 
 ### Mercado Livre
 - Refresh token é de **uso único**: cada renovação salva o novo token; trava otimista evita corrida.

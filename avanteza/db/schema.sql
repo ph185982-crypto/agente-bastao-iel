@@ -1328,3 +1328,11 @@ create index if not exists metodo_niveis_pessoa_idx on avanteza.metodo_niveis(pe
 -- Senha temporária da equipe (2026-12): o administrador gera em Usuários e acessos; no próximo login a pessoa é levada
 -- a criar a própria senha (/minha-senha). Nunca guarda a senha, só o aviso de que precisa trocar.
 alter table avanteza.admins add column if not exists trocar_senha boolean not null default false;
+
+-- Trava de consumo do banco (2026-12): minutos ligado por mês (estimativa; src/lib/consumo-banco.ts).
+create table if not exists avanteza.consumo_banco (
+  mes date primary key,
+  minutos numeric not null default 0,
+  ligado_desde timestamptz not null,
+  medido_em timestamptz not null
+);

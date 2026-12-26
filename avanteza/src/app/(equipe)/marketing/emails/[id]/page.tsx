@@ -144,7 +144,7 @@ export default async function CampanhaDeEmail({ params, searchParams }: { params
                   <form action={enviarAgoraForm} className="mkb-linha">
                     <input type="hidden" name="id" value={c.id} />
                     <Submit className="btn btn-orange" confirm={avisoEnvio}>{retomando ? "Retomar envio agora" : "Enviar agora"}</Submit>
-                    <span className="small muted">Pede confirmação antes. Os e-mails começam a sair em até 15 minutos.</span>
+                    <span className="small muted">Pede confirmação antes. Os e-mails começam a sair na próxima hora cheia (das 6h às 22h).</span>
                   </form>
                 </>
               )}
