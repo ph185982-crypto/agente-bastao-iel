@@ -88,7 +88,7 @@ router.post('/importar', limita({ max: 10, janelaMs: 60000, nome: 'agendados-imp
 
 router.post('/ativar', async (req, res) => { try { res.json(await AG.definirAtivo(req.body?.ativo === true)); } catch (e) { erro(res, e); } });
 router.post('/empurrar', async (req, res) => { try { res.json(await AG.empurrar(req.body?.dias)); } catch (e) { erro(res, e); } });
-router.post('/diagnostico/instagram/:ordem', limita({ max: 3, janelaMs: 60000, nome: 'agendados-diag' }), async (req, res) => { try { const r = await AG.diagnosticarInstagram(req.params.ordem); console.log('[agendados] diagnóstico instagram', JSON.stringify(r).slice(0, 1500)); res.json(r); } catch (e) { erro(res, e); } });
+router.post('/diagnostico/instagram/:ordem', limita({ max: 3, janelaMs: 60000, nome: 'agendados-diag' }), async (req, res) => { try { const r = await AG.diagnosticarInstagram(req.params.ordem, { rede: String(req.query?.rede || 'instagram') }); console.log('[agendados] diagnóstico instagram', JSON.stringify(r).slice(0, 1500)); res.json(r); } catch (e) { erro(res, e); } });
 router.post('/cancelar', async (req, res) => { try { const r = await AG.cancelar({ rede: String(req.body?.rede || ''), ordens: req.body?.ordens, motivo: req.body?.motivo }); console.log(`[agendados] cancelar ${r.rede}: ${r.canceladas.join(',') || 'nenhuma'}`); res.json(r); } catch (e) { erro(res, e); } });
 router.post('/pausar', async (req, res) => { try { res.json(await AG.pausarRede(String(req.body?.rede || ''), req.body?.pausada === true)); } catch (e) { erro(res, e); } });
 router.post('/repetir/:id', async (req, res) => { try { res.json(await AG.repetir(req.params.id)); } catch (e) { erro(res, e); } });

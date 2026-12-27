@@ -51,8 +51,9 @@ function interpretarErro(e) {
   return { code, subcode: sub, fbtrace_id: err.fbtrace_id || null, mensagem_original: original, amigavel, tipo };
 }
 
-async function graph(metodo, caminho, params = {}, { semProof = false } = {}) {
-  const c = config();
+// `conta`: outra conta de Instagram com token próprio (ex.: @avanteza.oficial na fila de agendados). Sem ela, a do ambiente.
+async function graph(metodo, caminho, params = {}, { semProof = false, conta = null } = {}) {
+  const c = conta ? { ...config(), ...conta } : config();
   if (!c.token) throw Object.assign(new Error('META_PAGE_ACCESS_TOKEN não configurado.'), { meta: { tipo: 'config', amigavel: 'O token da Meta não está configurado no servidor.' } });
   const url = `${BASE()}/${VERSAO()}/${String(caminho).replace(/^\//, '')}`;
   const base = { access_token: c.token, ...(c.appSecret && !semProof ? { appsecret_proof: proof(c.token, c.appSecret) } : {}) };

@@ -156,7 +156,7 @@ test('fila: falha tenta 3 vezes com 10 min de intervalo, depois erro e aviso; re
   assert.equal(r.resultados[0].resultado, 'nova_tentativa');
   t += 10 * 60000 + 1000; r = await AG.rodada({ deps });
   assert.equal(r.resultados[0].resultado, 'erro');
-  assert.equal(f.avisos.length, 1); assert.match(f.avisos[0], /Instagram: o post 01.*3 tentativa/);
+  assert.equal(f.avisos.length, 1); assert.match(f.avisos[0], /Instagram @pedro_destrava: o post 01.*3 tentativa/);
   const linha = (await AG.listar({ a })).find((l) => l.rede === 'instagram' && l.ordem === 1);
   assert.equal(linha.status, 'erro'); assert.match(linha.erro, /Invalid parameter/);
 
@@ -305,5 +305,31 @@ test('diagnóstico do Instagram cria o contêiner e lê o status, mas nunca publ
   assert.deepEqual(d.passos.map((p) => p.passo), ['conta', 'limite', 'criar_container', 'status_container']);
   assert.equal(f.chamadas.filter((c) => c.caminho?.endsWith('/media_publish')).length, 0);
   assert.equal((await AG.listar({ a }))[0].status, 'pendente', 'a fila não muda');
+  await a.fechar();
+});
+
+test('@avanteza.oficial: rede própria, com token e id próprios; sem as variáveis não publica com a conta do Pedro', { skip: pular }, async () => {
+  const a = await novoBanco();
+  const cal = calendario(2, '2027-01-06').map((l) => ({ ...l, horario_avanteza: '12:00', legenda_avanteza: `${l.legenda_instagram} (avz)` }));
+  cal.push({ ...calendario(3, '2027-01-06')[2] }); // linha sem @avanteza.oficial: só as duas redes antigas
+  const imp = await AG.importar({ calendario: cal, videos: Object.fromEntries(cal.map((l) => [l.arquivo, { url: VIDEO(l.ordem), bytes: 1000 }])) }, { a });
+  assert.equal(imp.gravadas, 8);
+  const sim = await AG.simulacao({ a });
+  assert.deepEqual(sim.por_rede, { instagram: 3, linkedin: 3, instagram_avanteza: 2 });
+  assert.match(sim.linhas.find((l) => l.rede === 'instagram_avanteza').quando, /12:00/);
+  await AG.definirAtivo(true, { a, env: {} });
+  const t = Date.parse('2027-01-06T15:00:30Z'); // 12:00 de Brasília
+  const f = fakes({ agora: () => t }); const g = fakes({ agora: () => t });
+  // Sem as variáveis da Avanteza: erro de configuração, e a conta do Pedro não é chamada.
+  let r = await AG.rodada({ deps: { ...f.deps, armazem: a, env: {} } });
+  assert.deepEqual(r.resultados.map((x) => [x.rede, x.resultado]), [['linkedin', 'publicado'], ['instagram_avanteza', 'nova_tentativa']]);
+  assert.match(r.resultados[1].motivo, /META_AVANTEZA_PAGE_ACCESS_TOKEN/);
+  assert.equal(f.chamadas.filter((c) => c.rede === 'ig').length, 0);
+  // Com a conta própria: publica nela.
+  await a.sql("update posts_agendados set tentar_apos = null where rede = 'instagram_avanteza'");
+  r = await AG.rodada({ deps: { ...f.deps, armazem: a, graphAvanteza: g.deps.graph, igIdAvanteza: 'AVZ1' } });
+  assert.deepEqual(r.resultados.map((x) => [x.rede, x.resultado]), [['instagram_avanteza', 'publicado']]);
+  assert.ok(g.chamadas.some((c) => c.caminho === 'AVZ1/media' && /\(avz\)/.test(c.params.caption)));
+  assert.equal(f.chamadas.filter((c) => c.rede === 'ig').length, 0, 'nada na conta do Pedro');
   await a.fechar();
 });
