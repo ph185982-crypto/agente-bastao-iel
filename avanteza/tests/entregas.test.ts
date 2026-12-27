@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 // Funil de Entrega da Central: cliente HTTP (zod, timeout, retry só em leitura), acesso por papel, menu, fixture
 // (ignorada em produção), vínculo com o Mapa e formulários. Sem rede: fetch simulado.
 import { test } from "node:test";
@@ -100,18 +101,13 @@ test("acesso: admin escreve; revisor lê; membro só com o app; cliente nunca", 
   assert.match(recusaDeEscrita(membroVendas)!, /não tem acesso/);
 });
 
-test("menu (07/12): Operações reúne Quadro, Hoje, Agenda, Carteira, Acessos, Clientes, Marketplaces, Aprovações, Entregas, Rotinas, Método e Ferramentas", () => {
-  const hoje = (s: Session) => menuEquipe(s).flatMap((g) => g.items).find((i) => i.label === "Operações")!;
-  const topo = (s: Session) => [...new Set(hoje(s).match!.map((a) => a.grupo ?? a.label))];
-  assert.deepEqual(topo(dono), ["Quadro", "Hoje", "Agenda", "Carteira", "Acessos", "Clientes", "Marketplaces", "Aprovações", "Entregas", "Rotinas", "Método", "Ferramentas"]);
-  const grupo = (s: Session, g: string) => hoje(s).match!.filter((a) => a.grupo === g).map((a) => `${a.label}=${a.href}`);
-  assert.deepEqual(grupo(dono, "Clientes"), ["Cadastro=/clientes", "Relatórios semanais=/operacoes/relatorios", "Relatórios diários=/relatorios", "Canais e contas de anúncios=/operacoes/canais"]);
-  assert.deepEqual(grupo(dono, "Marketplaces"), ["Visão geral=/", "Alertas=/alertas", "Auditoria=/auditoria"]);
-  assert.deepEqual(grupo(dono, "Entregas"), ["Entregas=/operacoes/entregas", "Onboarding=/operacoes/onboarding", "Conversas importadas=/operacoes/capturas"]);
-  assert.deepEqual(grupo(membroVendas, "Entregas"), ["Onboarding=/operacoes/onboarding", "Conversas importadas=/operacoes/capturas"], "sem o app Entregas, sem a aba Entregas");
-  assert.equal(grupo(membroEnt, "Entregas")[0], "Entregas=/operacoes/entregas");
-  assert.equal(hoje(dono).href, "/operacoes/quadro", "o item abre o Quadro; as abas acendem o item pelo match");
-  assert.ok(hoje(dono).match!.some((a) => a.label === "Rotinas" && a.href === "/operacoes/playbooks"), "Rotinas virou aba de Operações (mesma rota)");
+test("menu (27/12): Operações ficou com Quadro, Agenda, Clientes, Acessos, Metodologia e Ferramentas; as telas antigas seguem no ar, fora do menu", () => {
+  const op = (s: Session) => menuEquipe(s).flatMap((g) => g.items).find((i) => i.label === "Operações")!;
+  assert.deepEqual(op(dono).match!.map((a) => a.label), ["Quadro", "Agenda", "Clientes", "Acessos", "Metodologia", "Ferramentas"]);
+  assert.equal(op(dono).href, "/operacoes/quadro");
+  for (const p of ["entregas", "relatorios", "aprovacoes", "playbooks", "onboarding", "capturas", "canais"]) {
+    assert.ok(readFileSync(new URL(`../src/app/(equipe)/operacoes/${p}/page.tsx`, import.meta.url), "utf8").length > 0, p);
+  }
   assert.deepEqual(departamentosVisiveis(membroVendas).map((d) => d.id), ["operacoes", "comercial"]);
 });
 

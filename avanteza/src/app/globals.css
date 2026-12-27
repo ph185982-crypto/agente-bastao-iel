@@ -701,3 +701,6 @@ details.avancado[open] > summary { margin-bottom: 12px; }
   .com-nova-aba { display: none; }
   .com-quadro { border-radius: var(--radius-md); }
 }
+
+/* Financeiro: escolha Empresa | Pessoal no topo */
+.tabs.fin-escopo { margin: 0; }

@@ -30,6 +30,23 @@
     try { history.replaceState(null, '', location.pathname + location.search); } catch { location.hash = ''; }
   })();
 
+  // Dentro da Central (27/12/2026, pedido do dono): o Estúdio não tem login próprio. Em app.avanteza.com.br/estudio a sessão
+  // da Central já foi conferida antes de a página abrir; aqui só se troca essa sessão pelo token do Estúdio, sem tela.
+  const ENTRADA = location.pathname + location.search; // a tela limpa ?tab= da URL logo depois
+  const NA_CENTRAL = /^\/estudio(\/|$)/.test(location.pathname);
+  const noQuadro = (() => { try { return window.self !== window.top && window.top.location.origin === location.origin; } catch { return false; } })();
+  if (NA_CENTRAL && noQuadro) document.documentElement.classList.add('na-central');
+  // Endereço antigo ou a tela aberta solta: vai para a tela dentro da Central (mantém a aba pedida).
+  (function abrirNaCentral() {
+    const antigo = location.hostname === 'agente-bastao-iel.vercel.app';
+    if (!antigo && !(NA_CENTRAL && !noQuadro)) return;
+    const resto = location.pathname.replace(/^\/estudio(?=\/|$)/, '');
+    if (resto && resto !== '/' && resto !== '/index.html') { if (antigo && resto === '/agendados') location.replace('https://app.avanteza.com.br/estudio/agendados'); return; }
+    const pedido = new URLSearchParams(location.search);
+    const aba = pedido.get('tab'); pedido.delete('tab'); if (aba) pedido.set('aba', aba);
+    location.replace(`${antigo ? 'https://app.avanteza.com.br' : ''}/marketing/conteudo${pedido.size ? `?${pedido}` : ''}`);
+  })();
+
   const originalFetch = window.fetch.bind(window);
   let mostrando = false;
 
@@ -66,7 +83,30 @@
     });
   };
 
+  // Na Central: abre a sessão do Estúdio sozinho (ida e volta pelo Avanteza ID, sem clique). Se já tentou há pouco e não
+  // entrou, para e mostra o motivo com um botão, para nunca ficar em círculo.
+  function entrarPelaCentral(msg) {
+    if (mostrando) return;
+    const CHAVE = 'pico_sso_tentativa';
+    let ultima = 0; try { ultima = Number(sessionStorage.getItem(CHAVE)) || 0; } catch { /* modo privado */ }
+    const volta = encodeURIComponent(ENTRADA);
+    const ir = () => { try { sessionStorage.setItem(CHAVE, String(Date.now())); } catch { /* modo privado */ } location.replace(`/api/sso/entrar?return=${volta}`); };
+    if (!erroSso && Date.now() - ultima > 20000) { mostrando = true; gravaToken(''); ir(); return; }
+    mostrando = true;
+    const el = document.createElement('div');
+    el.id = 'pico-login';
+    el.setAttribute('role', 'alertdialog');
+    el.style.cssText = FUNDO;
+    el.innerHTML = `<div style="${CARTAO}">${MARCA}
+      <div style="font-size:18px;font-weight:800;margin-top:6px">O Estúdio não abriu</div>
+      <div id="pico-login-err" style="font-size:14px;line-height:1.45;color:#64748B" role="alert">${msg || erroSso || 'A sessão da Central não chegou aqui. Tente de novo.'}</div>
+      <button type="button" style="${BOTAO_ACAO}">Tentar de novo</button></div>`;
+    el.querySelector('button').addEventListener('click', ir);
+    document.body.appendChild(el);
+  }
+
   function pedirCodigo(msg) {
+    if (NA_CENTRAL) return entrarPelaCentral(msg);
     if (mostrando) return;
     mostrando = true;
     const el = document.createElement('div');

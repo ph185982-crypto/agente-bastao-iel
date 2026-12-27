@@ -1336,3 +1336,14 @@ create table if not exists avanteza.consumo_banco (
   ligado_desde timestamptz not null,
   medido_em timestamptz not null
 );
+
+-- 27/12/2026: rotinas e relatórios semanais não criam mais nada sozinhos (o quadro fica só com o que a equipe cria).
+alter table avanteza.settings add column if not exists geracao_automatica boolean not null default false;
+
+-- Ajustes de dados pedidos pelo dono, cada um roda UMA vez (db/ajustes.mjs). resumo = contagens; desfazer = o que mudou.
+create table if not exists avanteza.ajustes (
+  id text primary key,
+  resumo jsonb not null default '{}'::jsonb,
+  desfazer jsonb not null default '{}'::jsonb,
+  aplicado_em timestamptz not null default now()
+);

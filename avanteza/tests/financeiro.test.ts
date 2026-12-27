@@ -100,8 +100,8 @@ test("menu da equipe (07/12): Início, Marketing, Comercial, Operações, Financ
   assert.equal(pessoal.length, 13);
   assert.ok(pessoal.every((a) => a.href.startsWith("/financeiro/pessoal")));
   const grupo = (s: Session, g: string) => menuEquipe(s).flatMap((x) => x.items).find((i) => i.label === "Operações")?.match?.filter((a) => a.grupo === g).map((a) => a.label);
-  assert.deepEqual(grupo(dono, "Aprovações"), ["Do cliente", "Da automação"]);
-  assert.deepEqual(grupo(dono, "Clientes"), ["Cadastro", "Relatórios semanais", "Relatórios diários", "Canais e contas de anúncios"]);
+  const operacoes = ["Quadro", "Agenda", "Clientes", "Acessos", "Metodologia", "Ferramentas"];
+  assert.deepEqual(abas(dono, "Operações"), operacoes);
   assert.deepEqual(abas(dono, "Ajustes"), ["Ajustes", "Usuários e acessos", "Simular contrato"]);
   assert.equal(menuEquipe(dono)[0].items[0].href, "/dashboards", "Início é o primeiro item");
   // Comercial: uma área só; as telas do Vendedor IA (Oportunidades, Leads…) ficam na página do Comercial e na busca
@@ -116,8 +116,7 @@ test("menu da equipe (07/12): Início, Marketing, Comercial, Operações, Financ
   // Membro só com o app financeiro: Operações (Motor, com Aprovações e Relatórios do cliente e Rotinas), Financeiro (sem Pessoal)
   assert.deepEqual(rotulos(membroFin), ["Início", "Operações", "Financeiro"]);
   assert.equal(menuEquipe(membroFin)[0].items[0].href, "/central", "sem Dashboards, Início é a Central");
-  assert.deepEqual(grupo(membroFin, "Aprovações"), ["Do cliente"], "sem o app Marketplaces, sem a aba Da automação");
-  assert.deepEqual(grupo(membroFin, "Marketplaces"), [], "sem o app Marketplaces, sem Marketplaces");
+  assert.deepEqual(abas(membroFin, "Operações"), operacoes);
   assert.ok(!JSON.stringify(menuEquipe(membroFin)).includes("/dashboards"));
   // Membro com Vendedor IA e Conteúdo
   assert.ok(rotulos(membroVendas).includes("Comercial"));

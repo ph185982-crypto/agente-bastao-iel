@@ -44,7 +44,7 @@ export async function buscarAcoes(q: string, limite: number, abreFicha: boolean 
   return rows.map((r) => ({
     id: r.id, titulo: r.title, icon: "check",
     detalhe: juntar(r.cliente, STATUS_ACAO[r.status] ?? r.status, r.prazo && `${r.atrasada ? "atrasada desde" : "prazo"} ${r.prazo}`),
-    href: abreFicha === "quadro" ? `/operacoes/quadro?cli=${r.client_id}` : abreFicha ? `/clientes/${r.client_id}?aba=entregas` : "/operacoes",
+    href: abreFicha === "quadro" ? `/operacoes/quadro?cli=${r.client_id}` : abreFicha ? `/clientes/${r.client_id}?aba=entregas` : "/operacoes/quadro?resp=todos",
   }));
 }
 

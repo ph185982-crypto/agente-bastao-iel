@@ -1,4 +1,4 @@
-// Etapa 4: tela Hoje leve — agrupamento por título, formulários só no clique, Atrasadas recolhida e 20 por vez.
+// Etapa 4: cartões leves — agrupamento por título e formulários só no clique. (A tela Hoje saiu em 27/12.)
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -32,12 +32,4 @@ test("cartão: nenhum formulário de Adiar/Reatribuir/Evidência/Editar é monta
   assert.match(botoes, />Concluir</);
   assert.match(botoes, />Depende do cliente</);
   assert.match(botoes, />Mais</);
-});
-
-test("Hoje: abre em Minhas, 'Para hoje' antes de 'Atrasadas' (recolhida) e 20 por vez", () => {
-  const p = src("app/(equipe)/operacoes/page.tsx");
-  assert.match(p, /one\(sp\.resp\) \|\| \(meuId \? "eu" : "todos"\)/);
-  assert.ok(p.indexOf('titulo="Para hoje"') < p.indexOf('titulo="Atrasadas"'));
-  assert.match(p, /titulo="Atrasadas" itens=\{fila\.atrasadas\} recolhida/);
-  assert.match(p, /const POR_VEZ = 20;/);
 });

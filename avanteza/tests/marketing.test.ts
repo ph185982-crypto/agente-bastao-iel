@@ -36,8 +36,6 @@ test("menu: Marketing é da própria Avanteza; canais e contas dos clientes fora
   const mk = departamentos().find((d) => d.id === "marketing")!;
   assert.equal(mk.modulos.find((m) => m.id === "anuncios")!.href, "/marketing");
   assert.equal(mk.modulos.find((m) => m.id === "canais"), undefined, "canais dos clientes não ficam mais no Marketing");
-  const op = departamentos().find((d) => d.id === "operacoes")!;
-  assert.equal(op.modulos.find((m) => m.id === "canais")!.href, "/operacoes/canais");
   const canais = readFileSync(new URL("../src/app/(equipe)/operacoes/canais/page.tsx", import.meta.url), "utf8");
   for (const r of [/id="anuncios-clientes"/, /id="canais"/, /SecaoCanaisClientes/, /TabelaCanaisPorCliente/, /carregarCanaisClientes/, /canaisPorCliente/, /podeVerDashboards/])
     assert.match(canais, r);

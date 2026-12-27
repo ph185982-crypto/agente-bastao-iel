@@ -13,9 +13,9 @@ export async function connect(url = process.env.DATABASE_URL ?? process.env.NEON
   if (isLocalUrl(url)) {
     const pg = (await import("pg")).default;
     const pool = new pg.Pool({ connectionString: url });
-    return { query: (t, p) => pool.query(t, p), end: () => pool.end(), local: true };
+    return { query: (t, p) => pool.query(t, p), connect: () => pool.connect(), end: () => pool.end(), local: true };
   }
   const { Pool } = await import("@neondatabase/serverless");
   const pool = new Pool({ connectionString: url });
-  return { query: (t, p) => pool.query(t, p), end: () => pool.end(), local: false };
+  return { query: (t, p) => pool.query(t, p), connect: () => pool.connect(), end: () => pool.end(), local: false };
 }
