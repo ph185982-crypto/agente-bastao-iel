@@ -8,6 +8,8 @@ export const VALIDADE_LINK_S = 30 * 60;
 const PROPOSITO = "metodo-importar.v1.";
 /** Mesmo mecanismo, outro propósito: enviar fotos e logos (src/lib/imagens.ts). Um link nunca serve para o outro. */
 export const PROPOSITO_IMAGEM = "imagem-enviar.v1.";
+/** Trocar a apresentação da Reunião comercial (src/lib/apresentacao). */
+export const PROPOSITO_APRESENTACAO = "apresentacao-enviar.v1.";
 
 const b64 = (b: Buffer) => b.toString("base64url");
 function segredo(s?: string): string {

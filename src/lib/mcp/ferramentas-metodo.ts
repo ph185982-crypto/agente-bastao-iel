@@ -8,6 +8,7 @@ import { appUrl } from "@/lib/env";
 import { listarAulas, importarAula, simularImportacao } from "@/lib/metodo/aulas";
 import { assinarLinkImportacao, VALIDADE_LINK_S } from "@/lib/metodo/link";
 import { LIMITE_BYTES } from "@/lib/metodo/rotas";
+import { linkDaApresentacao, linkDeImagens } from "./ferramentas-imagens";
 import { ErroFerramenta, def, ehAdmin, exigir, type Ferramenta } from "./ferramentas";
 
 function lerJson(conteudo: string): unknown {
@@ -34,7 +35,7 @@ export const FERRAMENTAS_METODO: Ferramenta[] = [
     descricao:
       "Gera um link temporário (30 min) para importar os arquivos JSON das aulas da Metodologia direto na Central, sem passar o conteúdo pela conversa (use para arquivos com imagens, que são grandes). " +
       "Envie cada arquivo com POST, corpo = o JSON do arquivo, e o cabeçalho de autorização devolvido; acrescente ?simular=1 para só validar. " +
-      "A aula aparece na hora para toda a equipe. Mesmo número = atualiza a aula existente. Não mostre o link a outras pessoas.",
+      "A aula aparece na hora para toda a equipe. Mesmo número = atualiza a aula existente. Devolve também os links para enviar fotos e logos e para trocar a apresentação comercial. Não mostre os links a outras pessoas.",
     entrada: {},
     escrita: true,
     async executar(ator) {
@@ -50,6 +51,8 @@ export const FERRAMENTAS_METODO: Ferramenta[] = [
         exemplo: `curl -sS -X POST "${url}" -H "Authorization: Bearer ${token}" -H "content-type: application/json" --data-binary @aula-1.json`,
         resposta: "{ ok: true, aula: { numero, titulo, versao_conteudo, nova, publicada } } ou { error } / { ok: false, erros: [...] } (422 na simulação).",
         depois: `${appUrl()}/operacoes/metodo — conferir as aulas na trilha.`,
+        // Conversa aberta antes de uma ferramenta nova não a enxerga: os outros links de envio (cada um com a própria chave) vêm junto.
+        outros_envios: { imagens: await linkDeImagens(ator).catch(() => null), apresentacao: linkDaApresentacao(ator) },
       };
     },
   }),

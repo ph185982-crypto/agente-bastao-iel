@@ -9,6 +9,7 @@ const EVENTOS: Record<string, string> = {
   senha_temporaria_gerada: "Senha temporária gerada",
   imagem_salva: "Foto ou logo trocada",
   imagem_removida: "Foto ou logo removida",
+  apresentacao_trocada: "Apresentação da reunião comercial trocada",
   mcp_conector_autorizado: "Conector do Claude autorizado",
   notificacao_segredo_revelado: "Senha do cliente exibida",
   marketing_config: "Campanhas próprias do Marketing alteradas",

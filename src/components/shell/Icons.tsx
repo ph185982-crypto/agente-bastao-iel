@@ -27,6 +27,7 @@ const P: Record<string, React.ReactNode> = {
   megaphone: <><path d="M4 10.5v3a1 1 0 0 0 1 1h2.5l7 4v-13l-7 4H5a1 1 0 0 0-1 1z" /><path d="M18 9.5a4 4 0 0 1 0 5" /></>,
   chat: <><path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5H11l-4.5 3.5V16.5H5A1.5 1.5 0 0 1 3.5 15V7A1.5 1.5 0 0 1 5 5.5z" /></>,
   funnel: <><path d="M4 5.5h16l-6 7v5.5l-4 2v-7.5z" /></>,
+  play: <><rect x="3.5" y="4.5" width="17" height="12" rx="2" /><path d="M10.5 8v5l4-2.5zM12 16.5V20M8.5 20h7" /></>,
   doc: <><path d="M7 3.5h7l4 4v13H7z" /><path d="M14 3.5v4h4M9.5 12h5M9.5 15.5h5" /></>,
   mail: <><rect x="3.5" y="5.5" width="17" height="13" rx="2.5" /><path d="m4.5 7.5 7.5 6 7.5-6" /></>,
   pen: <><path d="M4 20l1-4L16.5 4.5a2 2 0 0 1 3 3L8 19z" /><path d="m14.5 6.5 3 3" /></>,

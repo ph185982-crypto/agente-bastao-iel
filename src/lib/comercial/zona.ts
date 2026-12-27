@@ -42,6 +42,7 @@ export const MODULOS_ZONA: ReadonlyArray<{ id: string; nome: string; icon: strin
   { id: "com-contatos", nome: "Contatos", icon: "users", caminho: "/comercial/contatos", descricao: "Pessoas e empresas, com a conversa do WhatsApp." },
   // "Tarefas" saiu das abas e do menu (09/12/2026); a tela /comercial/tarefas e a API seguem no ar.
   { id: "com-calendario", nome: "Calendário", icon: "calendar", caminho: "/comercial/agenda", descricao: "Compromissos do comercial e reuniões marcadas pelo Vendedor IA." },
+  { id: "com-reuniao", nome: "Reunião comercial", icon: "play", caminho: "/comercial?aba=reuniao", descricao: "A apresentação para mostrar ao cliente e, logo depois, o contrato." },
   { id: "com-contratos", nome: "Contratos", icon: "doc", caminho: "/comercial/contratos", descricao: "Gerar o contrato, enviar para assinatura (ClickSign) e acompanhar." },
   { id: "com-conversas", nome: "Conversas", icon: "chat", caminho: "/comercial/conversas", descricao: "WhatsApp com o Vendedor IA: atendimento e prospecção." },
 ];

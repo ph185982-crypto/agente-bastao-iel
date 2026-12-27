@@ -34,13 +34,13 @@ test("funil único: uma aba 'Funil' no lugar de 'Leads (SDR)' e 'Oportunidades'"
   assert.doesNotMatch(page, /com-leads|com-oportunidades|com-tarefas/);
 });
 
-test("abas finais: Conversas, Funil, Contatos, Calendário, Contratos (Tarefas só por link)", async () => {
+test("abas finais: Conversas, Funil, Contatos, Calendário, Reunião comercial, Contratos (Tarefas só por link)", async () => {
   const { MODULOS_ZONA } = await import("../src/lib/comercial/zona");
   const { ORDEM_ABAS } = await import("../src/lib/comercial/abas");
-  assert.deepEqual(ORDEM_ABAS, ["com-conversas", "com-funil", "com-contatos", "com-calendario", "com-contratos"]);
-  const ordem = ["com-conversas", "com-funil", "com-contatos", "com-calendario", "com-contratos"];
+  assert.deepEqual(ORDEM_ABAS, ["com-conversas", "com-funil", "com-contatos", "com-calendario", "com-reuniao", "com-contratos"]);
+  const ordem = ["com-conversas", "com-funil", "com-contatos", "com-calendario", "com-reuniao", "com-contratos"];
   assert.deepEqual(MODULOS_ZONA.map((m) => m.id).sort(), [...ordem].sort());
-  assert.deepEqual(MODULOS_ZONA.filter((m) => ordem.includes(m.id)).map((m) => m.nome).sort(), ["Calendário", "Contatos", "Contratos", "Conversas", "Funil"]);
+  assert.deepEqual(MODULOS_ZONA.filter((m) => ordem.includes(m.id)).map((m) => m.nome).sort(), ["Calendário", "Contatos", "Contratos", "Conversas", "Funil", "Reunião comercial"]);
 });
 
 test("só a própria Central emoldura suas páginas (nada de DENY, que bloqueava o quadro)", () => {
