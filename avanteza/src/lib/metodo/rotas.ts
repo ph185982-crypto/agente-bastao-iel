@@ -3,7 +3,7 @@
 import type { Session } from "@/lib/session";
 import { faltaAtualizarBanco, AVISO_BANCO } from "@/lib/operacoes/banco";
 import { podeAdministrarMetodo, podeEstudarMetodo, podeVerMetodo } from "./acesso";
-import { enviarProva, ErroMetodo, iniciarProva, lerGabarito, salvarProgresso, salvarRespostas, slidesDaAula, type MudancaProgresso } from "./aluno";
+import { enviarProva, ErroMetodo, iniciarProva, lerGabarito, marcarConclusao, salvarProgresso, salvarRespostas, slidesDaAula, type MudancaProgresso } from "./aluno";
 import { importarAula, publicarAula, simularImportacao } from "./aulas";
 import { conferirLinkImportacao } from "./link";
 
@@ -51,7 +51,7 @@ export async function rotaImportar(sess: Session | null, req: Request): Promise<
   }
 }
 
-/** PATCH { publicada }: liberar para a equipe ou recolher. */
+/** PATCH { publicada }: guarda a marca na aula (não muda quem vê: a trilha é aberta para toda a equipe). */
 export async function rotaPublicar(sess: Session | null, req: Request, id: string): Promise<Response> {
   const negado = soAdmin(sess, req);
   if (negado) return negado;
@@ -95,13 +95,16 @@ export async function rotaSlides(sess: Session | null, req: Request, aulaId: str
   } catch (e) { return erroDoAluno(e); }
 }
 
-/** POST { slide } | { cartao, item, marcado } | { cartao, recomecar: true }. A pessoa vem da sessão; "pessoa" no corpo é ignorado. */
+/** POST { slide, vistos? } | { concluir: true | false } (check-in) | { cartao, item, marcado } | { cartao, recomecar: true }. A pessoa vem da sessão; "pessoa" no corpo é ignorado. */
 export async function rotaProgresso(sess: Session | null, req: Request, aulaId: string): Promise<Response> {
   const negado = sessaoDeEstudo(sess, req);
   if (negado) return negado;
   const c = (await req.json().catch(() => null)) as Record<string, unknown> | null;
+  if (typeof c?.concluir === "boolean") {
+    try { return json({ ok: true, progresso: await marcarConclusao(sess!, aulaId, c.concluir) }); } catch (e) { return erroDoAluno(e); }
+  }
   let m: MudancaProgresso;
-  if (typeof c?.slide === "string") m = { slide: c.slide };
+  if (typeof c?.slide === "string") m = { slide: c.slide, vistos: Array.isArray(c.vistos) ? c.vistos.filter((x): x is string => typeof x === "string").slice(0, 300) : [] };
   else if (typeof c?.cartao === "number" && c.recomecar === true) m = { cartao: c.cartao, recomecar: true };
   else if (typeof c?.cartao === "number" && typeof c.item === "string" && typeof c.marcado === "boolean") m = { cartao: c.cartao, item: c.item, marcado: c.marcado };
   else return json({ error: "Pedido inválido." }, 400);

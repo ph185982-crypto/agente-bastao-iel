@@ -72,7 +72,7 @@ test("nome no menu = título da página que ele abre", () => {
   }
   // Abas também têm o título igual: as da Aprovações/Relatórios dos marketplaces e as renomeadas
   assert.match(ler("src/app/(equipe)/operacoes/page.tsx"), /redirect\("\/operacoes\/quadro"\)/, "a tela Hoje saiu; o endereço antigo abre o Quadro");
-  assert.match(ler("src/app/(equipe)/operacoes/metodo/page.tsx"), /<PageHeader title="Método">/);
+  assert.match(ler("src/app/(equipe)/operacoes/metodo/page.tsx"), /<PageHeader title="Metodologia"/);
   assert.match(ler("src/app/(painel)/aprovacoes/page.tsx"), /<h1>Aprovações<\/h1>/);
   assert.match(ler("src/app/(painel)/relatorios/page.tsx"), /<h1>Relatórios<\/h1>/);
   assert.match(ler("src/app/(equipe)/operacoes/capturas/page.tsx"), /title="Conversas importadas"/);

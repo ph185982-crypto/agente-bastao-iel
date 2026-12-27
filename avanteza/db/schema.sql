@@ -1365,3 +1365,5 @@ alter table avanteza.plan_actions alter column client_id drop not null;
 alter table avanteza.plan_actions add column if not exists repetir jsonb;
 alter table avanteza.plan_actions add column if not exists serie_id uuid;
 create unique index if not exists plan_actions_serie_uniq on avanteza.plan_actions(serie_id, due_date) where serie_id is not null;
+-- Metodologia (27/12/2026): check-in da aula. Preenchido quando a pessoa conclui; volta a nulo se ela desfaz.
+alter table avanteza.metodo_progresso add column if not exists concluida_em timestamptz;
