@@ -3,8 +3,10 @@
 /**
  * Tamanho do casamento do endereço com o link (0 = não casa): exato, ou prefixo seguido de "/".
  * Link com "?" (ex.: /comercial?aba=funil) só casa no mesmo caminho e com os mesmos parâmetros em `busca`.
+ * `tambem`: endereços fora do menu que contam como o mesmo item.
  */
-export function casa(path: string, a: { href: string; exact?: boolean }, busca = ""): number {
+export function casa(path: string, a: { href: string; exact?: boolean; tambem?: string[] }, busca = ""): number {
+  if (a.tambem) return Math.max(...[a.href, ...a.tambem].map((href) => casa(path, { href, exact: a.exact }, busca)));
   const [base, q] = a.href.split("?");
   if (q) {
     const atual = new URLSearchParams(busca);

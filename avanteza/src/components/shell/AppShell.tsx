@@ -19,7 +19,7 @@ function lembrarMenu(v: SidebarState) {
 /** `ext`: abre outro aplicativo (login único); usa <a> comum, sem pré-carregar a rota de redirecionamento. */
 /** `match`: telas da área. O item fica aceso em qualquer uma delas e, com duas ou mais, elas aparecem embaixo dele no menu. */
 /** `grupo`: telas do mesmo grupo aparecem como um item só (com o nome do grupo), que mostra as dele quando está em uso. */
-export type NavAba = { href: string; label: string; exact?: boolean; grupo?: string; icon?: string; ext?: boolean; nova?: boolean; manter?: string };
+export type NavAba = { href: string; label: string; exact?: boolean; grupo?: string; icon?: string; ext?: boolean; nova?: boolean; manter?: string; tambem?: string[] };
 export type NavItem = { href: string; label: string; icon: string; badge?: number; exact?: boolean; ext?: boolean; match?: NavAba[] };
 
 /** Avisa a tela aberta sobre o clique no menu; `true` = ela mesma tratou (ex.: o Comercial troca o quadro sem recarregar). */

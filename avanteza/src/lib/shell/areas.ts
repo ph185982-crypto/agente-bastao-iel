@@ -5,7 +5,6 @@ import type { Session } from "@/lib/session";
 import { canUseApp } from "@/lib/session";
 import { podeVerDashboards } from "@/lib/dashboards/nav";
 import { podeVerMotor } from "@/lib/motor/acesso";
-import { podeVerEntregas } from "@/lib/entregas/acesso";
 import { podeVerFinanceiro, podeVerPessoal } from "@/lib/financeiro/acesso";
 import { decisaoOperador } from "@/lib/operador";
 import { podeVerMetodo } from "@/lib/metodo/acesso";
@@ -13,13 +12,15 @@ import { ABAS as ABAS_FIN, hrefAba } from "@/lib/financeiro/abas";
 import { abasDoComercial } from "@/lib/comercial/abas";
 import { appsInstitucionais, departamento } from "./departamentos";
 import { casa } from "./casa";
+import { ABAS_ESTUDIO, hrefEstudio } from "@/lib/estudio/abas";
 
 export { casa };
 
 /** `semBusca`: fica fora da busca (Ctrl/Cmd+K), ex.: Simular contrato. */
 /** `grupo`: telas do mesmo grupo viram um item só no menu (com o nome do grupo), que abre as dele quando está em uso. */
+/** `tambem`: outros endereços, fora do menu, que acendem este item (ex.: a ficha antiga em Clientes). */
 /** `ext`: outro aplicativo (navegação comum); `nova`: abre em outra guia. `manter`: parâmetro do endereço que segue junto. */
-export interface Aba { href: string; label: string; exact?: boolean; semBusca?: boolean; grupo?: string; icon?: string; ext?: boolean; nova?: boolean; manter?: string }
+export interface Aba { href: string; label: string; exact?: boolean; semBusca?: boolean; grupo?: string; icon?: string; ext?: boolean; nova?: boolean; manter?: string; tambem?: string[] }
 export interface Area {
   id: string;
   label: string;
@@ -34,15 +35,13 @@ export interface Area {
 
 type Vis = (s: Session) => boolean;
 const tudo: Vis = () => true;
-const marketplaces: Vis = (s) => canUseApp(s, "marketplaces");
 const ajustes: Vis = (s) => s.role === "admin" || s.role === "reviewer" || s.apps.includes("marketplaces");
 
 interface Def { id: string; label: string; icon: string; bloco: 1 | 2 | 3; vis?: Vis; abas: (Aba & { vis?: Vis })[] }
 
 function definicoes(sess: Session): Def[] {
   // 07/12 (pedido do dono): o menu lateral fica Início · Marketing · Comercial · Operações · Financeiro · Ajustes.
-  // Clientes (com os relatórios), Marketplaces, Aprovações e Rotinas ficam em Operações; telas com o mesmo `grupo`
-  // aparecem como UM item e, dentro dele, as do grupo (ex.: Marketplaces → Visão geral, Alertas…).
+  // Telas com o mesmo `grupo` aparecem como UM item e, dentro dele, as do grupo (ex.: Conteúdo → Aprovar, Criar…).
   const motor = podeVerMotor;
   // Ferramentas de outros aplicativos entram na área em que são usadas: Conteúdo e Site no Marketing.
   const conteudo = departamento("marketing", sess)?.modulos.find((m) => m.id === "conteudo");
@@ -60,7 +59,7 @@ function definicoes(sess: Session): Def[] {
       id: "marketing", label: "Marketing", icon: "megaphone", bloco: 2, vis: (s) => Boolean(departamento("marketing", s)),
       abas: [
         { href: "/marketing", label: "Campanhas", icon: "chart" },
-        ...(conteudo ? [{ href: conteudo.href, label: conteudo.nome, icon: "pen", ext: conteudo.externo }] : []),
+        ...(conteudo ? ABAS_ESTUDIO.map((a) => ({ href: hrefEstudio(a.id), label: a.nome, icon: a.icon, grupo: conteudo.nome })) : []),
         { href: "/marketing/blog", label: "Blog", icon: "doc" },
         { href: "/marketing/emails", label: "E-mails", icon: "mail" },
         ...(site ? [{ href: site.url, label: "Site", icon: "store", ext: true, nova: true, semBusca: true }] : []),
@@ -70,25 +69,14 @@ function definicoes(sess: Session): Def[] {
     {
       id: "hoje", label: "Operações", icon: "check", bloco: 2,
       abas: [
-        { href: "/operacoes/quadro", icon: "grid", label: "Quadro", vis: motor },
-        { href: "/operacoes", icon: "check", label: "Hoje", exact: true, vis: motor },
+        // 27/12 (pedido do dono): Operações ficou só com o que a equipe usa. Clientes reúne carteira, canais, marketplaces e
+        // acessos na página de cada cliente. Hoje, relatórios, alertas, auditoria, aprovações, entregas e rotinas saíram do
+        // menu; os endereços continuam no ar.
+        { href: "/operacoes/quadro", icon: "grid", label: "Quadro", vis: motor, tambem: ["/operacoes"] },
         { href: "/operacoes/agenda", icon: "calendar", label: "Agenda", vis: motor },
-        { href: "/operacoes/carteira", icon: "shield", label: "Carteira", vis: motor },
+        { href: "/operacoes/carteira", icon: "users", label: "Clientes", vis: motor, tambem: ["/clientes", "/operacoes/canais", "/operacoes/relatorios", "/operacoes/entregas", "/operacoes/onboarding", "/relatorios", "/alertas", "/auditoria", "/aprovacoes"] },
         { href: "/operacoes/acessos", icon: "lock", label: "Acessos", vis: (s) => motor(s) && s.role !== "reviewer" },
-        { href: "/clientes", icon: "users", label: "Cadastro", grupo: "Clientes", vis: marketplaces },
-        { href: "/operacoes/relatorios", icon: "doc", label: "Relatórios semanais", grupo: "Clientes", vis: motor },
-        { href: "/relatorios", icon: "doc", label: "Relatórios diários", grupo: "Clientes", vis: marketplaces },
-        { href: "/operacoes/canais", icon: "signal", label: "Canais e contas de anúncios", grupo: "Clientes", vis: podeVerDashboards },
-        { href: "/", icon: "store", label: "Visão geral", exact: true, grupo: "Marketplaces", vis: marketplaces },
-        { href: "/alertas", icon: "bell", label: "Alertas", grupo: "Marketplaces", vis: marketplaces },
-        { href: "/auditoria", icon: "search", label: "Auditoria", grupo: "Marketplaces", vis: marketplaces },
-        { href: "/operacoes/aprovacoes", icon: "check", label: "Do cliente", grupo: "Aprovações", vis: motor },
-        { href: "/aprovacoes", icon: "check", label: "Da automação", grupo: "Aprovações", vis: marketplaces },
-        { href: "/operacoes/entregas", icon: "truck", label: "Entregas", grupo: "Entregas", vis: podeVerEntregas },
-        { href: "/operacoes/onboarding", icon: "flag", label: "Onboarding", grupo: "Entregas", vis: motor },
-        { href: "/operacoes/capturas", icon: "chat", label: "Conversas importadas", grupo: "Entregas", vis: motor },
-        { href: "/operacoes/playbooks", icon: "list", label: "Rotinas", vis: motor },
-        { href: "/operacoes/metodo", icon: "doc", label: "Método", vis: podeVerMetodo },
+        { href: "/operacoes/metodo", icon: "flag", label: "Metodologia", vis: podeVerMetodo },
         { href: "/operacoes/ferramentas", icon: "folder", label: "Ferramentas", vis: (s) => motor(s) && s.role !== "reviewer" },
       ],
     },

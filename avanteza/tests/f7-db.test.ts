@@ -57,6 +57,7 @@ async function previewOf(clientId: string): Promise<ClientScope> {
 before(async () => {
   if (skip) return;
   await resetSchema();
+  await rawQuery("update avanteza.settings set geracao_automatica = true"); // desligada por padrão desde 27/12
   A = await mkClient("Loja A", { slug: "loja-a", kind: "midia" });
   B = await mkClient("Loja B", { slug: "loja-b", kind: "marketplace" });
   await rawQuery("update avanteza.clients set contact_email = 'contato@loja-a.test' where id = $1", [A]);

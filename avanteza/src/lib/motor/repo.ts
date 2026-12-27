@@ -309,8 +309,18 @@ export async function aplicarPlaybooks(
   return { clientId, previa: false, servicosCriados, planoCriado, plano, gravado };
 }
 
+/**
+ * As rotinas criam tarefas e relatórios sozinhas? Desligado em 27/12/2026 (pedido do dono): o quadro fica só com o que a
+ * equipe cria, e o que se repete é uma atividade recorrente. Liga de volta em settings.geracao_automatica.
+ */
+export async function geracaoAutomaticaLigada(): Promise<boolean> {
+  const [s] = await rawQuery<{ geracao_automatica: boolean }>("select geracao_automatica from avanteza.settings limit 1").catch(() => []);
+  return s?.geracao_automatica === true;
+}
+
 /** Rotina: gera as recorrências dos próximos 30 dias para todo cliente ativo que tem serviço ativo. */
-export async function gerarParaTodos(hoje: string, actor = "rotina"): Promise<{ clientes: number; criadas: number; atualizadas: number; arquivadas: number; erros: string[] }> {
+export async function gerarParaTodos(hoje: string, actor = "rotina"): Promise<{ clientes: number; criadas: number; atualizadas: number; arquivadas: number; erros: string[]; pausado?: true }> {
+  if (!(await geracaoAutomaticaLigada())) return { clientes: 0, criadas: 0, atualizadas: 0, arquivadas: 0, erros: [], pausado: true };
   const clientes = await rawQuery<{ id: string; name: string }>(
     "select distinct c.id, c.name from avanteza.clients c join avanteza.client_services s on s.client_id = c.id where c.active and s.status = 'ativo' order by c.name",
   );

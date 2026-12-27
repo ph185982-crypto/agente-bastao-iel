@@ -35,21 +35,25 @@ test("Início: só os dashboards de resultado, sem telas embaixo nem 'Todas as f
 });
 
 test("cada ferramenta na área em que é usada: Conteúdo e Site no Marketing, telas do Vendedor IA no Comercial", async () => {
-  assert.deepEqual(telas(dono, "Marketing"), ["Campanhas", "Conteúdo", "Blog", "E-mails", "Site"]);
+  const grupos = [...new Set(menuEquipe(dono).flatMap((g) => g.items).find((i) => i.label === "Marketing")!.match!.map((a) => a.grupo ?? a.label))];
+  assert.deepEqual(grupos, ["Campanhas", "Conteúdo", "Blog", "E-mails", "Site"]);
   assert.deepEqual(telas(dono, "Comercial"), ["Conversas", "Funil", "Contatos", "Calendário", "Contratos"]);
   const m = await menu("/marketing/blog/1");
   assert.deepEqual(m.aceso, ["Blog"]);
-  assert.equal(m.itens.find((i) => i.nome === "Conteúdo")!.href, "/estudio", "dentro do domínio da Central");
+  assert.equal(m.itens.find((i) => i.nome === "Conteúdo")!.href, "/marketing/conteudo?aba=central", "dentro da Central, sem sair para outro aplicativo");
   assert.deepEqual(telas({ ...dono, email: "m@x.com", role: "member", apps: ["vendas"] }, "Marketing"), undefined, "sem acesso, não aparece");
   assert.ok(!telas({ ...dono, email: "r@x.com", role: "reviewer" }, "Financeiro")!.includes("Orçamentos"), "Pessoal só o dono");
 });
 
 test("as telas aparecem embaixo da área aberta; grupo abre só quando está em uso; nada no topo do conteúdo", async () => {
   const op = await menu("/alertas");
-  assert.deepEqual(op.nomes, ["Quadro", "Hoje", "Agenda", "Carteira", "Acessos", "Clientes", "Marketplaces", "Visão geral", "Alertas", "Auditoria", "Aprovações", "Entregas", "Rotinas", "Método", "Ferramentas"]);
-  assert.deepEqual(op.aceso, ["Alertas"]);
+  assert.deepEqual(op.nomes, ["Quadro", "Agenda", "Clientes", "Acessos", "Metodologia", "Ferramentas"], "27/12: só o que a equipe usa");
+  assert.deepEqual(op.aceso, ["Clientes"], "tela fora do menu acende o item onde ela foi parar");
+  const est = await menu("/marketing/conteudo", "aba=radar");
+  assert.deepEqual(est.aceso, ["Radar"]);
+  assert.ok(est.nomes.includes("Aprovar") && est.nomes.includes("Vídeos"));
   assert.match(op.html, /<main class="main">conteudo<\/main>/);
-  assert.deepEqual((await menu("/operacoes/carteira/abc")).aceso, ["Carteira"]);
+  assert.deepEqual((await menu("/operacoes/carteira/abc")).aceso, ["Clientes"]);
 });
 
 test("Comercial: a tela acesa segue o ?aba= do endereço; sem ele, Conversas", async () => {
@@ -67,8 +71,9 @@ test("Financeiro: o mês escolhido segue ao trocar de tela", async () => {
   assert.ok((await menu("/financeiro/pessoal")).nomes.includes("Orçamentos"));
 });
 
-test("busca: sem telas repetidas do Comercial e Conteúdo abre como outro aplicativo", async () => {
+test("busca: sem telas repetidas do Comercial e as telas do Estúdio abrem dentro da Central", async () => {
   const p = paginasDoMenu(dono);
   assert.equal(p.filter((x) => x.titulo === "Funil").length, 1);
-  assert.equal(p.find((x) => x.titulo === "Conteúdo")?.ext, true);
+  assert.ok(!p.some((x) => x.href === "/estudio"), "o Estúdio só abre dentro da Central");
+  assert.equal(p.find((x) => x.href === "/marketing/conteudo?aba=videos")?.titulo, "Vídeos");
 });

@@ -28,12 +28,12 @@ const BASE = "https://app.avanteza.test";
 const pedido = (path: string, corpo?: unknown, metodo = corpo === undefined ? "GET" : "POST") =>
   new Request(`${BASE}${path}`, { method: metodo, headers: { "content-type": "application/json", origin: BASE, host: "app.avanteza.test" }, body: corpo === undefined ? undefined : JSON.stringify(corpo) });
 
-test("menu: aba Método em Operações logo depois de Rotinas; também na busca e no cartão do departamento", () => {
+test("menu: Metodologia em Operações; também na busca e no cartão do departamento", () => {
   const ops = areasVisiveis(admin).find((a) => a.label === "Operações")!;
   const hrefs = ops.abas.map((a) => a.href);
-  assert.equal(hrefs.indexOf("/operacoes/metodo"), hrefs.indexOf("/operacoes/playbooks") + 1);
+  assert.ok(hrefs.includes("/operacoes/metodo"));
   for (const s of [admin, ana, revisor, membro]) {
-    assert.ok(paginasDoMenu(s).some((p) => p.href === "/operacoes/metodo" && p.titulo === "Método"), `busca: ${s.role}`);
+    assert.ok(paginasDoMenu(s).some((p) => p.href === "/operacoes/metodo" && p.titulo === "Metodologia"), `busca: ${s.role}`);
   }
   for (const s of [admin, revisor, membro]) {
     const ops2 = departamentosVisiveis(s).find((d) => d.id === "operacoes")!;

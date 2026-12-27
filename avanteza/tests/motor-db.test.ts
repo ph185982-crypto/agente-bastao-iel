@@ -52,6 +52,7 @@ async function scopeOf(email: string, ids: string[], readOnly = false): Promise<
 before(async () => {
   if (skip) return;
   await resetSchema();
+  await rawQuery("update avanteza.settings set geracao_automatica = true"); // desligada por padrão desde 27/12
   mkt = await mkClient("Loja Marketplace", { slug: "loja", kind: "marketplace", start: null as any });
   midia = await mkClient("Barbearia Mídia", { slug: "barbearia", kind: "midia", start: "2026-11-02" });
   outro = await mkClient("Outra Empresa", { slug: "outra", kind: "marketplace", start: "2026-11-02" });

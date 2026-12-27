@@ -20,7 +20,7 @@ export const maxDuration = 60;
 
 export default async function CanaisDosClientes({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const sess = await requireUser();
-  if (!podeVerDashboards(sess)) redirect("/operacoes");
+  if (!podeVerDashboards(sess)) redirect("/operacoes/quadro");
   const sp = await searchParams;
   const id = parsePeriodo(sp.periodo);
   const periodo = resolverPeriodo(id);
