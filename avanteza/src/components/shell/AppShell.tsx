@@ -2,12 +2,14 @@
 // Casca única do app: sidebar de vidro (desktop) / barra superior + gaveta (celular).
 // Admin e cliente (Mapa) usam a mesma. Itens e grupos vêm do servidor como dados simples.
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { usePathname, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useState } from "react";
 import { Logo } from "../Logo";
 import { Icon } from "./Icons";
 import { ThemeToggle } from "../ThemeToggle";
 import { SIDEBAR_KEY, type SidebarState } from "@/lib/theme";
+import { casa } from "@/lib/shell/casa";
+import { EVENTO_MENU } from "@/lib/shell/evento-menu";
 
 function lembrarMenu(v: SidebarState) {
   try { localStorage.setItem(SIDEBAR_KEY, v); } catch { /* navegação privada: vale só nesta aba */ }
@@ -15,15 +17,53 @@ function lembrarMenu(v: SidebarState) {
 }
 
 /** `ext`: abre outro aplicativo (login único); usa <a> comum, sem pré-carregar a rota de redirecionamento. */
-/** `match`: abas da área (etapa 5). O item fica aceso em qualquer uma delas e, com duas ou mais, elas aparecem no topo da tela. */
-/** `grupo`: abas do mesmo grupo aparecem como uma aba só no topo (com o nome do grupo) e numa segunda linha dentro dela. */
-export type NavAba = { href: string; label: string; exact?: boolean; grupo?: string };
+/** `match`: telas da área. O item fica aceso em qualquer uma delas e, com duas ou mais, elas aparecem embaixo dele no menu. */
+/** `grupo`: telas do mesmo grupo aparecem como um item só (com o nome do grupo), que mostra as dele quando está em uso. */
+export type NavAba = { href: string; label: string; exact?: boolean; grupo?: string; icon?: string; ext?: boolean; nova?: boolean; manter?: string };
 export type NavItem = { href: string; label: string; icon: string; badge?: number; exact?: boolean; ext?: boolean; match?: NavAba[] };
 
-/** Tamanho do casamento do endereço com o link (0 = não casa): exato, ou prefixo seguido de "/". */
-function casa(path: string, a: { href: string; exact?: boolean }): number {
-  if (a.exact) return path === a.href ? a.href.length : 0;
-  return path === a.href || path.startsWith(a.href + "/") ? a.href.length : 0;
+/** Avisa a tela aberta sobre o clique no menu; `true` = ela mesma tratou (ex.: o Comercial troca o quadro sem recarregar). */
+function telaTratou(href: string): boolean {
+  return !window.dispatchEvent(new CustomEvent(EVENTO_MENU, { detail: href, cancelable: true }));
+}
+
+/** Telas da área, embaixo dela. Lê os parâmetros do endereço (ex.: /comercial?aba=funil), por isso fica dentro de um Suspense. */
+function Submenu({ item, path, recolhido, aoEscolher }: { item: NavItem; path: string; recolhido: boolean; aoEscolher: () => void }) {
+  const params = useSearchParams();
+  return <ListaSubmenu item={item} path={path} params={params?.toString() ?? ""} recolhido={recolhido} aoEscolher={aoEscolher} />;
+}
+
+function ListaSubmenu({ item, path, params, recolhido, aoEscolher }: { item: NavItem; path: string; params: string; recolhido: boolean; aoEscolher: () => void }) {
+  const telas = item.match ?? [];
+  const atual = telas.map((a) => ({ a, n: a.ext ? 0 : casa(path, a, params) })).filter((x) => x.n > 0).sort((a, b) => b.n - a.n)[0]?.a;
+  // Um item por grupo (abre a primeira tela dele; se só há uma, é ela mesma) e as telas soltas.
+  const topo: NavAba[] = [];
+  for (const a of telas) if (!a.grupo) topo.push(a); else if (!topo.some((t) => t.grupo === a.grupo)) topo.push({ ...a, label: a.grupo });
+  if (topo.length < 2) return null;
+  const link = (a: NavAba, aceso: boolean, classe: string) => {
+    const v = a.manter ? new URLSearchParams(params).get(a.manter) : null;
+    const href = v ? `${a.href}?${new URLSearchParams({ [a.manter!]: v })}` : a.href;
+    const p = { className: `sb-sub ${classe}`, title: recolhido ? a.label : undefined, "aria-current": aceso ? ("page" as const) : undefined };
+    const dentro = <><Icon name={a.icon ?? "doc"} /><span className="sb-text">{a.label}</span></>;
+    if (a.ext) return <a href={href} {...p} {...(a.nova ? { target: "_blank", rel: "noreferrer" } : {})} onClick={aoEscolher}>{dentro}</a>;
+    return <Link href={href} {...p} onClick={(e) => { if (!e.metaKey && !e.ctrlKey && !e.shiftKey && telaTratou(a.href)) e.preventDefault(); aoEscolher(); }}>{dentro}</Link>;
+  };
+  return (
+    <ul className="sb-subs" aria-label={item.label}>
+      {topo.map((a) => {
+        const doGrupo = a.grupo ? telas.filter((x) => x.grupo === a.grupo) : [];
+        const aberto = Boolean(a.grupo && atual?.grupo === a.grupo);
+        return (
+          <li key={a.href}>
+            {link(a, a.grupo ? aberto && doGrupo.length < 2 : a.href === atual?.href, aberto ? "aberto" : "")}
+            {aberto && doGrupo.length > 1 && (
+              <ul className="sb-subs2" aria-label={a.grupo}>{doGrupo.map((x) => <li key={x.href}>{link(x, x.href === atual?.href, "n2")}</li>)}</ul>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
 }
 /** `href`: o rótulo do grupo vira link para a página de entrada do departamento. */
 export type NavGroup = { label?: string; href?: string; items: NavItem[] };
@@ -72,19 +112,16 @@ export function AppShell({
   const all = groups.flatMap((g) => g.items);
   const ativo = all.map((i) => ({ i, n: nota(i) })).filter((x) => x.n > 0).sort((a, b) => b.n - a.n)[0]?.i;
   const best = ativo?.href;
-  const todas = ativo?.match ?? [];
-  const atual = todas.map((a) => ({ a, n: casa(path, a) })).filter((x) => x.n > 0).sort((a, b) => b.n - a.n)[0]?.a;
-  // Topo: uma aba por grupo (a primeira do grupo, com o nome do grupo) e as abas soltas; segunda linha: o grupo atual.
-  const topo: NavAba[] = [];
-  for (const a of todas) if (!a.grupo) topo.push(a); else if (!topo.some((t) => t.grupo === a.grupo)) topo.push({ ...a, label: a.grupo });
-  const abas = topo.length > 1 ? topo : null;
-  const abaAtual = atual ? (atual.grupo ? topo.find((t) => t.grupo === atual.grupo)?.href : atual.href) : undefined;
-  const sub = atual?.grupo ? todas.filter((a) => a.grupo === atual.grupo) : [];
+  const temTelas = (i: NavItem) => new Set((i.match ?? []).map((a) => a.grupo ?? a.href)).size > 1;
+  // Na gaveta do celular, tocar numa área mostra as telas dela sem sair da página; no computador, abre a área.
+  const [aberta, setAberta] = useState<string | null | undefined>(undefined);
+  const areaAberta = open && aberta !== undefined ? aberta : best;
 
-  useEffect(() => setOpen(false), [path]);
+  useEffect(() => { setOpen(false); }, [path]);
+  useEffect(() => { if (!open) setAberta(undefined); }, [open]);
   // O menu por departamentos é comprido: deixa o item da página atual à vista dentro da lista rolável.
   useEffect(() => {
-    document.querySelector<HTMLElement>('.sb-nav [aria-current="page"].sb-link')?.scrollIntoView({ block: "nearest" });
+    document.querySelector<HTMLElement>('.sb-nav [aria-current="page"]')?.scrollIntoView({ block: "nearest" });
   }, [path]);
   useEffect(() => {
     if (!open) return;
@@ -133,10 +170,28 @@ export function AppShell({
                     {i.badge ? <span className="sb-badge" aria-label={`${i.badge} pendentes`}>{i.badge}</span> : null}
                   </>
                 );
-                return i.ext ? (
-                  <a key={i.href} href={i.href} className="sb-link" title={recolhido ? i.label : undefined}>{conteudo}</a>
-                ) : (
-                  <Link key={i.href} href={i.href} className="sb-link" title={recolhido ? i.label : undefined} aria-current={i.href === best ? "page" : undefined}>{conteudo}</Link>
+                if (i.ext) return <a key={i.href} href={i.href} className="sb-link" title={recolhido ? i.label : undefined}>{conteudo}</a>;
+                const comTelas = temTelas(i), expandida = comTelas && areaAberta === i.href;
+                return (
+                  <div key={i.href}>
+                    <Link
+                      href={i.href}
+                      className="sb-link"
+                      title={recolhido ? i.label : undefined}
+                      aria-current={i.href === best ? (comTelas ? "true" : "page") : undefined}
+                      aria-expanded={comTelas ? expandida : undefined}
+                      onClick={(e) => {
+                        if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+                        if (open && comTelas) { e.preventDefault(); setAberta(expandida ? null : i.href); return; }
+                        if (telaTratou(i.href)) e.preventDefault();
+                      }}
+                    >{conteudo}</Link>
+                    {expandida && (
+                      <Suspense fallback={<ListaSubmenu item={i} path={path} params="" recolhido={recolhido} aoEscolher={() => setOpen(false)} />}>
+                        <Submenu item={i} path={path} recolhido={recolhido} aoEscolher={() => setOpen(false)} />
+                      </Suspense>
+                    )}
+                  </div>
                 );
               })}
             </div>
@@ -171,16 +226,6 @@ export function AppShell({
         </header>
         {banner}
         <main className="main">
-          {abas && (
-            <nav className="tabs area-abas" aria-label={ativo!.label}>
-              {abas.map((a) => <Link key={a.href} href={a.href} aria-current={a.href === abaAtual ? "page" : undefined}>{a.label}</Link>)}
-            </nav>
-          )}
-          {sub.length > 1 && (
-            <nav className="tabs area-sub" aria-label={atual!.grupo}>
-              {sub.map((a) => <Link key={a.href} href={a.href} aria-current={a.href === atual!.href ? "page" : undefined}>{a.label}</Link>)}
-            </nav>
-          )}
           {children}
         </main>
       </div>

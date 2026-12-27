@@ -3,7 +3,7 @@
 // variação, gráficos, funil completo, ranking de campanhas e a galeria dos anúncios com criativo e análise de cada um.
 // As contas e canais dos CLIENTES foram para Operações → Canais dos clientes (/operacoes/canais); as âncoras antigas
 // (#canais, #anuncios-clientes) levam para lá. O Conteúdo continua aqui, e o Blog e os E-mails (12/2026) têm telas
-// próprias em /marketing/blog e /marketing/emails (cartões no fim desta página e abas no topo).
+// próprias em /marketing/blog e /marketing/emails (cartões no fim desta página e no menu lateral, embaixo de Marketing).
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -100,7 +100,7 @@ export default async function Marketing({ searchParams }: { searchParams: Promis
       {conteudo && (
         <section className="dsec mk-ancora" id="conteudo" aria-label="Conteúdo">
           <h2>Conteúdo</h2>
-          <p className="small muted dsub">Produção e publicação para Instagram e LinkedIn, no aplicativo Conteúdo (login único).</p>
+          <p className="small muted dsub">Produção e publicação para Instagram e LinkedIn, no Estúdio (app.avanteza.com.br/estudio).</p>
           <div className="grid three"><ModuloCard m={conteudo} /></div>
         </section>
       )}

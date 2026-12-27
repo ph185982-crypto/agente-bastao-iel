@@ -15,12 +15,12 @@ export function paginasDoMenu(sess: Session | null): ItemBusca[] {
   const add = (i: ItemBusca) => { if (!vistos.has(i.href)) { vistos.add(i.href); out.push(i); } };
   for (const a of areasVisiveis(sess!)) {
     add({ id: `pag:${a.href}`, titulo: a.label, detalhe: null, href: a.href, icon: a.icon });
-    for (const t of a.abas) if (!t.semBusca) add({ id: `pag:${t.href}`, titulo: t.label, detalhe: a.label, href: t.href, icon: a.icon });
+    for (const t of a.abas) if (!t.semBusca) add({ id: `pag:${t.href}`, titulo: t.label, detalhe: t.grupo && t.grupo !== t.label ? `${a.label} · ${t.grupo}` : a.label, href: t.href, ext: t.ext || undefined, icon: a.icon });
   }
   // Módulos dos departamentos que não são abas (ex.: Oportunidades e Contatos do Comercial, Lançamentos do Financeiro).
   if (sess!.role !== "operador") {
     for (const d of departamentosVisiveis(sess)) {
-      for (const m of d.modulos) add({ id: `pag:${m.href}`, titulo: m.nome, detalhe: d.nome, href: m.href, ext: m.externo || undefined, icon: m.icon });
+      for (const m of d.modulos) if (!out.some((p) => p.titulo === m.nome && p.detalhe === d.nome)) add({ id: `pag:${m.href}`, titulo: m.nome, detalhe: d.nome, href: m.href, ext: m.externo || undefined, icon: m.icon });
     }
   }
   return out;

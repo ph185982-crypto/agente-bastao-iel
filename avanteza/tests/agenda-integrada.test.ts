@@ -119,12 +119,12 @@ test("livre/ocupado: ignora cancelado e 'Livre'; dia inteiro ocupa o dia; junta 
   assert.equal(j[1].meet, "https://meet.google.com/aaa", "a ocorrência herda o Meet da cópia do Google");
 });
 
-test("Comercial → Calendário é a Agenda integrada nativa (abas no topo); a rota antiga do Vendedor IA continua no menu da zona", async () => {
+test("Comercial → Calendário é a Agenda integrada nativa (no menu lateral); a rota antiga do Vendedor IA continua no menu da zona", async () => {
   const page = readFileSync(new URL("../src/app/(equipe)/comercial/page.tsx", import.meta.url), "utf8");
   assert.match(page, /<AgendaIntegrada sess=\{sess\} base=\{CAMINHO_CALENDARIO\}/);
-  assert.match(page, /nativa: true/);
+  assert.match(readFileSync(new URL("../src/lib/comercial/abas.ts", import.meta.url), "utf8"), /nativa: true/);
   const emb = readFileSync(new URL("../src/components/comercial/ComercialEmbutido.tsx", import.meta.url), "utf8");
-  assert.match(emb, /nativa \? <div className="com-nativa">\{children\}<\/div>/);
+  assert.match(emb, /if \(nativa\) return .*<div className="com-nativa">\{children\}<\/div>/);
   const op = readFileSync(new URL("../src/app/(equipe)/operacoes/agenda/page.tsx", import.meta.url), "utf8");
   assert.match(op, /<AgendaIntegrada sess=\{sess\} base="\/operacoes\/agenda"/, "a mesma tela nas duas entradas");
   const { MODULOS_ZONA } = await import("../src/lib/comercial/zona");
