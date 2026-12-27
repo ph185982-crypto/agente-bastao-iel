@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { HAS_DB, resetSchema, closeDb, mkClient } from "./_mapa-fixtures";
 import { rawQuery } from "../src/lib/db/client";
 import {
-  corpoLigacao, corpoSemanal, diaDaSemana, hashLigacao, itemDaLigacao, juntarFontes, ocorrenciasDaSemana, ocupadosDeEventos,
+  comMeet, corpoLigacao, corpoSemanal, diaDaSemana, hashLigacao, itemDaLigacao, juntarFontes, ocorrenciasDaSemana, ocupadosDeEventos,
   planoLigacoes, planoSemanal, proximaData, tituloLigacao, validarSemanal, type LigacaoIA, type ReuniaoSemanal,
 } from "../src/lib/agenda/integrada-base";
 
@@ -317,6 +317,7 @@ test("banco: POST /api/agenda/ligacoes — chave; cria com Meet sem convite; e-m
   const criar = google().filter((c) => c.metodo === "POST");
   assert.equal(criar.length, 1);
   assert.match(criar[0].url, /conferenceDataVersion=1/, "com Meet");
+  assert.ok(criar[0].corpo!.conferenceData, "pede a sala do Meet no corpo");
   assert.match(criar[0].url, /sendUpdates=none/, "sem e-mail: nenhum convite sai");
   assert.equal(criar[0].corpo!.summary, "Consultoria gratuita: Marcos – Padaria Pão Bom");
   assert.equal(criar[0].corpo!.attendees, undefined);
@@ -345,4 +346,13 @@ test("banco: POST /api/agenda/ligacoes — chave; cria com Meet sem convite; e-m
   await rawQuery("update avanteza.admins set active = true where email = 'pedro@avanteza.com.br'");
   const aud = JSON.stringify(await rawQuery("select details from avanteza.audit_log where event like 'consultoria%'"));
   assert.doesNotMatch(aud, /padaria\.com|chave-captura/, "auditoria sem e-mail do lead nem chave");
+});
+
+test("consultoria que nasceu sem Meet é atualizada na sincronização; com Meet, fica como está", () => {
+  const l = { id: "x1", lead_id: "p1", inicio: "2027-01-05T20:00:00.000Z", fim: "2027-01-05T20:45:00.000Z", status: "SCHEDULED" as const, nome: "Ana", empresa: null, telefone: null, faturamento: null, card: null, no_google: false, meet: null, tipo: "consultoria" as const };
+  const g = { ligacao_id: "x1", google_evento_id: "gev1", sincronizado_hash: hashLigacao(l), cancelada: false };
+  const agora = new Date("2027-01-01T12:00:00Z");
+  assert.equal(planoLigacoes([l], [{ ...g, meet: null }], agora)[0].acao, "atualizar");
+  assert.equal(planoLigacoes([l], [{ ...g, meet: "https://meet.google.com/abc-defg-hij" }], agora)[0].acao, "nada");
+  assert.ok(comMeet({}, "x1").conferenceData);
 });

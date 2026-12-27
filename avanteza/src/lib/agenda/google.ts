@@ -164,9 +164,10 @@ export async function criarEventoBruto(userEmail: string, corpo: Record<string, 
 }
 
 /** Atualiza (PATCH) um evento existente. */
-export async function atualizarEventoBruto(userEmail: string, id: string, corpo: Record<string, unknown>, o: { meet?: boolean; avisar?: boolean } = {}): Promise<void> {
+export async function atualizarEventoBruto(userEmail: string, id: string, corpo: Record<string, unknown>, o: { meet?: boolean; avisar?: boolean } = {}): Promise<{ meet: string | null }> {
   const q = new URLSearchParams({ sendUpdates: o.avisar ? "all" : "none", ...(o.meet && { conferenceDataVersion: "1" }) });
-  await chamar(userEmail, (a) => `/calendars/${a}/events/${encodeURIComponent(id)}?${q}`, { method: "PATCH", body: JSON.stringify(corpo) });
+  const g = await chamar<{ hangoutLink?: string }>(userEmail, (a) => `/calendars/${a}/events/${encodeURIComponent(id)}?${q}`, { method: "PATCH", body: JSON.stringify(corpo) });
+  return { meet: g?.hangoutLink ?? null };
 }
 
 /** Apaga um evento; "não existe mais" conta como feito. */
