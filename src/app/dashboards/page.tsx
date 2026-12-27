@@ -1,5 +1,6 @@
 // Dashboards: visão executiva da Avanteza. Comercial e financeiro vêm do Vendedor IA; marketing, da Meta Marketing API
 // (aqui só o resumo; o detalhe de Anúncios e Canais fica em /marketing).
+// 27/12/2026 (pedido do dono): só resultados aqui; as entregas em risco ficam em Operações → Carteira.
 // Cada fonte é independente: se uma estiver fora do ar, a página mostra o aviso daquele bloco e segue com o resto.
 import Link from "next/link";
 import { requireDashboards } from "@/lib/auth";
@@ -7,10 +8,6 @@ import { carregarDashboards } from "@/lib/dashboards";
 import { ROTULO_PERIODO, PERIODOS, parsePeriodo, ddmm } from "@/lib/dashboards/periodo";
 import { carregarCanaisClientes } from "@/lib/channels/dashboards";
 import { PageHeader } from "@/components/shell/GlassCard";
-import { EntregasEmRisco } from "@/components/motor/EntregasEmRisco";
-import { carteira } from "@/lib/motor/repo";
-import { ordenarPorRisco } from "@/lib/motor/saude";
-import { spDate } from "@/lib/dates";
 import { SecaoComercial, SecaoFinanceiro, SecaoPrevistos, ResumoMarketing, StatusFontes } from "@/components/dashboards/Secoes";
 
 export const dynamic = "force-dynamic";
@@ -24,8 +21,6 @@ export default async function Dashboards({ searchParams }: { searchParams: Promi
   const { atual, anterior } = d.periodo;
   // Canais dos clientes: falha de banco nunca derruba a página (o bloco só some).
   const canais = d.fixture ? null : await carregarCanaisClientes(atual, d.meta).catch(() => null);
-  // Motor de Entregas: saúde da carteira (falha de banco só esconde o cartão).
-  const entregas = await carteira(spDate()).then(ordenarPorRisco).catch(() => null);
   return (
     <>
       <PageHeader title="Início">
@@ -39,13 +34,12 @@ export default async function Dashboards({ searchParams }: { searchParams: Promi
         ))}
       </nav>
       {d.fixture && <div className="notice" role="note" style={{ margin: "10px 0" }}><b>Dados simulados</b> (DASHBOARDS_FIXTURE, só desenvolvimento). Nada aqui é real.</div>}
-      {entregas && entregas.length > 0 && <EntregasEmRisco cartoes={entregas} />}
-      <StatusFontes d={d} />
       <SecaoComercial d={d} />
       <SecaoFinanceiro d={d} />
       <SecaoPrevistos d={d} />
       {/* Marketing completo (campanhas, contas, canais dos clientes) mora em /marketing; aqui fica o resumo com o link. */}
       <ResumoMarketing d={d} canais={canais} />
+      <StatusFontes d={d} />
     </>
   );
 }

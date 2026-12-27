@@ -39,17 +39,18 @@ test("a área e a aba do endereço: as telas fora do menu acendem a área certa"
   assert.equal(onde("/operacoes/relatorios/9"), "Operações/Relatórios semanais");
   assert.equal(onde("/"), "Operações/Visão geral");
   assert.equal(onde("/alertas"), "Operações/Alertas");
-  assert.equal(onde("/financeiro/pessoal"), "Financeiro/Financeiro pessoal");
-  assert.equal(onde("/financeiro/lancamentos"), "Financeiro/Financeiro da empresa");
+  assert.equal(onde("/financeiro/pessoal"), "Financeiro/Visão geral");
+  assert.equal(onde("/financeiro/lancamentos"), "Financeiro/Lançamentos");
   assert.equal(onde("/operacoes/playbooks"), "Operações/Rotinas");
   assert.equal(onde("/operacoes/metodo/aula-x"), "Operações/Método");
   assert.equal(onde("/configuracoes/simular-contrato"), "Ajustes/Simular contrato");
   assert.equal(onde("/usuarios"), "Ajustes/Usuários e acessos");
-  // O menu leva as abas para o AppShell (acender o item e desenhar as abas no topo)
+  // O menu leva as telas para o AppShell (acender o item e desenhar as telas embaixo dele)
   const hoje = menuEquipe(dono).flatMap((g) => g.items).find((i) => i.label === "Operações")!;
   assert.equal(hoje.match!.length, 20);
-  assert.match(ler("src/components/shell/AppShell.tsx"), /className="tabs area-sub"/, "segunda linha para os grupos");
-  assert.match(ler("src/components/shell/AppShell.tsx"), /className="tabs area-abas"/);
+  assert.doesNotMatch(ler("src/components/shell/AppShell.tsx"), /className="tabs/, "27/12: nada de faixa de abas no topo das telas");
+  assert.match(ler("src/components/shell/AppShell.tsx"), /className="sb-subs"/);
+  assert.match(ler("src/components/shell/AppShell.tsx"), /className="sb-subs2"/, "os grupos abrem dentro do item");
 });
 
 test("nome no menu = título da página que ele abre", () => {
