@@ -116,7 +116,7 @@ test("acesso: quem vê o Marketing lê; rascunho é de administrador e membro; p
 test("menu: Blog e E-mails viram abas do Marketing e entram na busca; operador e cliente não veem", () => {
   const areas = areasVisiveis(dono);
   const onde = (p: string) => { const r = areaDoCaminho(areas, p); return r ? `${r.area.label}/${r.aba.label}` : null; };
-  assert.equal(onde("/marketing"), "Marketing/Marketing");
+  assert.equal(onde("/marketing"), "Marketing/Campanhas");
   assert.equal(onde("/marketing/blog"), "Marketing/Blog");
   assert.equal(onde("/marketing/blog/0b1b33f5-f0e6-4ad9-8c2a-ff6a1f000001"), "Marketing/Blog");
   assert.equal(onde("/marketing/emails/nova"), "Marketing/E-mails");

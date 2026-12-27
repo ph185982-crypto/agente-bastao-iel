@@ -1,4 +1,4 @@
-// Comercial dentro da Central: abas no topo, Conversas primeiro, e a Central pode emoldurar as próprias páginas.
+// Comercial dentro da Central: telas no menu lateral, Conversas primeiro, e a Central pode emoldurar as próprias páginas.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -17,9 +17,9 @@ test("a aba acompanha a tela aberta dentro do quadro", () => {
   assert.equal(abaDoCaminho(abas, "/comercial/contratos"), undefined);
 });
 
-test("Comercial abre em Conversas e as abas ficam no topo", () => {
+test("Comercial abre em Conversas e as telas ficam no menu lateral", () => {
   const page = readFileSync(new URL("../src/app/(equipe)/comercial/page.tsx", import.meta.url), "utf8");
-  assert.match(page, /const ORDEM_ABAS = \["com-conversas", "com-funil"/);
+  assert.doesNotMatch(readFileSync(new URL("../src/components/comercial/ComercialEmbutido.tsx", import.meta.url), "utf8"), /className="tabs/);
   assert.match(page, /<ComercialEmbutido/);
   assert.match(page, /PaginaDepartamento id="comercial"/); // volta aos cartões se a zona for desligada
 });
@@ -36,8 +36,8 @@ test("funil único: uma aba 'Funil' no lugar de 'Leads (SDR)' e 'Oportunidades'"
 
 test("abas finais: Conversas, Funil, Contatos, Calendário, Contratos (Tarefas só por link)", async () => {
   const { MODULOS_ZONA } = await import("../src/lib/comercial/zona");
-  const page = readFileSync(new URL("../src/app/(equipe)/comercial/page.tsx", import.meta.url), "utf8");
-  assert.match(page, /const ORDEM_ABAS = \["com-conversas", "com-funil", "com-contatos", "com-calendario", "com-contratos"\]/);
+  const { ORDEM_ABAS } = await import("../src/lib/comercial/abas");
+  assert.deepEqual(ORDEM_ABAS, ["com-conversas", "com-funil", "com-contatos", "com-calendario", "com-contratos"]);
   const ordem = ["com-conversas", "com-funil", "com-contatos", "com-calendario", "com-contratos"];
   assert.deepEqual(MODULOS_ZONA.map((m) => m.id).sort(), [...ordem].sort());
   assert.deepEqual(MODULOS_ZONA.filter((m) => ordem.includes(m.id)).map((m) => m.nome).sort(), ["Calendário", "Contatos", "Contratos", "Conversas", "Funil"]);

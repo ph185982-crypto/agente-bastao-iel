@@ -94,7 +94,11 @@ test("menu da equipe (07/12): Início, Marketing, Comercial, Operações, Financ
   assert.deepEqual(rotulos(dono), ["Início", "Marketing", "Comercial", "Operações", "Financeiro", "Ajustes"]);
   assert.ok(rotulos(dono).length <= 6, "menu resumido por departamento (07/12)");
   assert.deepEqual(menuEquipe(dono).map((g) => g.items.length), [1, 4, 1], "Início, os quatro departamentos e Ajustes");
-  assert.deepEqual(abas(dono, "Financeiro"), ["Financeiro da empresa", "Financeiro pessoal"]);
+  const empresa = ["Visão geral", "Lançamentos", "Contas a pagar", "A receber", "Projeção", "Contratos de receita", "Contratos de despesa", "DRE", "Metas", "Categorias", "Histórico"];
+  assert.deepEqual(abas(dono, "Financeiro")!.slice(0, 11), empresa, "as telas do Financeiro ficam no menu (27/12)");
+  const pessoal = menuEquipe(dono).flatMap((g) => g.items).find((i) => i.label === "Financeiro")!.match!.filter((a) => a.grupo === "Pessoal");
+  assert.equal(pessoal.length, 13);
+  assert.ok(pessoal.every((a) => a.href.startsWith("/financeiro/pessoal")));
   const grupo = (s: Session, g: string) => menuEquipe(s).flatMap((x) => x.items).find((i) => i.label === "Operações")?.match?.filter((a) => a.grupo === g).map((a) => a.label);
   assert.deepEqual(grupo(dono, "Aprovações"), ["Do cliente", "Da automação"]);
   assert.deepEqual(grupo(dono, "Clientes"), ["Cadastro", "Relatórios semanais", "Relatórios diários", "Canais e contas de anúncios"]);
@@ -106,7 +110,7 @@ test("menu da equipe (07/12): Início, Marketing, Comercial, Operações, Financ
   assert.ok(!JSON.stringify(menuEquipe(dono)).includes("CRM antigo"));
   // Revisor: sem Comercial, sem Pessoal e sem Usuários/Simular
   assert.deepEqual(rotulos(revisor), ["Início", "Marketing", "Operações", "Financeiro", "Ajustes"]);
-  assert.deepEqual(abas(revisor, "Financeiro"), ["Financeiro da empresa"]);
+  assert.deepEqual(abas(revisor, "Financeiro"), empresa);
   assert.deepEqual(abas(revisor, "Ajustes"), ["Ajustes"]);
   assert.ok(!JSON.stringify(menuEquipe(revisor)).includes("/financeiro/pessoal"));
   // Membro só com o app financeiro: Operações (Motor, com Aprovações e Relatórios do cliente e Rotinas), Financeiro (sem Pessoal)

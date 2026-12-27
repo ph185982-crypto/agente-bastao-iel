@@ -83,7 +83,8 @@ export function departamentos(): Departamento[] {
       descricao: "O marketing da própria Avanteza: campanhas na Meta, anúncios que mais convertem e conteúdo.",
       modulos: [
         { id: "anuncios", nome: "Campanhas da Avanteza", icon: "chart", href: "/marketing", descricao: "Investimento, leads, qualificados, reuniões, ROAS e a análise de cada anúncio, com o criativo.", requer: "dashboards" },
-        appModulo("conteudo", "Conteúdo", "pen", "Produção e publicação para Instagram e LinkedIn."),
+        // Estúdio sob o domínio da Central (/estudio, reescrita em lib/estudio/zona.ts).
+        { id: "conteudo", nome: "Conteúdo", icon: "pen", href: "/estudio", externo: true, descricao: "Produção e publicação para Instagram e LinkedIn.", requer: { app: "conteudo" } },
         // Blog e E-mails (12/2026): quem enxerga o Marketing lê; publicar, enviar e configurar é só do administrador.
         { id: "blog", nome: "Blog", icon: "doc", href: "/marketing/blog", descricao: "Posts do blog da Avanteza: o que a IA escreveu para aprovar, o que está no ar e as fontes de notícia.", requer: "marketing" },
         { id: "emails", nome: "E-mails", icon: "mail", href: "/marketing/emails", descricao: "Campanhas de e-mail para quem se inscreveu no blog e a lista de inscritos.", requer: "marketing" },

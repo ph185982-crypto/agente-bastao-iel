@@ -100,10 +100,20 @@ code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-
 }
 .sb-link svg { width: 20px; height: 20px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; opacity: 0.9; }
 .sb-link:hover { background: rgb(var(--tint) / 0.10); transform: translateX(2px); }
-.sb-link[aria-current="page"] { background: var(--orange); color: var(--navy); font-weight: 800; box-shadow: var(--glow); }
-.sb-link[aria-current="page"]:hover { transform: none; background: var(--avz-orange-hover); }
+.sb-link[aria-current] { background: var(--orange); color: var(--navy); font-weight: 800; box-shadow: var(--glow); }
+.sb-link[aria-current]:hover { transform: none; background: var(--avz-orange-hover); }
 .sb-link .sb-badge { margin-left: auto; background: var(--sand); color: var(--navy); font-size: var(--avz-fs-12); font-weight: 800; border-radius: var(--radius-pill); padding: 0 8px; line-height: 20px; min-width: 22px; text-align: center; }
-.sb-link[aria-current="page"] .sb-badge { background: var(--navy); color: var(--cream); }
+.sb-link[aria-current] .sb-badge { background: var(--navy); color: var(--cream); }
+/* Telas da área aberta, embaixo dela (27/12/2026: no lugar das abas no topo das telas). */
+.sb-subs, .sb-subs2 { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 1px; }
+.sb-subs { margin: 4px 0 8px 20px; padding-left: 8px; border-left: 1px solid var(--hairline); }
+.sb-subs2 { margin: 1px 0 4px 12px; }
+.sb-sub { display: flex; align-items: center; gap: 10px; min-height: var(--avz-tap); padding: 6px 10px; border-radius: var(--avz-radius-item); color: var(--text); text-decoration: none; font-size: 14px; font-weight: 600; transition: background 0.18s ease; }
+.sb-sub svg { display: none; width: 18px; height: 18px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.sb-sub.n2 { font-weight: 500; }
+.sb-sub:hover { background: rgb(var(--tint) / 0.10); }
+.sb-sub.aberto { font-weight: 800; }
+.sb-sub[aria-current="page"] { background: rgb(var(--tint) / 0.14); font-weight: 800; }
 .sb-foot { border-top: 1px solid var(--hairline); padding: 12px 4px 0; display: flex; flex-direction: column; gap: 8px; }
 .sb-who { font-size: 12px; color: var(--muted); padding: 0 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sb-senha { display: block; font-size: 12px; padding: 2px 8px 6px; color: var(--muted); }
@@ -180,6 +190,10 @@ code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-
   :root[data-sidebar="collapsed"] .sb-nav > [role="group"] + [role="group"] { border-top: 1px solid var(--hairline); margin-top: 6px; padding-top: 6px; }
   :root[data-sidebar="collapsed"] .sb-link, :root[data-sidebar="collapsed"] .sb-collapse { justify-content: center; padding: 0; min-height: var(--avz-tap); }
   :root[data-sidebar="collapsed"] .sb-link:hover { transform: none; }
+  :root[data-sidebar="collapsed"] .sb-subs { margin: 2px 0 6px; padding: 2px 0; border: 0; border-radius: var(--radius); background: rgb(var(--tint) / 0.06); }
+  :root[data-sidebar="collapsed"] .sb-subs2 { margin: 0; }
+  :root[data-sidebar="collapsed"] .sb-sub { justify-content: center; padding: 0; }
+  :root[data-sidebar="collapsed"] .sb-sub svg { display: block; }
   :root[data-sidebar="collapsed"] .sb-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   :root[data-sidebar="collapsed"] .sb-link .sb-badge { position: absolute; top: 3px; right: 3px; margin: 0; min-width: 18px; padding: 0 4px; font-size: var(--avz-fs-12); line-height: 16px; }
   :root[data-sidebar="collapsed"] .sb-foot { align-items: center; padding-top: 10px; }
@@ -556,6 +570,11 @@ details.avancado[open] > summary { margin-bottom: 12px; }
   .sb-label { padding-top: 10px; padding-bottom: 4px; }
   .sb-foot { padding-top: 8px; gap: 6px; }
 }
+/* Tela de notebook (baixa): o menu inteiro rola, para as telas da área aberta não ficarem espremidas acima do rodapé. */
+@media (max-height: 720px) and (min-width: 900px) {
+  .sidebar { overflow-y: auto; }
+  .sb-nav { flex: none; overflow: visible; }
+}
 .grid.kpis.seis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (min-width: 700px) { .grid.kpis.seis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (min-width: 1500px) { .grid.kpis.seis { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
@@ -661,25 +680,16 @@ details.avancado[open] > summary { margin-bottom: 12px; }
 .rev-resp .dest-lab { font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); font-weight: 700; }
 .gbp-sup .aud-r { white-space: normal; overflow: visible; }
 
-/* Abas da área (etapa 5): telas que saíram do menu ficam aqui, no topo do conteúdo. */
-.tabs.area-abas { margin: 0 0 14px; }
-
 /* Seções dentro de uma aba (ex.: Resumo → Vendas, Canais, Aprovações e relatórios). */
 .subabas { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 2px 0 10px; padding: 0 4px; }
 .subabas a { text-decoration: none; font-size: 14px; font-weight: 600; color: var(--muted); padding: 10px 2px; border-bottom: 2px solid transparent; }
 .subabas a:hover { color: var(--text); }
 .subabas a[aria-current="page"] { color: var(--text); font-weight: 800; border-bottom-color: currentColor; }
-/* Segunda linha de abas (grupo dentro de uma área, ex.: Operações → Marketplaces → Visão geral, Alertas, Auditoria). */
-.tabs.area-sub { margin: -6px 0 14px; padding: 0; border: 0; background: transparent; gap: 4px; }
-.tabs.area-sub a { padding: 6px 14px; font-weight: 600; color: var(--muted); }
-.tabs.area-sub a[aria-current="page"] { background: rgb(var(--tint) / 0.12); color: var(--text); font-weight: 800; }
-
-/* Comercial dentro da Central (/comercial): abas no topo + tela do Vendedor IA num quadro, sem sair do menu. */
+/* Comercial dentro da Central (/comercial): tela do Vendedor IA num quadro; as telas ficam no menu lateral. */
 .main:has(.com-embutido) { max-width: none; padding-bottom: 16px; }
 .com-embutido { display: flex; flex-direction: column; gap: 10px; height: calc(100dvh - 64px); min-height: 520px; }
 .com-topo { display: flex; align-items: center; gap: 10px; justify-content: space-between; }
-.com-topo .tabs { min-width: 0; }
-.com-topo .tabs { margin: 0; }
+.com-topo h1 { margin: 0; font-size: 20px; }
 .com-nova-aba { flex-shrink: 0; text-decoration: none; font-weight: 800; }
 .com-quadro { position: relative; flex: 1; min-height: 0; border: 1px solid var(--glass-border); border-radius: var(--radius); overflow: hidden; background: var(--bg); box-shadow: var(--shadow); }
 .com-embutido:has(.com-nativa) { height: auto; min-height: 0; }

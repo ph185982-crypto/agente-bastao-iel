@@ -1,31 +1,12 @@
-// Peças compartilhadas das telas do Financeiro (servidor): cabeçalho com área e abas, seletor de mês, avisos, campos ocultos.
+// Peças compartilhadas das telas do Financeiro (servidor): cabeçalho da área (as telas estão no menu lateral, lib/financeiro/abas.ts), seletor de mês, avisos, campos ocultos.
 import Link from "next/link";
 import { PageHeader } from "@/components/shell/GlassCard";
 import { somarMeses, rotuloMes, mesDe, hojeBrasilia } from "@/lib/financeiro/periodo";
 import type { EscopoFin } from "@/lib/financeiro/acesso";
 import type { Fonte } from "@/lib/financeiro";
+import { ABAS, abasDoEscopo, baseDe, hrefAba, type AbaDef, type AbaId } from "@/lib/financeiro/abas";
 
-export interface AbaDef { id: string; rotulo: string; /** só existe nesta área (orçamentos e dívidas não têm campo de negócio) */ so?: EscopoFin; semMes?: boolean }
-export const ABAS: readonly AbaDef[] = [
-  { id: "", rotulo: "Visão geral" },
-  { id: "lancamentos", rotulo: "Lançamentos" },
-  { id: "contas", rotulo: "Contas a pagar" },
-  { id: "receber", rotulo: "A receber" },
-  { id: "projecao", rotulo: "Projeção", semMes: true },
-  { id: "contratos", rotulo: "Contratos de receita", semMes: true },
-  { id: "contratos-despesa", rotulo: "Contratos de despesa", semMes: true },
-  { id: "orcamentos", rotulo: "Orçamentos", so: "pessoal", semMes: true },
-  { id: "dividas", rotulo: "Dívidas", so: "pessoal", semMes: true },
-  { id: "dre", rotulo: "DRE" },
-  { id: "metas", rotulo: "Metas" },
-  { id: "categorias", rotulo: "Categorias" },
-  { id: "historico", rotulo: "Histórico", semMes: true },
-];
-export type AbaId = string;
-export const abasDoEscopo = (escopo: EscopoFin) => ABAS.filter((a) => !a.so || a.so === escopo);
-
-export const baseDe = (escopo: EscopoFin) => (escopo === "pessoal" ? "/financeiro/pessoal" : "/financeiro");
-export const hrefAba = (escopo: EscopoFin, aba: string, mes?: string) => `${baseDe(escopo)}${aba ? `/${aba}` : ""}${mes ? `?mes=${mes}` : ""}`;
+export { ABAS, abasDoEscopo, baseDe, hrefAba, type AbaDef, type AbaId };
 
 export function Aviso({ titulo, texto, tipo = "danger" }: { titulo: string; texto: string; tipo?: "danger" | "" }) {
   return (
@@ -63,11 +44,6 @@ export function Cabecalho({ escopo, aba, mes, podePessoal, seletorMes = true }: 
           {escopo === "pessoal" ? "Separado da empresa: revisores e membros nunca veem esta área." : "Escopo: empresa Avanteza (o pessoal fica em outra área). Mesma base do Max, no WhatsApp."}
         </p>
       </PageHeader>
-      <nav className="tabs wrap" aria-label="Seções do Financeiro">
-        {abasDoEscopo(escopo).map((a) => (
-          <Link key={a.id} href={hrefAba(escopo, a.id, mes === mesDe(hojeBrasilia()) ? undefined : mes)} aria-current={a.id === aba ? "page" : undefined}>{a.rotulo}</Link>
-        ))}
-      </nav>
       {seletorMes && (
         <div className="mes-nav" role="group" aria-label="Mês">
           <Link className="btn btn-ghost btn-sm" href={hrefAba(escopo, aba, somarMeses(mes, -1))} aria-label="Mês anterior">‹</Link>
