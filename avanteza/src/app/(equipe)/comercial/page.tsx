@@ -2,10 +2,12 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { departamento } from "@/lib/shell/departamentos";
-import { ABA_CALENDARIO, CAMINHO_CALENDARIO, abasDoComercial } from "@/lib/comercial/abas";
+import { ABA_CALENDARIO, ABA_REUNIAO, CAMINHO_CALENDARIO, abasDoComercial } from "@/lib/comercial/abas";
 import { PaginaDepartamento } from "@/components/shell/PaginaDepartamento";
 import { ComercialEmbutido } from "@/components/comercial/ComercialEmbutido";
 import { AgendaIntegrada } from "@/components/agenda/AgendaIntegrada";
+import { ReuniaoComercial } from "@/components/comercial/ReuniaoComercial";
+import { infoApresentacao, podeTrocarApresentacao } from "@/lib/apresentacao/apresentacao";
 import { podeVerMotor } from "@/lib/motor/acesso";
 
 export const dynamic = "force-dynamic";
@@ -22,6 +24,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ a
   if (abas.length === 0) return <PaginaDepartamento id="comercial" atalhos={[]} />;
   const { aba, semana, google } = await searchParams;
   const inicial = abas.some((a) => a.id === aba) ? (aba as string) : abas[0].id;
+  if (inicial === ABA_REUNIAO) return <ReuniaoComercial atual={await infoApresentacao()} podeTrocar={podeTrocarApresentacao(sess)} />;
   if (inicial === ABA_CALENDARIO) {
     return (
       <ComercialEmbutido key="nativa" abas={abas} inicial={inicial}>

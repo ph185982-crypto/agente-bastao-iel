@@ -63,7 +63,7 @@ export function departamentos(): Departamento[] {
           // Calendário (09/12/2026): é a Agenda integrada desta Central (aba nativa em /comercial), não mais a tela do Vendedor IA.
           ...MODULOS_ZONA.map((m): Modulo => (m.id === "com-calendario"
             ? { id: m.id, nome: m.nome, icon: m.icon, descricao: "Sua agenda do Google, as reuniões semanais dos clientes e as ligações que a IA marcou.", href: "/comercial?aba=calendario", requer: { app: "vendas" } }
-            : { id: m.id, nome: m.nome, icon: m.icon, descricao: m.descricao, href: m.caminho, externo: true, requer: { app: "vendas" } })),
+            : { id: m.id, nome: m.nome, icon: m.icon, descricao: m.descricao, href: m.caminho, externo: m.caminho.startsWith("/comercial/"), requer: { app: "vendas" } })),
         ]
         : [
           appModulo("vendas", "Vendedor IA", "chat", "Atendimento e prospecção no WhatsApp com IA."),

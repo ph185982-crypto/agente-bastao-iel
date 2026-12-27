@@ -1,0 +1,20 @@
+/* Comercial › Reunião comercial (apresentação + contrato) */
+.rc-topo { flex-wrap: wrap; }
+.rc-etapas { display: flex; gap: 4px; padding: 4px; border: 1px solid var(--glass-border); border-radius: var(--radius-pill); }
+.rc-etapas button { min-height: var(--avz-tap); padding: 6px 18px; border: 0; border-radius: var(--radius-pill); background: transparent; color: var(--text); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+.rc-etapas button[aria-pressed="true"] { background: var(--text); color: var(--bg); }
+.rc-etapa { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+.rc-etapa[hidden], .com-quadro[hidden] { display: none; }
+.rc-barra { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.rc-passos, .rc-acoes { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.rc-passos span { min-width: 80px; text-align: center; font-size: 14px; font-variant-numeric: tabular-nums; }
+.rc-trocar { position: relative; margin: 0; cursor: pointer; }
+.rc-trocar:focus-within { outline: 2px solid var(--orange); outline-offset: 2px; }
+.rc-vazio { display: grid; justify-items: start; gap: 12px; padding: 24px; }
+.rc-vazio p { margin: 0; }
+.rc-palco.rc-cheia { position: fixed; inset: 0; z-index: 200; border: 0; border-radius: 0; }
+.rc-sair { position: absolute; top: 12px; right: 12px; opacity: 0; transition: opacity 0.15s ease; }
+.rc-palco:hover .rc-sair, .rc-sair:focus-visible { opacity: 1; }
+:fullscreen .rc-sair { display: none; }
+@media (hover: none) { .rc-sair { opacity: 1; } }
+@media (max-width: 760px) { .rc-etapas { width: 100%; } .rc-etapas button { flex: 1; padding: 6px 8px; } .rc-barra, .rc-acoes { width: 100%; } .rc-acoes > * { flex: 1 1 auto; } .rc-passos { width: 100%; justify-content: space-between; } }

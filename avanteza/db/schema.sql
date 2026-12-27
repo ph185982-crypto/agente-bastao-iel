@@ -1376,3 +1376,19 @@ alter table avanteza.plan_actions add column if not exists serie_id uuid;
 create unique index if not exists plan_actions_serie_uniq on avanteza.plan_actions(serie_id, due_date) where serie_id is not null;
 -- Metodologia (27/12/2026): check-in da aula. Preenchido quando a pessoa conclui; volta a nulo se ela desfaz.
 alter table avanteza.metodo_progresso add column if not exists concluida_em timestamptz;
+
+-- Reunião comercial (27/12/2026): a apresentação mostrada ao cliente. Fica no banco (o repositório é público): a página sem os
+-- arquivos embutidos + cada foto, vídeo e fonte à parte, pelo SHA-256 do conteúdo (o mesmo arquivo nunca entra duas vezes).
+create table if not exists avanteza.apresentacoes (
+  id text primary key check (id in ('comercial')),
+  nome text not null,
+  html text not null,
+  atualizado_por text not null,
+  atualizado_em timestamptz not null default now()
+);
+create table if not exists avanteza.apresentacao_arquivos (
+  hash text primary key check (hash ~ '^[0-9a-f]{64}$'),
+  mime text not null,
+  dados text not null,
+  criado_em timestamptz not null default now()
+);
