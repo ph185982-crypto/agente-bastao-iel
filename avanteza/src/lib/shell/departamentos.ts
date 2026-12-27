@@ -8,10 +8,12 @@ import { podeVerDashboards } from "@/lib/dashboards/nav";
 import { podeVerEntregas } from "@/lib/entregas/acesso";
 import { podeVerMotor } from "@/lib/motor/acesso";
 import { podeVerMarketing } from "@/lib/marketing/acesso";
+import { podeVerMetodo } from "@/lib/metodo/acesso";
+import { CAMINHO_CONTEUDO } from "@/lib/estudio/abas";
 
 export type DepId = "operacoes" | "comercial" | "marketing" | "financeiro";
 /** O que o usuário precisa poder para ver o módulo. */
-type Requisito = { app: string } | "dashboards" | "financeiro" | "pessoal" | "entregas" | "motor" | "marketing";
+type Requisito = { app: string } | "dashboards" | "financeiro" | "pessoal" | "entregas" | "motor" | "marketing" | "metodo";
 
 export interface Modulo {
   id: string;
@@ -40,21 +42,13 @@ function appModulo(id: string, nome: string, icon: string, descricao: string): M
 export function departamentos(): Departamento[] {
   return [
     {
-      id: "operacoes", nome: "Operações", icon: "truck", href: "/operacoes",
-      descricao: "O que fazer hoje, para quem e até quando: entregas de cada cliente, carteira, agenda e rotinas.",
+      id: "operacoes", nome: "Operações", icon: "truck", href: "/operacoes/quadro",
+      descricao: "As atividades da equipe, os clientes com as contas e acessos de cada um, a agenda e o treinamento.",
       modulos: [
-        { id: "hoje", nome: "Hoje", icon: "check", href: "/operacoes", descricao: "Sua fila do dia: atrasadas, hoje e próximos 7 dias, com ações rápidas.", requer: "motor" },
-        { id: "carteira", nome: "Carteira", icon: "shield", href: "/operacoes/carteira", descricao: "Saúde de cada cliente (semáforo), motivos e próximos marcos.", requer: "motor" },
+        { id: "quadro", nome: "Quadro", icon: "grid", href: "/operacoes/quadro", descricao: "As atividades da equipe por etapa: a fazer, em andamento, bloqueado e concluído.", requer: "motor" },
         { id: "agenda", nome: "Agenda", icon: "calendar", href: "/operacoes/agenda", descricao: "Sua agenda do Google: reuniões da semana e nova reunião com Meet e convites.", requer: "motor" },
-        { id: "capturas", nome: "Conversas importadas", icon: "chat", href: "/operacoes/capturas", descricao: "Conversas do WhatsApp (Max e exportadas) viram combinados e ações dos clientes.", requer: "motor" },
-        { id: "onboarding", nome: "Onboarding", icon: "flag", href: "/operacoes/onboarding", descricao: "Contratos assinados viram cliente, serviços, plano, acesso e receita — com o andamento de cada um.", requer: "motor" },
-        { id: "aprovacoes", nome: "Aprovações", icon: "check", href: "/operacoes/aprovacoes", descricao: "Do cliente (peças e criativos) e da automação (ações dos marketplaces).", requer: "motor" },
-        { id: "relatorios-clientes", nome: "Relatórios", icon: "doc", href: "/operacoes/relatorios", descricao: "Relatórios semanais de cada cliente (PDF) e diários dos marketplaces.", requer: "motor" },
-        { id: "playbooks", nome: "Rotinas", icon: "list", href: "/operacoes/playbooks", descricao: "Serviços vendidos, tarefas-modelo, prazos e recorrências.", requer: "motor" },
-        { id: "canais", nome: "Canais dos clientes", icon: "signal", href: "/operacoes/canais", descricao: "Contas de anúncios de cada cliente (Meta ou Windsor.ai) e o estado da conexão.", requer: "dashboards" },
-        { id: "funil-entrega", nome: "Entregas", icon: "truck", href: "/operacoes/entregas", descricao: "Quadro por etapa e pilar, renovações e modelos das entregas aos clientes.", requer: "entregas" },
-        { id: "clientes", nome: "Clientes", icon: "users", href: "/clientes", descricao: "Cadastro, plano de ação, reuniões e o Portal do cliente.", requer: { app: "marketplaces" } },
-        { id: "marketplaces", nome: "Marketplaces", icon: "store", href: "/", descricao: "Contas de Mercado Livre, Shopee e TikTok Shop: visão geral, alertas e aprovações.", requer: { app: "marketplaces" } },
+        { id: "clientes", nome: "Clientes", icon: "users", href: "/operacoes/carteira", descricao: "Cada cliente em uma página: progresso, marketplaces, canais e acessos.", requer: "motor" },
+        { id: "metodo", nome: "Metodologia", icon: "flag", href: "/operacoes/metodo", descricao: "Trilha de integração da equipe: aulas com slides, apresentação e o que já foi concluído.", requer: "metodo" },
       ],
     },
     {
@@ -69,7 +63,7 @@ export function departamentos(): Departamento[] {
           // Calendário (09/12/2026): é a Agenda integrada desta Central (aba nativa em /comercial), não mais a tela do Vendedor IA.
           ...MODULOS_ZONA.map((m): Modulo => (m.id === "com-calendario"
             ? { id: m.id, nome: m.nome, icon: m.icon, descricao: "Sua agenda do Google, as reuniões semanais dos clientes e as ligações que a IA marcou.", href: "/comercial?aba=calendario", requer: { app: "vendas" } }
-            : { id: m.id, nome: m.nome, icon: m.icon, descricao: m.descricao, href: m.caminho, externo: true, requer: { app: "vendas" } })),
+            : { id: m.id, nome: m.nome, icon: m.icon, descricao: m.descricao, href: m.caminho, externo: m.caminho.startsWith("/comercial/"), requer: { app: "vendas" } })),
         ]
         : [
           appModulo("vendas", "Vendedor IA", "chat", "Atendimento e prospecção no WhatsApp com IA."),
@@ -81,7 +75,8 @@ export function departamentos(): Departamento[] {
       descricao: "O marketing da própria Avanteza: campanhas na Meta, anúncios que mais convertem e conteúdo.",
       modulos: [
         { id: "anuncios", nome: "Campanhas da Avanteza", icon: "chart", href: "/marketing", descricao: "Investimento, leads, qualificados, reuniões, ROAS e a análise de cada anúncio, com o criativo.", requer: "dashboards" },
-        appModulo("conteudo", "Conteúdo", "pen", "Produção e publicação para Instagram e LinkedIn."),
+        // Estúdio dentro da Central (quadro de /estudio, reescrita em lib/estudio/zona.ts), sem login próprio.
+        { id: "conteudo", nome: "Conteúdo", icon: "pen", href: CAMINHO_CONTEUDO, descricao: "Produção e publicação para Instagram e LinkedIn.", requer: { app: "conteudo" } },
         // Blog e E-mails (12/2026): quem enxerga o Marketing lê; publicar, enviar e configurar é só do administrador.
         { id: "blog", nome: "Blog", icon: "doc", href: "/marketing/blog", descricao: "Posts do blog da Avanteza: o que a IA escreveu para aprovar, o que está no ar e as fontes de notícia.", requer: "marketing" },
         { id: "emails", nome: "E-mails", icon: "mail", href: "/marketing/emails", descricao: "Campanhas de e-mail para quem se inscreveu no blog e a lista de inscritos.", requer: "marketing" },
@@ -113,6 +108,7 @@ export function moduloVisivel(sess: Session | null, m: Modulo): boolean {
   if (r === "entregas") return podeVerEntregas(sess);
   if (r === "motor") return podeVerMotor(sess);
   if (r === "marketing") return podeVerMarketing(sess);
+  if (r === "metodo") return podeVerMetodo(sess);
   return canUseApp(sess, r.app);
 }
 

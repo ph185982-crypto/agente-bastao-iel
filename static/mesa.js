@@ -580,6 +580,7 @@
   function render() {
     try { renderTela(); } catch (e) { mostrarErroTela('render', e); }
   }
+  let abaAvisada = '';
   function renderTela() {
     if (!state.pronto) { root.innerHTML = '<main class="es-main"><div class="es-empty-day">Abrindo seu trabalho…</div></main>'; return; }
     const scroll = root.querySelector('.es-main')?.scrollTop || 0;
@@ -587,6 +588,7 @@
     const tela = `${state.tab}:${state.sub || ''}:${state.atual || ''}`;
     const mudouTela = tela !== ultimaTela;
     document.body.dataset.studioTab = state.tab;
+    if (document.documentElement.classList.contains('na-central') && abaAvisada !== state.tab) { abaAvisada = state.tab; window.parent.postMessage({ tipo: 'estudio:aba', aba: state.tab }, location.origin); }
     // Quem está digitando não perde o texto quando uma resposta do servidor redesenha a tela.
     const foco = document.activeElement && root.contains(document.activeElement) && document.activeElement.id && /^(TEXTAREA|INPUT)$/.test(document.activeElement.tagName) && document.activeElement.type !== 'file'
       ? { id: document.activeElement.id, valor: document.activeElement.value, ini: document.activeElement.selectionStart, fim: document.activeElement.selectionEnd } : null;
@@ -793,6 +795,11 @@
   }
   try { const q = new URLSearchParams(location.search).get('tab'); if (q && q !== 'central' && q !== 'radar') { setTimeout(() => abrirAbaPedida(q), 0); history.replaceState(null, '', location.pathname); } } catch { /* sem URL */ }
   if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('message', (ev) => { if (ev.data?.tipo === 'abrir-aba' && ev.data.aba !== 'radar') abrirAbaPedida(ev.data.aba); });
+  // Dentro da Central o menu é o dela: o clique lá chega por mensagem e segue o mesmo caminho do botão do menu daqui.
+  window.addEventListener('message', (ev) => {
+    if (ev.origin !== location.origin || ev.data?.tipo !== 'estudio:abrir-aba') return;
+    root.querySelector(`#menu-lateral [data-action="tab"][data-tab="${CSS.escape(String(ev.data.aba))}"]`)?.click();
+  });
   window.Mesa = { state, ctx: ctxEditor };
 
   // ── Início ──────────────────────────────────────────────────────────────────

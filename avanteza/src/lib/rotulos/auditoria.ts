@@ -6,6 +6,10 @@ const EVENTOS: Record<string, string> = {
   // ── acesso ──
   sso_login: "Login",
   password_changed: "Senha alterada",
+  senha_temporaria_gerada: "Senha temporária gerada",
+  imagem_salva: "Foto ou logo trocada",
+  imagem_removida: "Foto ou logo removida",
+  apresentacao_trocada: "Apresentação da reunião comercial trocada",
   mcp_conector_autorizado: "Conector do Claude autorizado",
   notificacao_segredo_revelado: "Senha do cliente exibida",
   marketing_config: "Campanhas próprias do Marketing alteradas",
@@ -63,6 +67,9 @@ const EVENTOS: Record<string, string> = {
   meeting_deleted: "Reunião removida",
   // ── quadro de atividades e acessos (Operações) ──
   agenda_conectada: "Google Agenda conectado",
+  email_conectado: "Gmail conectado (E-mail)",
+  email_desconectado: "Gmail desconectado (E-mail)",
+  email_enviado: "E-mail enviado pela Central",
   agenda_desconectada: "Google Agenda desconectado",
   reuniao_criada: "Reunião criada no Google Agenda",
   reuniao_cancelada: "Reunião cancelada no Google Agenda",
@@ -209,6 +216,7 @@ const ROTINAS: Record<string, string> = {
   relatorios: "Relatórios semanais", "ai-daily": "Análise do dia (IA)", channels: "Coleta dos canais",
   anuncios: "Coleta de anúncios e aviso de recarga", entregas: "Rotinas de entrega", lembretes: "Lembretes aos clientes",
   marketing: "Marketing da Avanteza (Meta e funil)",
+  agenda: "Agenda integrada", blog: "Blog", emails: "Envio de e-mails",
   daily: "Rotina diária",
 };
 

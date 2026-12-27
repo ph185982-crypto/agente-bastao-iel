@@ -125,8 +125,8 @@ function pdfDeJpegs(jpegs, { largura = 1080, altura = 1350 } = {}) {
 // ── API ─────────────────────────────────────────────────────────────────────
 function cliente(token, f = globalThis.fetch) {
   const cab = { Authorization: `Bearer ${token}`, 'LinkedIn-Version': VERSAO(), 'X-Restli-Protocol-Version': '2.0.0' };
-  const json = async (metodo, url, corpo) => {
-    const r = await f(url, { method: metodo, headers: { ...cab, 'Content-Type': 'application/json' }, body: corpo ? JSON.stringify(corpo) : undefined });
+  const json = async (metodo, url, corpo, extra = {}) => {
+    const r = await f(url, { method: metodo, headers: { ...cab, 'Content-Type': 'application/json', ...extra }, body: corpo ? JSON.stringify(corpo) : undefined });
     const txt = await r.text(); let d = {}; try { d = txt ? JSON.parse(txt) : {}; } catch { d = { message: txt.slice(0, 200) }; }
     if (!r.ok) throw erro(r.status === 401 ? 'O acesso ao LinkedIn venceu ou foi revogado. Conecte de novo em Perfil → Conexões.' : `LinkedIn respondeu ${r.status}: ${String(d.message || d.error || '').slice(0, 160)}`, r.status === 401 ? 401 : 502, r.status === 401 ? 'TOKEN_VENCIDO' : 'API');
     return { d, cabecalhos: r.headers };
@@ -204,4 +204,4 @@ async function drenarFila({ agora = Date.now(), deps = {} } = {}) {
   return { enviado: null, motivo: 'vazia', restantes: 0 };
 }
 
-module.exports = { pendentes, drenarFila, REDE, ESCOPOS, configurado, redirectUri, urlConectar, concluirConexao, estado, definirAtivo, desconectar, lerCfg, salvarCfg, publicar, textoLinkedIn, escapar, pdfDeJpegs, cifrar, decifrar, novoState, stateValido };
+module.exports = { cliente, pendentes, drenarFila, REDE, ESCOPOS, configurado, redirectUri, urlConectar, concluirConexao, estado, definirAtivo, desconectar, lerCfg, salvarCfg, publicar, textoLinkedIn, escapar, pdfDeJpegs, cifrar, decifrar, novoState, stateValido };

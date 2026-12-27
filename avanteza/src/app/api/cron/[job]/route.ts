@@ -1,5 +1,5 @@
 // Rotinas agendadas. Protegidas por CRON_SECRET (Authorization: Bearer ...).
-// Chamadas pelo pg_cron do Supabase (frequentes) e pela Vercel Cron (diária, plano Hobby).
+// Chamadas pela Vercel Cron, todas nos primeiros 6 minutos da hora, para o banco dormir no resto (tests/consumo-banco.test.ts).
 import { NextResponse, type NextRequest } from "next/server";
 import { authorizeCron, runJob } from "@/lib/cron";
 import { adminDb } from "@/lib/db";
@@ -18,6 +18,7 @@ import { rotinaLembretes } from "@/lib/relatorios/lembretes";
 import { sincronizarAgenda } from "@/lib/agenda/integrada";
 import { sincronizarMarketing } from "@/lib/marketing/sync";
 import { rotinaBlog } from "@/lib/blog/motor";
+import { limparBlog } from "@/lib/blog/leitura";
 import { processarFila } from "@/lib/emails/campanhas";
 
 export const dynamic = "force-dynamic";
@@ -47,16 +48,16 @@ async function refreshTokens() {
 
 const JOBS: Record<string, () => Promise<unknown>> = {
   "refresh-tokens": refreshTokens,
-  collect: () => collectBatch(45_000),
+  collect: () => collectBatch(180_000),
   webhooks: () => processWebhookQueue(40_000),
   alerts: runAlerts,
   execute: () => runApprovedQueue(40_000),
-  // "tick": rotina leve e frequente (a cada 5–15 min)
+  // "tick": rotina leve, de hora em hora das 6h às 22h (inclui os eventos entre sistemas)
   tick: async () => ({
     tokens: await refreshTokens(),
     webhooks: await processWebhookQueue(20_000),
     execute: await runApprovedQueue(10_000),
-    eventos: await processarPendentes({ tempoMaxMs: 30_000, limite: 10 }),
+    eventos: await processarPendentes({ tempoMaxMs: 60_000 }),
     relatorios: await publicarVencidos(),
   }),
   // Fase 2: agente de IA + relatório diário (um cliente por vez)
@@ -72,13 +73,13 @@ const JOBS: Record<string, () => Promise<unknown>> = {
   // Mapa (F7): relatório semanal do cliente (segunda cedo; idempotente por cliente e semana) e lembretes (1×/dia, máx. 1 por cliente).
   relatorios: () => gerarRelatoriosDaSemana(spDate()),
   lembretes: () => rotinaLembretes(spDate()),
-  // Agenda integrada: reuniões semanais e ligações da IA → Google (idempotente; a cada 30 min).
+  // Agenda integrada: reuniões semanais e ligações da IA → Google (idempotente; de hora em hora).
   agenda: () => sincronizarAgenda("cron"),
-  // Marketing próprio (a cada 15 min): hoje e ontem da Meta (Windsor) + funil recente; completa (90 dias, criativos, alcance) 1×/hora.
+  // Marketing próprio (a cada 3 h e pelo botão "Atualizar agora"): completa, 90 dias, criativos e alcance.
   marketing: () => sincronizarMarketing("auto"),
   // Blog (2×/dia): coleta as fontes de notícia e escreve o post do dia com a IA do blog (gratuita primeiro, DeepSeek de reserva); o post fica "Para aprovar".
-  blog: () => rotinaBlog(),
-  // Newsletter (a cada 15 min): inicia campanhas agendadas e envia o que couber no limite diário. Só para inscritos ativos.
+  blog: () => rotinaBlog().finally(limparBlog),
+  // Newsletter (de hora em hora): inicia campanhas agendadas e envia o que couber no limite diário. Só para inscritos ativos.
   emails: () => processarFila(200_000),
   // "daily": fallback diário da Vercel Cron
   daily: async () => ({

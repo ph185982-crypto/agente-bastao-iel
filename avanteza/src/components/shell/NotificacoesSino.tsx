@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "./Icons";
 import { estaParada, idadeTexto, ordenarNotificacoes } from "@/lib/notificacoes-idade";
+import { consultaPeriodica } from "./consulta-periodica";
 import "./sino.css";
 
 type Item = { id: string; tipo: string; titulo: string; corpo: string | null; link: string | null; criado_em: string; lida: boolean; temSegredo: boolean };
@@ -34,8 +35,7 @@ export function NotificacoesSino({ className = "" }: { className?: string }) {
   useEffect(() => {
     if (raiz.current?.offsetParent === null) return; // instância escondida (outro tamanho de tela)
     carregar();
-    const t = setInterval(() => { if (document.visibilityState === "visible") carregar(); }, 120_000);
-    return () => clearInterval(t);
+    return consultaPeriodica(carregar, 10 * 60_000);
   }, [carregar]);
 
   useEffect(() => {

@@ -11,6 +11,7 @@ import { rawQuery } from "@/lib/db/client";
 import { departamento } from "@/lib/shell/departamentos";
 import { podeEscreverMarketing, podeGerirMarketing } from "@/lib/marketing/acesso";
 import { faltaAtualizarBanco } from "@/lib/operacoes/banco";
+import { limparBlog } from "@/lib/blog/leitura";
 import { criarPost, editarPost, mudarStatusPost, obterPost, publicarPost, validarPost, type Post } from "@/lib/blog/posts";
 import { adicionarFonte, adicionarFontesSugeridas, coletarNoticias, gerarPost, lerConfigBlog, ligarFonte, removerFonte, salvarConfigBlog } from "@/lib/blog/motor";
 import { criarCampanhaDoPost } from "@/lib/emails/campanhas";
@@ -57,7 +58,7 @@ async function publicarComRegistro(id: string, sess: Session): Promise<{ post: P
   const post = await publicarPost(id, sess.email);
   if (!post) return null;
   await auditar(sess.email, "blog_post_publicado", { id: post.id, slug: post.slug, titulo: post.titulo });
-  revalidatePath("/blog");
+  limparBlog();
   let aviso = "Post publicado.";
   const cfg = await lerConfigBlog();
   if (cfg.emailAoPublicar) {
@@ -84,7 +85,7 @@ export async function escreverComIaForm(): Promise<void> {
   if (!r.ok) voltar("aprovar", "erro", r.mensagem);
   if (r.publicado) {
     await auditar(sess.email, "blog_post_publicado", { id: r.post.id, slug: r.post.slug, titulo: r.post.titulo, automatico: true });
-    revalidatePath("/blog");
+    limparBlog();
     voltar("publicados", "ok", `Post escrito e publicado: “${r.post.titulo}”.`);
   }
   voltar("aprovar", "ok", `Post escrito: “${r.post.titulo}”. Revise antes de publicar.`);
@@ -114,7 +115,7 @@ export async function mudarStatusForm(fd: FormData): Promise<void> {
     if (post.status !== "publicado") voltar("publicados", "erro", "Este post não está no ar.");
     await mudarStatusPost(id, "rascunho");
     await auditar(sess.email, "blog_post_fora_do_ar", { id, slug: post.slug, titulo: post.titulo });
-    revalidatePath("/blog");
+    limparBlog();
     voltar("aprovar", "ok", "Post fora do ar. Ele voltou para “Para aprovar”.");
   }
   if (!podeEscreverMarketing(sess)) voltar("aprovar", "erro", SO_LEITURA);
@@ -269,7 +270,7 @@ export async function salvarPostAcao(_anterior: EstadoEditor, fd: FormData): Pro
   }
   if (!post) return { erro: "Post não encontrado." };
   revalidatePath(BASE);
-  if (post.status === "publicado") revalidatePath("/blog");
+  if (post.status === "publicado") limparBlog();
 
   if (intencao === "publicar") {
     const r = await publicarComRegistro(post.id, sess);

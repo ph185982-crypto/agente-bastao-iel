@@ -95,7 +95,7 @@ const tokenDe = (req) => {
 };
 function gravarCookie(req, res, token, exp) {
   const seguro = publicado() || req.secure || req.headers?.['x-forwarded-proto'] === 'https';
-  res.setHeader('Set-Cookie', `${COOKIE}=${encodeURIComponent(token)}; Path=/api; HttpOnly; SameSite=Strict; Max-Age=${Math.max(0, exp - Math.floor(Date.now() / 1000))}${seguro ? '; Secure' : ''}`);
+  res.setHeader('Set-Cookie', `${COOKIE}=${encodeURIComponent(token)}; Path=${req.zona || ''}/api; HttpOnly; SameSite=Strict; Max-Age=${Math.max(0, exp - Math.floor(Date.now() / 1000))}${seguro ? '; Secure' : ''}`);
 }
 
 // Emite o token de acesso do app (o mesmo para o login por código e para o login único Avanteza ID) e grava o cookie de leitura.
@@ -128,10 +128,13 @@ const ROTAS_LIVRES = [/^\/api\/health$/, /^\/health$/, /^\/api\/auth\//, /^\/api
 // Rotas agendadas na Vercel: só passam com o CRON_SECRET que a própria Vercel envia.
 // Vídeos: o worker de edição (GitHub Actions) chama /api/videos/worker/* e pede client tokens em /api/videos/blob com o CRON_SECRET.
 // Reciclagem: a coleta diária (GitHub Actions) chama /api/reciclagem/coletar; o cron da Vercel chama /api/reciclagem/em-alta/coletar a cada 3 h.
-const ROTAS_CRON = [/^\/api\/cron\/lote$/, /^\/api\/nuvem\/(studio|radar)$/, /^\/api\/content-finder\/mine$/, /^\/api\/trending\/mine$/, /^\/api\/publish\/cron$/, /^\/api\/monitor\/tick$/, /^\/api\/radar\/cron$/, /^\/api\/top\/piloto\/rodada$/, /^\/api\/videos\/worker\/(proximo|token|resultado|erro|sinal|plano)$/, /^\/api\/videos\/blob$/, /^\/api\/reciclagem\/coletar$/, /^\/api\/reciclagem\/em-alta\/coletar$/];
+const ROTAS_CRON = [/^\/api\/cron\/lote$/, /^\/api\/nuvem\/(studio|radar)$/, /^\/api\/content-finder\/mine$/, /^\/api\/trending\/mine$/, /^\/api\/publish\/cron$/, /^\/api\/monitor\/tick$/, /^\/api\/radar\/cron$/, /^\/api\/top\/piloto\/rodada$/, /^\/api\/videos\/worker\/(proximo|token|resultado|erro|sinal|plano)$/, /^\/api\/videos\/blob$/, /^\/api\/reciclagem\/coletar$/, /^\/api\/reciclagem\/em-alta\/coletar$/, /^\/api\/agendados\/rodada$/];
 
 // Rotas que o GitHub Actions chama com o token OIDC do próprio runner (sem segredo cadastrado): ver backend/lib/githubOidc.js.
 const ROTAS_OIDC = [/^\/api\/videos\/worker\/(proximo|token|resultado|erro|pexels|sinal|plano)$/, /^\/api\/reciclagem\/coletar$/, /^\/api\/crescimento\/raio-x$/];
+// Posts agendados: só o workflow agendados-sessao.yml (rodado na main) abre a sessão curta da fila (ver routes/agendados.js).
+const ROTAS_OIDC_AGENDADOS = [/^\/api\/agendados\/sessao$/];
+const WORKFLOWS_AGENDADOS = ['agendados-sessao.yml'];
 
 const estadoAcesso = () => (acessoPublico() ? 'aberto_publico' : codigoValido() ? 'protegido' : publicado() ? 'nao_configurado' : 'aberto_local');
 const aberto = (estado) => estado === 'aberto_local' || estado === 'aberto_publico';
@@ -151,9 +154,13 @@ function decidirAcesso(req, res, next) {
   if (process.env.CRON_SECRET && ROTAS_CRON.some((r) => r.test(path)) && req.headers?.authorization === `Bearer ${process.env.CRON_SECRET}`) return next();
   const negar = () => res.status(401).json({ error: 'Acesso restrito. Entre com o código de acesso.', code: 'AUTH_REQUIRED' });
   const h = String(req.headers?.authorization || ''); const bearer = h.startsWith('Bearer ') ? h.slice(7) : '';
-  const seApp = () => (verify(tokenDe(req)) ? next() : negar());
+  // Sessão com escopo (ex.: 'agendados'): só vale nas rotas daquele módulo.
+  const seApp = () => { const p = verify(tokenDe(req)); return p && (!p.escopo || path.startsWith(`/api/${p.escopo}/`) || path === `/api/${p.escopo}`) ? next() : negar(); };
   if (bearer && ROTAS_OIDC.some((r) => r.test(path)) && require('./githubOidc').FORMA_JWT.test(bearer)) {
     return require('./githubOidc').verificar(bearer).then((ok) => (ok ? next() : seApp()), seApp);
+  }
+  if (bearer && ROTAS_OIDC_AGENDADOS.some((r) => r.test(path)) && require('./githubOidc').FORMA_JWT.test(bearer)) {
+    return require('./githubOidc').verificar(bearer, { workflows: WORKFLOWS_AGENDADOS }).then((ok) => (ok ? next() : seApp()), seApp);
   }
   return seApp();
 }
@@ -214,7 +221,7 @@ function registrarRotas(app) {
     const { token, exp } = emitirAcesso(req, res);
     res.json({ protected: true, token, expires_at: exp });
   });
-  r.post('/sair', (req, res) => { res.setHeader('Set-Cookie', `${COOKIE}=; Path=/api; HttpOnly; SameSite=Strict; Max-Age=0`); res.json({ ok: true }); });
+  r.post('/sair', (req, res) => { res.setHeader('Set-Cookie', `${COOKIE}=; Path=${req.zona || ''}/api; HttpOnly; SameSite=Strict; Max-Age=0`); res.json({ ok: true }); });
   // Sessão já aberta (token só no navegador): grava o cookie de leitura para as imagens carregarem.
   r.post('/cookie', (req, res) => {
     const h = req.headers?.authorization || ''; const p = h.startsWith('Bearer ') ? verify(h.slice(7)) : null;
@@ -242,4 +249,4 @@ function registrarRotas(app) {
   app.use('/api/auth', r);
 }
 
-module.exports = { exigeAcesso, limita, unica, registrarRotas, protegido, estadoAcesso, semCodigoTotal, carregarDono, emitirAcesso, sign, verify, codigoConfere, MIN_CODIGO, _zerarDono: () => { dono = null; donoEm = 0; } };
+module.exports = { ROTAS_OIDC_AGENDADOS, WORKFLOWS_AGENDADOS, exigeAcesso, limita, unica, registrarRotas, protegido, estadoAcesso, semCodigoTotal, carregarDono, emitirAcesso, sign, verify, codigoConfere, MIN_CODIGO, _zerarDono: () => { dono = null; donoEm = 0; } };

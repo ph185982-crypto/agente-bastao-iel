@@ -2,8 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
-/** nativa: tela da própria Central (ex.: Calendário = Agenda integrada), desenhada pelo servidor no lugar do quadro. */
-export type AbaComercial = { id: string; nome: string; caminho: string; nativa?: boolean };
+import type { AbaComercial } from "@/lib/comercial/abas";
+import { EVENTO_MENU } from "@/lib/shell/evento-menu";
+
+export type { AbaComercial };
 
 /** Aba cujo caminho é o começo do endereço aberto no quadro (o mais longo vence). */
 export function abaDoCaminho(abas: AbaComercial[], pathname: string): AbaComercial | undefined {
@@ -13,8 +15,8 @@ export function abaDoCaminho(abas: AbaComercial[], pathname: string): AbaComerci
 }
 
 /**
- * Comercial dentro da Central: abas no topo e a tela do Vendedor IA (mesmo endereço, /comercial/*) num quadro logo
- * abaixo, sem sair do menu da Central. O Vendedor IA esconde o próprio menu quando está dentro do quadro.
+ * Comercial dentro da Central: a tela do Vendedor IA (mesmo endereço, /comercial/*) num quadro, sem sair do menu da
+ * Central. Quem troca de tela é o menu lateral: ele avisa pelo EVENTO_MENU e o quadro muda sem recarregar a página. O Vendedor IA esconde o próprio menu quando está dentro do quadro.
  */
 export function ComercialEmbutido({ abas, inicial, children }: { abas: AbaComercial[]; inicial: string; children?: ReactNode }) {
   const nativa = abas.find((a) => a.id === inicial)?.nativa === true;
@@ -58,36 +60,40 @@ export function ComercialEmbutido({ abas, inicial, children }: { abas: AbaComerc
 
   useEffect(() => { setCarregando(true); }, [src]);
 
+  // Clique no menu lateral: entre telas do quadro troca aqui mesmo; Calendário (nativa) segue a navegação normal.
+  useEffect(() => {
+    if (nativa) return;
+    const aoEscolher = (e: Event) => {
+      const [caminho, q] = String((e as CustomEvent<string>).detail).split("?");
+      if (caminho !== "/comercial") return;
+      const id = new URLSearchParams(q).get("aba");
+      const a = id ? abas.find((x) => x.id === id) : abas[0];
+      if (!a || a.nativa) return;
+      e.preventDefault();
+      abrir(a);
+    };
+    window.addEventListener(EVENTO_MENU, aoEscolher);
+    return () => window.removeEventListener(EVENTO_MENU, aoEscolher);
+  });
+
+  const nome = abas.find((a) => a.id === ativa)?.nome ?? "Comercial";
+  if (nativa) return <div className="com-embutido"><div className="com-nativa">{children}</div></div>;
   return (
     <div className="com-embutido">
       <div className="com-topo">
-        <nav className="tabs com-abas" aria-label="Comercial">
-          {abas.map((a) => (
-            <a
-              key={a.id}
-              href={`/comercial?aba=${a.id}`}
-              aria-current={a.id === ativa ? "page" : undefined}
-              // Aba nativa (ou saindo dela): navegação normal, o servidor desenha a tela. Entre quadros: troca sem recarregar.
-              onClick={(e) => { if (nativa || a.nativa) return; e.preventDefault(); abrir(a); }}
-            >
-              {a.nome}
-            </a>
-          ))}
-        </nav>
-        <a className="icon-btn com-nova-aba" href={nativa ? (abas.find((a) => a.id === inicial)?.caminho ?? "/comercial") : atual} target="_blank" rel="noopener" title="Abrir em nova aba" aria-label="Abrir em nova aba">↗</a>
+        <h1>{nome}</h1>
+        <a className="icon-btn com-nova-aba" href={atual} target="_blank" rel="noopener" title="Abrir em nova aba" aria-label="Abrir em nova aba">↗</a>
       </div>
-      {nativa ? <div className="com-nativa">{children}</div> : (
       <div className="com-quadro" aria-busy={carregando}>
         {carregando && <div className="com-carregando muted small" role="status">Carregando…</div>}
         <iframe
           ref={quadro}
           src={src}
-          title={`Comercial — ${abas.find((a) => a.id === ativa)?.nome ?? ""}`}
+          title={`Comercial — ${nome}`}
           onLoad={aoCarregar}
           allow="clipboard-write; microphone; camera; autoplay"
         />
       </div>
-      )}
     </div>
   );
 }

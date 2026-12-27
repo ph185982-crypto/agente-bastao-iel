@@ -127,3 +127,15 @@ test("no fim: nenhuma tarefa no banco sem responsável", { skip }, async () => {
   const [{ n }] = await rawQuery<{ n: number }>("select count(*)::int n from avanteza.plan_actions where assignee_id is null");
   assert.equal(Number(n), 0);
 });
+
+test("lista de pessoas (filtros e responsável): só admin, membro e operador ativos; revisor, cliente e desativado ficam fora", { skip }, async () => {
+  await rawQuery(
+    `insert into avanteza.admins (email, role, name, active) values
+       ('aline@avanteza.com.br','operador','Aline',true),
+       ('shopee-review@avanteza.com.br','reviewer',null,true),
+       ('antigo@avanteza.com.br','admin','Pedro Martins',false)`,
+  );
+  const nomes = (await motor.listarEquipe()).map((p) => p.name ?? p.email);
+  assert.deepEqual(nomes, ["Aline", "Ana", "Pedro"]);
+  await rawQuery("delete from avanteza.admins where email in ('aline@avanteza.com.br','shopee-review@avanteza.com.br','antigo@avanteza.com.br')");
+});

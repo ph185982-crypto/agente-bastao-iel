@@ -34,7 +34,7 @@ export function Shell({
       )}
     </>
   );
-  if (sess.role === "operador") return <EquipeShell sess={sess} homeHref="/operacoes">{children}</EquipeShell>;
+  if (sess.role === "operador") return <EquipeShell sess={sess} homeHref="/operacoes/quadro">{children}</EquipeShell>;
   return (
     <EquipeShell sess={sess} badges={badges} banner={banner || undefined}>
       {children}

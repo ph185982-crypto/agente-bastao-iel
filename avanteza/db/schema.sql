@@ -1231,3 +1231,164 @@ create table if not exists avanteza.email_envios (
 create index if not exists email_envios_fila_idx on avanteza.email_envios(campanha_id) where status = 'fila';
 create index if not exists email_envios_enviado_idx on avanteza.email_envios(enviado_em) where status = 'enviado';
 create index if not exists email_envios_provedor_idx on avanteza.email_envios(provedor_id) where provedor_id is not null;
+-- Rodízio de provedores gratuitos (15/12/2026): qual serviço enviou (resend, brevo, mailjet). Nulo = antigo (Resend).
+alter table avanteza.email_envios add column if not exists provedor text;
+
+-- ─── Método (12/2026): trilha de treinamento da equipe em Operações ─────────────────────────────────────────────────
+-- O conteúdo das aulas (slides, imagens, cartões, prova, gabarito) NÃO fica no git: entra pela tela (Importar aulas, só
+-- administrador). Reimportar a mesma aula atualiza o conteúdo e sobe `versao_conteudo`; progresso e provas ficam.
+create table if not exists avanteza.metodo_aulas (
+  id uuid primary key default gen_random_uuid(),
+  numero integer not null unique check (numero > 0),
+  slug text not null unique,
+  titulo text not null,
+  plataforma text not null,
+  objetivo text not null default '',
+  conferido_em text,                                   -- data da conferência do conteúdo, como veio no arquivo
+  css text not null default '',
+  secoes jsonb not null default '[]'::jsonb,           -- [{ titulo, primeiro_slide }]
+  slides jsonb not null default '[]'::jsonb,           -- [{ id, titulo, html, notas, notas_restritas }]
+  cartoes_introducao text not null default '',
+  cartoes jsonb not null default '[]'::jsonb,          -- [{ titulo, corpo_md }]
+  prova jsonb not null default '{}'::jsonb,            -- { tempo_min, instrucao, caso, tarefas, pontos_por_tarefa, minimo, regra }
+  versao_formato integer not null default 1,
+  versao_conteudo integer not null default 1,
+  publicada boolean not null default false,
+  publicada_por text,
+  publicada_em timestamptz,
+  importada_por text,
+  importada_em timestamptz not null default now()
+);
+
+-- Gabarito em tabela separada: nenhuma consulta comum das aulas o traz por engano. Só o administrador lê.
+create table if not exists avanteza.metodo_gabaritos (
+  aula_id uuid primary key references avanteza.metodo_aulas(id) on delete cascade,
+  gabarito_md text not null default '',
+  atualizado_em timestamptz not null default now()
+);
+
+create table if not exists avanteza.metodo_imagens (
+  aula_id uuid not null references avanteza.metodo_aulas(id) on delete cascade,
+  nome text not null,
+  tipo text not null check (tipo in ('image/jpeg','image/png')),
+  largura integer,
+  altura integer,
+  base64 text not null,
+  primary key (aula_id, nome)
+);
+
+-- Progresso: uma linha por pessoa (e-mail da sessão) e aula.
+create table if not exists avanteza.metodo_progresso (
+  pessoa text not null,
+  aula_id uuid not null references avanteza.metodo_aulas(id) on delete cascade,
+  ultimo_slide text,
+  slides_vistos text[] not null default '{}',
+  itens_marcados jsonb not null default '{}'::jsonb,   -- { "<cartão>": ["<item>", ...] }
+  iniciado_em timestamptz not null default now(),
+  atualizado_em timestamptz not null default now(),
+  primary key (pessoa, aula_id)
+);
+
+-- Provas: uma linha por tentativa. Guarda a cópia do caso e das tarefas respondidas (a aula pode mudar depois).
+create table if not exists avanteza.metodo_provas (
+  id uuid primary key default gen_random_uuid(),
+  pessoa text not null,
+  aula_id uuid not null references avanteza.metodo_aulas(id) on delete cascade,
+  tentativa integer not null check (tentativa > 0),
+  versao_conteudo integer not null,
+  caso text not null default '',
+  tarefas jsonb not null default '[]'::jsonb,
+  respostas jsonb not null default '[]'::jsonb,        -- [{ texto, link }]
+  situacao text not null default 'rascunho' check (situacao in ('rascunho','enviada','aprovada','refazer')),
+  notas jsonb,                                         -- [0..2 por tarefa]
+  total integer,
+  reprovacao_direta boolean not null default false,
+  comentario text,
+  corrigida_por text,
+  corrigida_em timestamptz,
+  iniciada_em timestamptz not null default now(),
+  enviada_em timestamptz,
+  atualizada_em timestamptz not null default now(),
+  unique (pessoa, aula_id, tentativa)
+);
+create index if not exists metodo_provas_situacao_idx on avanteza.metodo_provas(situacao, enviada_em);
+
+-- Níveis por plataforma (1 Executa, 2 Opera, 3 Analisa, 4 Sênior). Histórico: o nível atual é a linha mais recente.
+create table if not exists avanteza.metodo_niveis (
+  id bigserial primary key,
+  pessoa text not null,
+  plataforma text not null,
+  nivel integer not null check (nivel between 1 and 4),
+  liberado_por text not null,
+  motivo text not null,
+  liberado_em timestamptz not null default now()
+);
+create index if not exists metodo_niveis_pessoa_idx on avanteza.metodo_niveis(pessoa, plataforma, liberado_em desc);
+
+-- Senha temporária da equipe (2026-12): o administrador gera em Usuários e acessos; no próximo login a pessoa é levada
+-- a criar a própria senha (/minha-senha). Nunca guarda a senha, só o aviso de que precisa trocar.
+alter table avanteza.admins add column if not exists trocar_senha boolean not null default false;
+
+-- Trava de consumo do banco (2026-12): minutos ligado por mês (estimativa; src/lib/consumo-banco.ts).
+create table if not exists avanteza.consumo_banco (
+  mes date primary key,
+  minutos numeric not null default 0,
+  ligado_desde timestamptz not null,
+  medido_em timestamptz not null
+);
+
+-- 27/12/2026: rotinas e relatórios semanais não criam mais nada sozinhos (o quadro fica só com o que a equipe cria).
+alter table avanteza.settings add column if not exists geracao_automatica boolean not null default false;
+
+-- Ajustes de dados pedidos pelo dono, cada um roda UMA vez (db/ajustes.mjs). resumo = contagens; desfazer = o que mudou.
+create table if not exists avanteza.ajustes (
+  id text primary key,
+  resumo jsonb not null default '{}'::jsonb,
+  desfazer jsonb not null default '{}'::jsonb,
+  aplicado_em timestamptz not null default now()
+);
+
+-- E-mail (27/12/2026, aditivo): caixa do Gmail de cada pessoa da equipe em Operações → E-mail. Separada da Agenda para uma
+-- conexão não mexer na outra. Só o refresh token, cifrado (AES-256-GCM, ENCRYPTION_KEY). Nenhum e-mail é guardado no banco.
+create table if not exists avanteza.email_conexao (
+  user_email text primary key,
+  google_email text not null,
+  refresh_token_enc text not null,
+  conectado_em timestamptz not null default now(),
+  atualizado_em timestamptz not null default now()
+);
+-- 27/12/2026 (Clientes, fotos e atividades que se repetem). Fotos da equipe, logos dos clientes e das ferramentas ficam no
+-- banco (nunca no repositório, que é público): ref = id do usuário, do cliente ou do acesso; dados em base64, até 600 KB.
+create table if not exists avanteza.imagens (
+  tipo text not null check (tipo in ('usuario','cliente','ferramenta')),
+  ref uuid not null,
+  mime text not null check (mime in ('image/png','image/jpeg','image/webp')),
+  dados text not null,
+  atualizado_por text not null,
+  atualizado_em timestamptz not null default now(),
+  primary key (tipo, ref)
+);
+-- Atividade interna (da própria Avanteza): sem empresa. Só aparece no Quadro.
+alter table avanteza.plan_actions alter column client_id drop not null;
+-- Atividade que se repete: repetir = {"cada":"semana","dias":[1],"intervalo":1} | {"cada":"mes","dia":5}. Ao concluir, nasce a próxima.
+alter table avanteza.plan_actions add column if not exists repetir jsonb;
+alter table avanteza.plan_actions add column if not exists serie_id uuid;
+create unique index if not exists plan_actions_serie_uniq on avanteza.plan_actions(serie_id, due_date) where serie_id is not null;
+-- Metodologia (27/12/2026): check-in da aula. Preenchido quando a pessoa conclui; volta a nulo se ela desfaz.
+alter table avanteza.metodo_progresso add column if not exists concluida_em timestamptz;
+
+-- Reunião comercial (27/12/2026): a apresentação mostrada ao cliente. Fica no banco (o repositório é público): a página sem os
+-- arquivos embutidos + cada foto, vídeo e fonte à parte, pelo SHA-256 do conteúdo (o mesmo arquivo nunca entra duas vezes).
+create table if not exists avanteza.apresentacoes (
+  id text primary key check (id in ('comercial')),
+  nome text not null,
+  html text not null,
+  atualizado_por text not null,
+  atualizado_em timestamptz not null default now()
+);
+create table if not exists avanteza.apresentacao_arquivos (
+  hash text primary key check (hash ~ '^[0-9a-f]{64}$'),
+  mime text not null,
+  dados text not null,
+  criado_em timestamptz not null default now()
+);

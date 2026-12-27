@@ -239,11 +239,11 @@ test("telas por papel: equipe vê o Motor; só admin e membro trabalham; só adm
   assert.deepEqual(tabela(S("client")), [false, false, false]);
   assert.deepEqual(tabela(S("admin", "intruso@x.com")), [false, false, false], "admin fora de ADMIN_EMAILS");
   assert.deepEqual(tabela(null), [false, false, false]);
-  assert.equal(destinoPadrao("member"), "/operacoes", "a equipe cai em Hoje");
+  assert.equal(destinoPadrao("member"), "/operacoes/quadro", "a equipe cai no Quadro");
   assert.equal(destinoPadrao("admin"), "/dashboards", "o dono continua na Visão geral");
   const { readFileSync } = await import("node:fs");
   const ler = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
-  for (const p of ["src/app/(equipe)/operacoes/page.tsx", "src/app/(equipe)/operacoes/carteira/page.tsx", "src/app/(equipe)/operacoes/calendario/page.tsx", "src/app/(equipe)/operacoes/playbooks/page.tsx"]) {
+  for (const p of ["src/app/(equipe)/operacoes/quadro/page.tsx", "src/app/(equipe)/operacoes/carteira/page.tsx", "src/app/(equipe)/operacoes/calendario/page.tsx", "src/app/(equipe)/operacoes/playbooks/page.tsx"]) {
     assert.match(ler(p), /if \(!podeVerMotor\(sess\)\) redirect/, `${p} exige podeVerMotor`);
   }
   const acts = ler("src/app/(equipe)/operacoes/motor-actions.ts");

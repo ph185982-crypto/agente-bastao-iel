@@ -116,7 +116,7 @@ test("acesso: quem vê o Marketing lê; rascunho é de administrador e membro; p
 test("menu: Blog e E-mails viram abas do Marketing e entram na busca; operador e cliente não veem", () => {
   const areas = areasVisiveis(dono);
   const onde = (p: string) => { const r = areaDoCaminho(areas, p); return r ? `${r.area.label}/${r.aba.label}` : null; };
-  assert.equal(onde("/marketing"), "Marketing/Marketing");
+  assert.equal(onde("/marketing"), "Marketing/Campanhas");
   assert.equal(onde("/marketing/blog"), "Marketing/Blog");
   assert.equal(onde("/marketing/blog/0b1b33f5-f0e6-4ad9-8c2a-ff6a1f000001"), "Marketing/Blog");
   assert.equal(onde("/marketing/emails/nova"), "Marketing/E-mails");
@@ -197,4 +197,17 @@ test("editor do post: os botões Salvar, Publicar e Descartar chegam à ação",
   assert.match(editor, /name="post_id"/);
   for (const v of ["salvar", "publicar", "descartar"]) assert.match(editor, new RegExp(`name="intencao" value="${v}"`));
   assert.match(ler("src/app/(equipe)/marketing/blog/actions.ts"), /fd\.get\("post_id"\)[\s\S]{0,80}fd\.get\("intencao"\)/);
+});
+
+test("blog no site: em produção o endereço oficial é avanteza.com.br/blog; robots.txt só libera o blog e aponta o sitemap do site", async () => {
+  const { blogUrl, BLOG_URL_SITE } = await import("../src/lib/blog/posts");
+  assert.equal(BLOG_URL_SITE, "https://avanteza.com.br/blog");
+  assert.equal(blogUrl({ VERCEL_ENV: "production" } as unknown as NodeJS.ProcessEnv), "https://avanteza.com.br/blog");
+  assert.ok(blogUrl({ VERCEL_ENV: "preview" } as unknown as NodeJS.ProcessEnv).endsWith("/blog"));
+  assert.notEqual(blogUrl({ VERCEL_ENV: "preview" } as unknown as NodeJS.ProcessEnv), BLOG_URL_SITE, "prévia não se passa pelo site");
+  const robots = (await import("../src/app/robots")).default();
+  assert.deepEqual(robots.rules, [{ userAgent: "*", allow: ["/blog", "/_next/static/"], disallow: "/" }]);
+  assert.equal(robots.sitemap, "https://avanteza.com.br/blog/sitemap.xml");
+  const mw = readFileSync(new URL("../src/middleware.ts", import.meta.url), "utf8");
+  assert.ok(mw.includes("/^\\/robots\\.txt$/"), "robots.txt não pode cair no login");
 });

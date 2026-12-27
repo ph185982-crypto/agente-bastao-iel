@@ -4,7 +4,8 @@ import { cache } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { postPublicado, urlDoPost, blogUrl } from "@/lib/blog/posts";
+import { urlDoPost, blogUrl } from "@/lib/blog/posts";
+import { lerPostDoBlog } from "@/lib/blog/leitura";
 import { markdownParaHtml, minutosDeLeitura } from "@/lib/blog/markdown";
 import { dataPorExtenso, tentar } from "@/lib/blog/publico";
 import { Inscricao } from "@/components/blog/Inscricao";
@@ -12,7 +13,7 @@ import { Inscricao } from "@/components/blog/Inscricao";
 export const dynamic = "force-dynamic";
 
 // A mesma leitura serve ao título da aba (generateMetadata) e à página. Falha do banco = post não encontrado.
-const lerPost = cache((slug: string) => tentar(() => postPublicado(slug), null));
+const lerPost = cache((slug: string) => tentar(() => lerPostDoBlog(slug), null));
 
 type Params = Promise<{ slug: string }>;
 

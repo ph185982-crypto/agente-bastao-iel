@@ -246,7 +246,7 @@ test("laranja: só na ação principal e no item ativo do menu (e na marca/gráf
     assert.doesNotMatch(regra(sel), /var\(--orange/, `${sel} não usa laranja`);
   }
   assert.match(regra(".btn-orange"), /background: var\(--orange\)/);
-  assert.match(regra('.sb-link[aria-current="page"]'), /background: var\(--orange\)/);
+  assert.match(regra('.sb-link[aria-current]'), /background: var\(--orange\)/);
 });
 
 test("alvo de toque: 44 px no celular e 40 px no computador em botões, campos, abas e chips", () => {

@@ -4,6 +4,7 @@
 import { currentSession } from "@/lib/auth";
 import { listarNotificacoes, marcarLida, podeVerNotificacoes, revelarSegredo } from "@/lib/notificacoes";
 import { isUuid } from "@/lib/motor/repo";
+import { medirConsumo } from "@/lib/consumo-banco";
 
 export const dynamic = "force-dynamic";
 const json = (o: unknown, status = 200) => Response.json(o, { status, headers: { "cache-control": "no-store" } });
@@ -11,7 +12,9 @@ const json = (o: unknown, status = 200) => Response.json(o, { status, headers: {
 export async function GET() {
   const s = await currentSession();
   if (!podeVerNotificacoes(s)) return json({ error: "não autorizado" }, 401);
-  return json(await listarNotificacoes(s));
+  const lista = await listarNotificacoes(s);
+  await medirConsumo(); // conta também o tempo de uso das telas
+  return json(lista);
 }
 
 export async function POST(req: Request) {

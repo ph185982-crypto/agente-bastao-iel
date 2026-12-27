@@ -50,3 +50,48 @@ export async function tratarEvento(ev: EventoResend): Promise<{ tratado: boolean
   if (afetados) await conferirFreios();
   return { tratado: true, tipo, afetados };
 }
+
+// ─── Brevo e Mailjet (rodízio de provedores, 15/12/2026) ─────────────────────────────────────────────────────────
+// Nenhum dos dois assina o aviso como a Resend; o endereço leva um token derivado do SESSION_SECRET (sem variável nova).
+// O endereço completo aparece em Marketing → E-mails para colar no painel de cada provedor.
+
+export type ProvedorAviso = "brevo" | "mailjet";
+
+export function tokenAviso(provedor: ProvedorAviso, segredo: string): string {
+  return createHmac("sha256", segredo).update(`aviso-email:${provedor}`).digest("base64url").slice(0, 32);
+}
+
+export function tokenAvisoValido(provedor: ProvedorAviso, segredo: string | undefined, recebido: string | null): boolean {
+  if (!segredo || !recebido) return false;
+  const a = Buffer.from(tokenAviso(provedor, segredo));
+  const b = Buffer.from(recebido);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+/** Traduz um aviso da Brevo ou da Mailjet em devolução definitiva/reclamação. Outros eventos são ignorados. */
+export function marcaDoAviso(provedor: ProvedorAviso, ev: Record<string, unknown>): { email: string; marca: "devolvido" | "reclamou"; id: string | null } | null {
+  const email = typeof ev.email === "string" ? ev.email : null;
+  if (!email) return null;
+  const evento = String(ev.event ?? "").toLowerCase();
+  if (provedor === "brevo") {
+    const id = typeof ev["message-id"] === "string" ? (ev["message-id"] as string) : null;
+    if (evento === "spam" || evento === "complaint") return { email, marca: "reclamou", id };
+    if (evento === "hard_bounce" || evento === "hardbounce" || evento === "invalid_email") return { email, marca: "devolvido", id };
+    return null;
+  }
+  const id = ev.MessageID !== undefined && ev.MessageID !== null ? String(ev.MessageID) : null;
+  if (evento === "spam") return { email, marca: "reclamou", id };
+  if (evento === "bounce" && ev.hard_bounce === true) return { email, marca: "devolvido", id };
+  return null;
+}
+
+export async function tratarAviso(provedor: ProvedorAviso, corpo: unknown): Promise<{ tratados: number }> {
+  const eventos = (Array.isArray(corpo) ? corpo : [corpo]).slice(0, 200).filter((e): e is Record<string, unknown> => Boolean(e) && typeof e === "object");
+  let tratados = 0;
+  for (const ev of eventos) {
+    const m = marcaDoAviso(provedor, ev);
+    if (m && (await marcarProblema(m.email, m.marca, m.id))) tratados++;
+  }
+  if (tratados) await conferirFreios();
+  return { tratados };
+}

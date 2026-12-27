@@ -17,7 +17,7 @@ export const VARIAVEIS_GOOGLE = ["GOOGLE_CALENDAR_CLIENT_ID", "GOOGLE_CALENDAR_C
 
 export class GoogleDesconectado extends Error {}
 
-function app(): { id: string; secret: string } | null {
+export function app(): { id: string; secret: string } | null {
   const id = envOptional("GOOGLE_CALENDAR_CLIENT_ID");
   const secret = envOptional("GOOGLE_CALENDAR_CLIENT_SECRET");
   return id && secret ? { id, secret } : null;
@@ -164,9 +164,10 @@ export async function criarEventoBruto(userEmail: string, corpo: Record<string, 
 }
 
 /** Atualiza (PATCH) um evento existente. */
-export async function atualizarEventoBruto(userEmail: string, id: string, corpo: Record<string, unknown>, o: { meet?: boolean; avisar?: boolean } = {}): Promise<void> {
+export async function atualizarEventoBruto(userEmail: string, id: string, corpo: Record<string, unknown>, o: { meet?: boolean; avisar?: boolean } = {}): Promise<{ meet: string | null }> {
   const q = new URLSearchParams({ sendUpdates: o.avisar ? "all" : "none", ...(o.meet && { conferenceDataVersion: "1" }) });
-  await chamar(userEmail, (a) => `/calendars/${a}/events/${encodeURIComponent(id)}?${q}`, { method: "PATCH", body: JSON.stringify(corpo) });
+  const g = await chamar<{ hangoutLink?: string }>(userEmail, (a) => `/calendars/${a}/events/${encodeURIComponent(id)}?${q}`, { method: "PATCH", body: JSON.stringify(corpo) });
+  return { meet: g?.hangoutLink ?? null };
 }
 
 /** Apaga um evento; "não existe mais" conta como feito. */
@@ -188,7 +189,9 @@ export async function desconectarGoogle(userEmail: string): Promise<void> {
   const r = await rawQuery<{ refresh_token_enc: string }>("delete from avanteza.google_agenda where user_email = $1 returning refresh_token_enc", [email]);
   tokens.delete(email);
   if (r.length) {
-    try { await fetch(REVOKE, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ token: decrypt(r[0].refresh_token_enc) }) }); } catch { /* já apagado aqui */ }
+    // Revogar no Google derruba todas as permissões do app para a conta: se o E-mail (Operações → E-mail) ainda usa, só apaga aqui.
+    const emailUsa = await rawQuery("select 1 from avanteza.email_conexao where user_email = $1", [email]).then((x) => x.length > 0).catch(() => false);
+    if (!emailUsa) try { await fetch(REVOKE, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ token: decrypt(r[0].refresh_token_enc) }) }); } catch { /* já apagado aqui */ }
     await audit(userEmail, "agenda_desconectada", null, {});
   }
 }

@@ -1,6 +1,7 @@
 // Motor de Entregas — acesso ao banco (lado da EQUIPE). Quem chama (server actions, rotina, script) confere a permissão
 // antes (ver acesso.ts). O cliente do Mapa NUNCA passa por aqui: o lado dele está em src/lib/mapa/repo.ts (escopo da sessão).
 // SQL parametrizado ($1, $2…) via rawQuery; jsonb sempre serializado com JSON.stringify.
+import { criarProxima } from "../operacoes/quadro";
 import { rawQuery } from "../db/client";
 import { addDaysStr, isDateStr } from "../mapa/plan";
 import { generatePlanFor } from "../mapa/admin";
@@ -90,8 +91,10 @@ async function tarefasDosServicos(serviceIds: string[]): Promise<Map<string, Tar
 
 export interface Pessoa { id: string; email: string; name: string | null; role: string; delivery_roles: string[] }
 
+/** Quem pode receber tarefa: administrador, membro e operador ativos. O revisor só lê (ex.: a conta de revisão da Shopee) e não
+ *  aparece nos filtros de pessoa nem na escolha de responsável; usuário desativado em /usuarios também some. */
 export async function listarEquipe(): Promise<Pessoa[]> {
-  return rawQuery<Pessoa>("select id, email, name, role, delivery_roles from avanteza.admins where role <> 'client' and active order by coalesce(name, email)");
+  return rawQuery<Pessoa>("select id, email, name, role, delivery_roles from avanteza.admins where role in ('admin','member','operador') and active order by coalesce(name, email)");
 }
 
 export async function idDoUsuario(email: string): Promise<string | null> {
@@ -307,8 +310,18 @@ export async function aplicarPlaybooks(
   return { clientId, previa: false, servicosCriados, planoCriado, plano, gravado };
 }
 
+/**
+ * As rotinas criam tarefas e relatórios sozinhas? Desligado em 27/12/2026 (pedido do dono): o quadro fica só com o que a
+ * equipe cria, e o que se repete é uma atividade recorrente. Liga de volta em settings.geracao_automatica.
+ */
+export async function geracaoAutomaticaLigada(): Promise<boolean> {
+  const [s] = await rawQuery<{ geracao_automatica: boolean }>("select geracao_automatica from avanteza.settings limit 1").catch(() => []);
+  return s?.geracao_automatica === true;
+}
+
 /** Rotina: gera as recorrências dos próximos 30 dias para todo cliente ativo que tem serviço ativo. */
-export async function gerarParaTodos(hoje: string, actor = "rotina"): Promise<{ clientes: number; criadas: number; atualizadas: number; arquivadas: number; erros: string[] }> {
+export async function gerarParaTodos(hoje: string, actor = "rotina"): Promise<{ clientes: number; criadas: number; atualizadas: number; arquivadas: number; erros: string[]; pausado?: true }> {
+  if (!(await geracaoAutomaticaLigada())) return { clientes: 0, criadas: 0, atualizadas: 0, arquivadas: 0, erros: [], pausado: true };
   const clientes = await rawQuery<{ id: string; name: string }>(
     "select distinct c.id, c.name from avanteza.clients c join avanteza.client_services s on s.client_id = c.id where c.active and s.status = 'ativo' order by c.name",
   );
@@ -396,7 +409,7 @@ export async function acoesDoCliente(clientId: string): Promise<AcaoMotor[]> {
 }
 
 export async function clientesAtivos() {
-  return rawQuery<{ id: string; name: string; kind: string; manager_id: string | null }>("select id, name, kind, manager_id from avanteza.clients where active order by name");
+  return rawQuery<{ id: string; name: string; kind: string; manager_id: string | null; cor: number | null }>("select id, name, kind, manager_id, cor from avanteza.clients where active order by name");
 }
 
 export interface CartaoCarteira {
@@ -462,9 +475,13 @@ export async function definirGerente(actor: string, clientId: string, managerId:
 // ───────────────────────── Ações rápidas (equipe) ─────────────────────────
 
 async function clienteDaAcao(id: string): Promise<string | null> {
-  if (!isUuid(id)) return null;
-  const r = await rawQuery<{ client_id: string }>("select client_id from avanteza.plan_actions where id = $1", [id]);
-  return r[0]?.client_id ?? null;
+  return (await empresaDaAcao(id)) ?? null;
+}
+/** undefined = ação não existe; null = atividade interna (sem empresa). */
+async function empresaDaAcao(id: string): Promise<string | null | undefined> {
+  if (!isUuid(id)) return undefined;
+  const r = await rawQuery<{ client_id: string | null }>("select client_id from avanteza.plan_actions where id = $1", [id]);
+  return r.length ? r[0].client_id : undefined;
 }
 
 const httpUrl = (u: string) => /^https?:\/\/[^\s]+$/i.test(u) && u.length <= 2000;
@@ -485,8 +502,8 @@ export type AcaoRapida =
 /** Aplica uma ação rápida. Toda mudança feita por gente marca edited_at (o gerador não sobrescreve mais) e vai para a auditoria. */
 /** `extra` entra nos detalhes da auditoria (ex.: { via: "claude" } quando vem do conector do Claude). */
 export async function acaoRapida(actor: string, id: string, a: AcaoRapida, extra: Record<string, unknown> = {}): Promise<{ ok: boolean; erro?: string }> {
-  const clientId = await clienteDaAcao(id);
-  if (!clientId) return { ok: false, erro: "Ação não encontrada." };
+  const clientId = await empresaDaAcao(id);
+  if (clientId === undefined) return { ok: false, erro: "Ação não encontrada." };
   let sql = "", params: unknown[] = [id];
   switch (a.tipo) {
     case "concluir":
@@ -546,6 +563,7 @@ export async function acaoRapida(actor: string, id: string, a: AcaoRapida, extra
   const r = await rawQuery(sql + " returning id", params);
   if (!r.length) return { ok: false, erro: "Nada mudou (a ação pode já estar concluída)." };
   await audit(actor, `motor_${a.tipo}`, clientId, { id, ...(a.tipo === "bloquear" ? { motivo: a.motivo.slice(0, 120) } : a.tipo === "adiar" ? { para: a.para } : a.tipo === "reatribuir" ? { para: a.para } : {}), ...extra });
+  if (a.tipo === "concluir") await criarProxima(id); // atividade que se repete: nasce a próxima
   return { ok: true };
 }
 

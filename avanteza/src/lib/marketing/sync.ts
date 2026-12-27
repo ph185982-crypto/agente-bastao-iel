@@ -1,6 +1,6 @@
 // Sincronização do Marketing próprio: Windsor.ai (Meta Ads) + funil do Vendedor IA → tabelas mkt_* da Central.
 //
-// Cadência (cron /api/cron/marketing a cada 15 min, e o botão "Atualizar agora"):
+// Cadência (cron /api/cron/marketing a cada 3 h, e o botão "Atualizar agora"):
 //   - leve: ontem e hoje (os números do dia e as conversões que ainda chegam), funil dos últimos 7 dias;
 //   - completa (se a última tem mais de 60 min, ou forçada pelo botão / mudança de configuração): 90 dias de números,
 //     criativos (URLs do fbcdn expiram e são renovadas aqui), alcance das janelas 7/30/90/mês e funil de 90 dias.

@@ -2,7 +2,8 @@
 // Sem posts, ou com o banco ainda sem as tabelas, mostra "Em breve" (nunca erro 500).
 import type { Metadata } from "next";
 import Link from "next/link";
-import { postsPublicados, blogUrl, type Post } from "@/lib/blog/posts";
+import { blogUrl, type Post } from "@/lib/blog/posts";
+import { lerPostsDoBlog } from "@/lib/blog/leitura";
 import { minutosDeLeitura } from "@/lib/blog/markdown";
 import { dataPorExtenso, tentar } from "@/lib/blog/publico";
 import { Inscricao } from "@/components/blog/Inscricao";
@@ -29,7 +30,7 @@ export async function generateMetadata({ searchParams }: { searchParams: SP }): 
 export default async function Blog({ searchParams }: { searchParams: SP }) {
   const pagina = paginaDe((await searchParams).p);
   // Um a mais que a página: se vier, existe página seguinte.
-  const lidos = await tentar<Post[]>(() => postsPublicados(POR_PAGINA + 1, (pagina - 1) * POR_PAGINA), []);
+  const lidos = await tentar<Post[]>(() => lerPostsDoBlog(POR_PAGINA + 1, (pagina - 1) * POR_PAGINA), []);
   const posts = lidos.slice(0, POR_PAGINA);
   const temMais = lidos.length > POR_PAGINA;
 

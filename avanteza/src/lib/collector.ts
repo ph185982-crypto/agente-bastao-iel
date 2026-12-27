@@ -9,6 +9,8 @@ import type { Order } from "./marketplaces/types";
 const MAX_LISTINGS = 1000;
 const MAX_ORDERS = 1000;
 const MAX_QUESTIONS = 200;
+/** Na 1ª coleta do dia relê os pedidos da semana: pega cancelamento tardio e dias em que a coleta ficou parada. */
+const DIAS_REVISAO = 7;
 const VISITS_PER_RUN = 100; // visitas por anúncio são caras (1 chamada por item)
 
 export interface CollectResult {
@@ -34,6 +36,11 @@ export function summarizeOrdersByDay(orders: Order[]): Record<string, { count: n
     out[day].revenue += o.totalAmount;
   }
   return out;
+}
+
+/** 1ª coleta do dia (ou a anterior falhou): hora de reler a semana. */
+export function precisaRevisarSemana(acc: { last_collected_at: string | null; last_error?: string | null }, hoje: string): boolean {
+  return !acc.last_collected_at || Boolean(acc.last_error) || spDate(new Date(acc.last_collected_at)) !== hoje;
 }
 
 export async function collectAccount(acc: AccountRow): Promise<CollectResult> {
@@ -110,8 +117,9 @@ export async function collectAccount(acc: AccountRow): Promise<CollectResult> {
     }
     result.listings = listings.length;
 
-    // 3) Pedidos (ontem + hoje, para fechar o dia anterior corretamente)
-    const orders = await ml.searchOrders(token, uid, { from: yesterday, to: today }, MAX_ORDERS);
+    // 3) Pedidos: ontem + hoje (para fechar o dia anterior); na 1ª coleta do dia, a semana.
+    const revisar = precisaRevisarSemana(acc, today);
+    const orders = await ml.searchOrders(token, uid, { from: revisar ? addDays(today, -DIAS_REVISAO) : yesterday, to: today }, MAX_ORDERS);
     if (orders.length) {
       const { error } = await db.from("orders").upsert(
         orders.map((o) => ({
@@ -254,6 +262,20 @@ export async function collectAccount(acc: AccountRow): Promise<CollectResult> {
     };
     if (ySnap) await db.from("daily_snapshots").update(yRow).eq("account_id", acc.id).eq("snapshot_date", yesterday);
     else await db.from("daily_snapshots").insert({ ...base, ...yRow });
+
+    // Dias da semana SEM retrato (coleta parada): cria só com o que dá para saber depois — vendas e visitas. Estoque,
+    // reputação e Ads daquele dia ficam vazios. Dia que já tem retrato não é alterado.
+    if (revisar && orders.length < MAX_ORDERS) {
+      const dias = Array.from({ length: DIAS_REVISAO - 1 }, (_, i) => addDays(today, -DIAS_REVISAO + i));
+      const { data: tem } = await db.from("daily_snapshots").select("snapshot_date").eq("account_id", acc.id).in("snapshot_date", dias);
+      const comRetrato = new Set((tem ?? []).map((x) => String(x.snapshot_date).slice(0, 10)));
+      for (const dia of dias.filter((x) => !comRetrato.has(x))) {
+        await db.from("daily_snapshots").insert({
+          account_id: acc.id, snapshot_date: dia, orders_count: byDay[dia]?.count ?? 0, units_sold: byDay[dia]?.units ?? 0,
+          revenue: byDay[dia]?.revenue ?? 0, visits: await ml.getAccountVisits(token, uid, { from: dia, to: dia }), updated_at: now,
+        });
+      }
+    }
 
     await db
       .from("marketplace_accounts")

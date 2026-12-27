@@ -5,7 +5,7 @@ import { ssoEnabled } from "@/lib/apps";
 
 /** Cartão de um módulo: leva à tela da Central ou abre o aplicativo (login único). */
 export function ModuloCard({ m, badges = [] }: { m: Modulo; badges?: string[] }) {
-  const semSso = m.externo && "app" in (m.requer as object) && !ssoEnabled((m.requer as { app: string }).app);
+  const semSso = m.externo && m.href.startsWith("http") && "app" in (m.requer as object) && !ssoEnabled((m.requer as { app: string }).app);
   return (
     <GlassCard as="a" href={m.href} className="tile" style={{ marginTop: 0 }}>
       <span className="mono-ico" aria-hidden="true"><Icon name={m.icon} /></span>

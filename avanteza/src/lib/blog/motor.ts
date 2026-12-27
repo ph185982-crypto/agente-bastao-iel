@@ -8,7 +8,7 @@ import { z } from "zod";
 import { rawQuery } from "@/lib/db/client";
 import { spDate } from "@/lib/dates";
 import { baixarFeed, urlPublica, type ItemFeed } from "./rss";
-import { extrairJson, iaGratuitaLigada, pedirIaGratis, IaIndisponivel, type DepsIa } from "./ia";
+import { extrairJson, iaGratuitaLigada, pedirIaGratis, IaIndisponivel, resumoTentativas, type DepsIa } from "./ia";
 import { criarPost, publicarPost, type FontePost, type Post } from "./posts";
 
 // ─── Configuração ────────────────────────────────────────────────────────────
@@ -205,7 +205,7 @@ export type ResultadoGerar =
   | { ok: false; motivo: "sem_ia" | "sem_noticias" | "ia_indisponivel" | "resposta_invalida"; mensagem: string };
 
 export async function gerarPost(deps: DepsMotor = {}, opcoes: { por?: string } = {}): Promise<ResultadoGerar> {
-  if (!iaGratuitaLigada(deps.env)) return { ok: false, motivo: "sem_ia", mensagem: "Falta uma chave de IA (DEEPSEEK_API_KEY, GROQ_API_KEY ou GEMINI_API_KEY) nas variáveis da Central." };
+  if (!iaGratuitaLigada(deps.env)) return { ok: false, motivo: "sem_ia", mensagem: "Falta uma IA: fora da Vercel, uma chave (DEEPSEEK_API_KEY, GROQ_API_KEY ou GEMINI_API_KEY) nas variáveis da Central." };
   const cfg = await lerConfigBlog();
   const manchetes = await manchetesRecentes();
   if (manchetes.length < 3) return { ok: false, motivo: "sem_noticias", mensagem: "Poucas notícias novas nas fontes. Confira as fontes ou tente mais tarde." };
@@ -216,7 +216,9 @@ export async function gerarPost(deps: DepsMotor = {}, opcoes: { por?: string } =
   try {
     resp = await pedirIaGratis({ ...prompt, json: true, maxTokens: 2600, temperatura: 0.5 }, deps);
   } catch (e) {
-    return { ok: false, motivo: "ia_indisponivel", mensagem: e instanceof IaIndisponivel ? e.message : "A IA não respondeu." };
+    if (!(e instanceof IaIndisponivel)) return { ok: false, motivo: "ia_indisponivel", mensagem: "A IA não respondeu." };
+    const resumo = resumoTentativas(e.tentativas);
+    return { ok: false, motivo: "ia_indisponivel", mensagem: resumo ? `${e.message} Tentativas: ${resumo}.` : e.message };
   }
   let saida: z.infer<typeof SaidaPost>;
   try {
@@ -284,6 +286,13 @@ export async function rotinaBlog(deps: DepsMotor = {}): Promise<ResultadoRotina>
         ["Post do blog para aprovar", r.post.titulo, `blog:${r.post.id}`],
       ).catch(() => null);
     }
+  }
+  if (erro && gerados === 0) {
+    // Avisa no sino (uma vez por dia) por que o motor não escreveu: sem isso a falha só aparece nos registros da rotina.
+    await rawQuery(
+      "insert into avanteza.notificacoes (tipo, titulo, corpo, link, para, dedup_key) values ('blog_motor_falhou', $1, $2, '/marketing/blog', 'admin', $3) on conflict (dedup_key) do nothing",
+      ["O motor do blog não escreveu hoje", erro.slice(0, 300), `blog-falha:${hoje}`],
+    ).catch(() => null);
   }
   return { coleta, gerados, ...(erro ? { erro } : {}) };
 }

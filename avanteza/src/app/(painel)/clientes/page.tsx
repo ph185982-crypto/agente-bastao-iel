@@ -47,7 +47,7 @@ export default async function Clientes({ searchParams }: { searchParams: Promise
         </ul>
       </div>
 
-      <h2>Novo cliente</h2>
+      <h2 id="novo">Novo cliente</h2>
       <form action={createClient} className="card stack">
         <div className="field"><label htmlFor="n">Nome da empresa *</label><input id="n" name="name" required /></div>
         <div className="grid two">

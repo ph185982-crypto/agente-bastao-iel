@@ -245,3 +245,9 @@ body::after {
 }
 @keyframes cz-gaveta { from { transform: translateX(-104%); } to { transform: none; } }
 @media (prefers-reduced-motion: reduce) { body::before, body::after { animation: none !important; } }
+
+/* ───── Dentro da Central (quadro em Marketing → Conteúdo): o menu e o topo são os da Central ───── */
+:root.na-central { --studio-rail: 0px; --studio-header: 0px; --es-nav-h: 0px; --cz-gap: 0px; }
+.na-central #esteira :is(.es-nav.sb, .cz-barra, .sb-scrim) { display: none; }
+.na-central #esteira .es-main { inset: 0; padding: 16px 20px 40px; }
+@media (max-width: 760px) { .na-central #esteira .es-main { padding: 12px 12px 32px; } }

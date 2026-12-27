@@ -44,7 +44,7 @@ export async function login(_prev: { error?: string; email?: string } | null, fd
   const ip = (h.get("x-forwarded-for") ?? "").split(",")[0].trim() || "desconhecido";
   const r = await checkLogin(email, password, ip);
   if (!r.ok) return { error: r.error, email };
-  (await cookies()).set(SESSION_COOKIE, await signSession(email, undefined, undefined, r.role ?? "admin", { apps: r.apps, name: r.name, clientId: r.clientId, clientIds: r.clientIds }), {
+  (await cookies()).set(SESSION_COOKIE, await signSession(email, undefined, undefined, r.role ?? "admin", { apps: r.apps, name: r.name, clientId: r.clientId, clientIds: r.clientIds, trocarSenha: r.trocarSenha }), {
     httpOnly: true,
     secure: true,
     sameSite: "lax",
@@ -52,6 +52,7 @@ export async function login(_prev: { error?: string; email?: string } | null, fd
     maxAge: SESSION_TTL_S,
   });
   const next = str(fd, "next");
+  if (r.trocarSenha) redirect("/minha-senha"); // senha temporária: primeiro cria a própria
   if (r.role === "client") redirect(next.startsWith("/mapa") && !next.startsWith("//") ? next : "/mapa");
   if (r.role === "operador") redirect(destinoOperador(next)); // tela inicial = Quadro; `next` só se for tela liberada
   redirect(next.startsWith("/") && !next.startsWith("//") ? next : destinoPadrao(r.role));

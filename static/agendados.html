@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Posts agendados</title>
+<script>(function(){var d=document.documentElement,t=null;try{t=localStorage.getItem("avanteza-tema")}catch(e){}if(t!=="light"&&t!=="dark"){try{t=window.matchMedia("(prefers-color-scheme: light)").matches?"light":"dark"}catch(e){t="dark"}}d.setAttribute("data-theme",t)})();</script>
+<link rel="stylesheet" href="./avanteza-tokens.css">
+<style>
+  @font-face { font-family: 'Plus Jakarta Sans'; src: url('./PlusJakartaSans-Variavel.woff2') format('woff2'); font-weight: 200 800; font-display: swap; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--avz-bg); color: var(--avz-text); font-family: var(--avz-font, 'Plus Jakarta Sans', system-ui, sans-serif); font-size: 15px; line-height: 1.5; }
+  main { max-width: 1040px; margin: 0 auto; padding: 24px 16px 64px; display: flex; flex-direction: column; gap: 16px; }
+  h1 { font-size: 26px; margin: 0; color: var(--avz-heading); letter-spacing: -.02em; }
+  h2 { font-size: 17px; margin: 0 0 10px; color: var(--avz-heading); }
+  .sub { color: var(--avz-muted); margin: 4px 0 0; }
+  .cartao { background: var(--avz-glass); border: 1px solid var(--avz-glass-border); border-radius: var(--avz-radius-lg, 22px); padding: 18px; box-shadow: var(--avz-shadow-sm); backdrop-filter: blur(var(--avz-blur, 14px)); }
+  .grade { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+  .item { display: flex; flex-direction: column; gap: 2px; }
+  .rotulo { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--avz-muted); }
+  .valor { font-weight: 700; }
+  .ok { color: var(--avz-ok); } .ruim { color: var(--avz-danger); } .aviso { color: var(--avz-warn); }
+  .acoes { display: flex; flex-wrap: wrap; gap: 8px; }
+  button, .botao { min-height: 44px; padding: 0 18px; border-radius: var(--avz-radius-pill, 999px); border: 1px solid var(--avz-glass-border); background: var(--avz-solid); color: var(--avz-text); font: inherit; font-weight: 700; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; }
+  button.principal { background: var(--avz-orange); border-color: var(--avz-orange); color: var(--avz-navy); }
+  button.principal:hover { background: var(--avz-orange-hover); }
+  button.perigo { color: var(--avz-danger); border-color: var(--avz-danger-border); }
+  button:disabled { opacity: .5; cursor: default; }
+  input[type=file] { font: inherit; color: var(--avz-text); max-width: 100%; }
+  .msg { padding: 10px 14px; border-radius: var(--avz-radius-md, 14px); background: var(--avz-tint); white-space: pre-wrap; }
+  .msg.erro { background: var(--avz-danger-bg); color: var(--avz-danger); }
+  .msg:empty { display: none; }
+  .tabela { width: 100%; overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--avz-hairline); vertical-align: top; }
+  th { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--avz-muted); font-weight: 600; }
+  .pill { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; border: 1px solid var(--avz-glass-border); }
+  .pill.publicado { color: var(--avz-ok); border-color: var(--avz-ok-border); background: var(--avz-ok-bg); }
+  .pill.erro { color: var(--avz-danger); border-color: var(--avz-danger-border); background: var(--avz-danger-bg); }
+  .pill.publicando { color: var(--avz-warn); }
+  .detalhe { color: var(--avz-muted); font-size: 13px; }
+  a { color: var(--avz-accent-text); }
+  progress { width: 100%; height: 8px; }
+  pre { white-space: pre-wrap; font-size: 13px; margin: 0; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Posts agendados</h1>
+    <p class="sub">Um vídeo por dia no Instagram (Reels, 19:00) e no seu LinkedIn (08:30), horário de Brasília. <a href="/">Voltar ao Estúdio</a></p>
+  </header>
+
+  <section class="cartao" aria-labelledby="t-estado">
+    <h2 id="t-estado">Situação</h2>
+    <div class="grade" id="estado"><span class="detalhe">Carregando…</span></div>
+    <div class="acoes" style="margin-top:14px">
+      <button type="button" id="b-ativar" class="principal">Ligar publicação</button>
+      <button type="button" id="b-empurrar">Empurrar datas</button>
+      <button type="button" id="b-sim">Simulação (sem publicar)</button>
+    </div>
+  </section>
+
+  <section class="cartao" aria-labelledby="t-envio">
+    <h2 id="t-envio">1. Enviar vídeos e calendário</h2>
+    <p class="detalhe" style="margin:0 0 10px">Selecione, da pasta "Avanteza - posts programados", os 18 MP4 e o <b>calendario-postagens.json</b> (ou o .csv). Os vídeos sobem para o armazenamento da ferramenta e a fila é montada com as legendas do calendário, sem mudar nada.</p>
+    <div class="acoes"><input type="file" id="arquivos" multiple accept=".mp4,video/mp4,.json,.csv"><button type="button" id="b-enviar" class="principal">Enviar e montar a fila</button></div>
+    <div id="envio" style="margin-top:10px;display:flex;flex-direction:column;gap:6px"></div>
+  </section>
+
+  <section class="cartao" aria-labelledby="t-teste">
+    <h2 id="t-teste">2. Testar com o post 01</h2>
+    <p class="detalhe" style="margin:0 0 10px">Instagram: sai como <b>Trial Reel</b> (só quem não te segue vê). LinkedIn: sai só para as suas <b>conexões</b>; aprovado, apague o teste e o oficial sai no dia.</p>
+    <div class="acoes">
+      <button type="button" id="b-teste-ig">Testar no Instagram</button>
+      <button type="button" id="b-teste-li">Testar no LinkedIn</button>
+      <button type="button" id="b-apagar-li" class="perigo">Apagar teste do LinkedIn</button>
+    </div>
+  </section>
+
+  <div class="msg" id="msg" role="status" aria-live="polite"></div>
+
+  <section class="cartao" aria-labelledby="t-fila">
+    <h2 id="t-fila">Fila</h2>
+    <div class="tabela"><table><thead><tr><th>Data (Brasília)</th><th>Rede</th><th>Título</th><th>Status</th><th>Post</th></tr></thead><tbody id="fila"><tr><td colspan="5" class="detalhe">Carregando…</td></tr></tbody></table></div>
+  </section>
+</main>
+<script src="./auth.js"></script>
+<script src="./agendados.js"></script>
+</body>
+</html>

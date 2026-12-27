@@ -118,7 +118,7 @@ export async function enviarAgoraForm(fd: FormData): Promise<void> {
   const sess = await admin(daCampanha(id.data));
   const r = await agendarCampanha(id.data, new Date(), sess.email);
   if (!r.ok) irPara(daCampanha(id.data), "erro", r.erro ?? "Não foi possível liberar o envio.");
-  irPara(daCampanha(id.data), "ok", "Envio liberado. Os e-mails começam a sair em até 15 minutos, dentro do limite do dia.");
+  irPara(daCampanha(id.data), "ok", "Envio liberado. Os e-mails começam a sair na próxima hora cheia (das 6h às 22h), dentro do limite do dia.");
 }
 
 export async function cancelarForm(fd: FormData): Promise<void> {

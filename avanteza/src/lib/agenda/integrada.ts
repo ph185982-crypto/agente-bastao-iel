@@ -12,7 +12,7 @@ import { origemVendedoria } from "@/lib/comercial/zona";
 import { appUrl } from "@/lib/env";
 import { apagarEventoBruto, atualizarEventoBruto, criarEventoBruto, eventosBrutos, googleConfigurado } from "./google";
 import {
-  corpoLigacao, corpoSemanal, hashLigacao, hashSemanal, ocupadosDeEventos, planoLigacoes, planoSemanal,
+  comMeet, corpoLigacao, corpoSemanal, hashLigacao, hashSemanal, ocupadosDeEventos, planoLigacoes, planoSemanal,
   type DadosSemanal, type Intervalo, type LigacaoGuardada, type LigacaoIA, type ReuniaoSemanal,
 } from "./integrada-base";
 
@@ -205,7 +205,7 @@ async function sincronizarLigacoes(dono: string, ligacoes: LigacaoIA[], agora: D
   const cont: Record<ResultadoItem, number> = { criado: 0, atualizado: 0, apagado: 0, nada: 0, erro: 0, sem_google: 0 };
   if (!ligacoes.length) return cont;
   const guardadas = await rawQuery<LigacaoGuardada & { responsavel_email: string | null }>(
-    "select ligacao_id, google_evento_id, sincronizado_hash, cancelada, responsavel_email from avanteza.agenda_ligacao where ligacao_id = any($1::text[])",
+    "select ligacao_id, google_evento_id, sincronizado_hash, cancelada, meet, responsavel_email from avanteza.agenda_ligacao where ligacao_id = any($1::text[])",
     [ligacoes.map((l) => l.id)],
   );
   const dele = new Map(guardadas.map((g) => [g.ligacao_id, g.responsavel_email]));
@@ -222,14 +222,19 @@ async function sincronizarLigacoes(dono: string, ligacoes: LigacaoIA[], agora: D
       }
       if (p.acao === "atualizar") {
         try {
-          await atualizarEventoBruto(quem, p.googleId, corpoLigacao(l, central));
-          await rawQuery("update avanteza.agenda_ligacao set inicio = $2, sincronizado_hash = $3, sincronizado_em = now(), erro = null where ligacao_id = $1", [l.id, l.inicio, hashLigacao(l)]);
+          // Consultoria que nasceu sem Meet: pede a sala agora (sem convidados novos; nenhum e-mail sai).
+          const semMeet = l.tipo === "consultoria" && guardadas.find((x) => x.ligacao_id === l.id)?.meet === null;
+          const corpo = corpoLigacao(l, central);
+          const g = await atualizarEventoBruto(quem, p.googleId, semMeet ? comMeet(corpo, l.id) : corpo, { meet: semMeet });
+          await rawQuery("update avanteza.agenda_ligacao set inicio = $2, sincronizado_hash = $3, meet = coalesce($4, meet), sincronizado_em = now(), erro = null where ligacao_id = $1", [l.id, l.inicio, hashLigacao(l), g.meet]);
           cont.atualizado++; continue;
         } catch (e) {
           if (!(e instanceof Error && /não existe mais/.test(e.message))) throw e; // apagado à mão no Google: cria de novo
         }
       }
-      const g = await criarEventoBruto(dono, corpoLigacao(l, central), { meet: l.tipo === "consultoria" });
+      const comSala = l.tipo === "consultoria";
+      const corpo = corpoLigacao(l, central);
+      const g = await criarEventoBruto(dono, comSala ? comMeet(corpo, l.id) : corpo, { meet: comSala });
       await rawQuery(
         `insert into avanteza.agenda_ligacao (ligacao_id, lead_id, inicio, google_evento_id, responsavel_email, sincronizado_hash, cancelada, sincronizado_em, erro, meet)
          values ($1,$2,$3,$4,$5,$6,false,now(),null,$7)
@@ -274,10 +279,15 @@ export async function marcarConsultoriaNoGoogle(l: LigacaoIA, convidado?: string
       await atualizarEventoBruto(ja.responsavel_email ?? dono, ja.google_evento_id, { attendees: [{ email }] }, { avisar: true });
       await audit("vendedor-ia", "consultoria_convite", null, { ligacao: l.id });
     }
+    if (!ja.meet) {
+      const g = await atualizarEventoBruto(ja.responsavel_email ?? dono, ja.google_evento_id, comMeet({}, l.id), { meet: true });
+      if (g.meet) await rawQuery("update avanteza.agenda_ligacao set meet = $2 where ligacao_id = $1", [l.id, g.meet]);
+      return { google_evento_id: ja.google_evento_id, meet: g.meet };
+    }
     return { google_evento_id: ja.google_evento_id, meet: ja.meet };
   }
   const corpo = { ...corpoLigacao(item, appUrl()), ...(email ? { attendees: [{ email }] } : {}) };
-  const g = await criarEventoBruto(dono, corpo, { meet: true, avisar: Boolean(email) });
+  const g = await criarEventoBruto(dono, comMeet(corpo, l.id), { meet: true, avisar: Boolean(email) });
   await rawQuery(
     `insert into avanteza.agenda_ligacao (ligacao_id, lead_id, inicio, google_evento_id, responsavel_email, sincronizado_hash, cancelada, sincronizado_em, erro, meet)
      values ($1,$2,$3,$4,$5,$6,false,now(),null,$7)

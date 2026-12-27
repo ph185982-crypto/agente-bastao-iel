@@ -11,7 +11,9 @@ import { ROTULO_CAMPANHA, ROTULO_INSCRITO, ROTULO_ORIGEM } from "@/lib/marketing
 import { faltaAtualizarBanco } from "@/lib/operacoes/banco";
 import { listarCampanhas, saldoDoDia, type Campanha } from "@/lib/emails/campanhas";
 import { contarInscritos, listarInscritos, type Inscrito, type StatusInscrito } from "@/lib/emails/inscritos";
-import { pendenciasDeEnvio } from "@/lib/emails/provedor";
+import { PROVEDORES_EMAIL, limiteDoProvedor, pendenciasDeEnvio, provedoresDeEnvio } from "@/lib/emails/provedor";
+import { tokenAviso } from "@/lib/emails/webhook";
+import { appUrl, envOptional } from "@/lib/env";
 import { dataHoraSp, dataSp } from "@/lib/blog/publico";
 import { PageHeader } from "@/components/shell/GlassCard";
 import { Flash } from "@/components/Flash";
@@ -39,7 +41,7 @@ export default async function Emails({ searchParams }: { searchParams: Promise<R
 
   let falta = false;
   let contagem: Record<StatusInscrito, number> = { pendente: 0, ativo: 0, descadastrado: 0, devolvido: 0, reclamou: 0 };
-  let saldo = { limite: 0, enviados24h: 0, saldo: 0 };
+  let saldo: Awaited<ReturnType<typeof saldoDoDia>> = { limite: 0, enviados24h: 0, saldo: 0, provedores: [] };
   let campanhas: Campanha[] = [], inscritos: Inscrito[] = [];
   try {
     [contagem, saldo] = await Promise.all([contarInscritos(), saldoDoDia()]);
@@ -73,6 +75,8 @@ export default async function Emails({ searchParams }: { searchParams: Promise<R
             <div className="kpi"><div className="label">Limite por dia</div><div className="value">{saldo.limite}</div><div className="small muted">o que passar sai nos dias seguintes</div></div>
             <div className="kpi"><div className="label">Enviados em 24 h</div><div className="value">{saldo.enviados24h}</div></div>
           </div>
+
+          <Rodizio saldo={saldo} gestor={gestor} />
 
           <nav className="tabs" aria-label="Seções dos E-mails">
             <Link href="/marketing/emails" aria-current={aba === "campanhas" ? "page" : undefined}>Campanhas</Link>
@@ -176,5 +180,39 @@ export default async function Emails({ searchParams }: { searchParams: Promise<R
         </>
       )}
     </>
+  );
+}
+
+/** Rodízio de provedores gratuitos: quem está ligado, quanto ainda cabe hoje em cada um e o que falta configurar. */
+function Rodizio({ saldo, gestor }: { saldo: Awaited<ReturnType<typeof saldoDoDia>>; gestor: boolean }) {
+  const ligados = new Set(provedoresDeEnvio().map((p) => p.nome));
+  const segredo = envOptional("SESSION_SECRET");
+  return (
+    <section className="card mkb-rodizio" aria-labelledby="rodizio-titulo" style={{ marginTop: 14 }}>
+      <h3 id="rodizio-titulo">Serviços de envio</h3>
+      <p className="small muted">Os e-mails saem pelo primeiro serviço com saldo no dia; quando ele acaba, o próximo assume. Todos no plano gratuito.</p>
+      <ul className="list">
+        {PROVEDORES_EMAIL.map((p) => {
+          const s = saldo.provedores.find((x) => x.nome === p.nome);
+          const ligado = ligados.has(p.nome);
+          return (
+            <li key={p.nome}>
+              <div>
+                <b>{p.rotulo}</b>{" "}
+                <span className={`pill ${ligado ? "pill-ok" : "pill-outline"}`}>{ligado ? "Ligado" : "Desligado"}</span>
+                <div className="small muted">
+                  {ligado && s ? `Cabem hoje ${s.saldo} de ${s.limite} · enviados em 24 h: ${s.enviados24h}` : `Até ${limiteDoProvedor(p)} por dia. Falta ${p.chaves.join(" e ")} na Vercel.`}
+                </div>
+                {gestor && segredo && p.nome !== "resend" && (
+                  <div className="small mkb-aviso-url">
+                    Aviso de devolução (cole no painel da {p.rotulo}): <code>{`${appUrl()}/api/webhooks/email/${p.nome}?t=${tokenAviso(p.nome, segredo)}`}</code>
+                  </div>
+                )}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }

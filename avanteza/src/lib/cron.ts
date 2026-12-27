@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { safeEqual } from "./crypto";
 import { adminDb } from "./db";
+import { decidirRotina, medirConsumo, nivelAtual } from "./consumo-banco";
 
 /** Valida "Authorization: Bearer <CRON_SECRET>" (padrão da Vercel Cron e do pg_cron). */
 export function authorizeCron(req: Request): NextResponse | null {
@@ -13,6 +14,8 @@ export function authorizeCron(req: Request): NextResponse | null {
 }
 
 export async function runJob<T>(job: string, fn: () => Promise<T>): Promise<NextResponse> {
+  // Trava de consumo: no modo econômico a rotina é pulada SEM acordar o banco.
+  if (!decidirRotina(job, await nivelAtual())) return NextResponse.json({ ok: true, job, pulado: "modo econômico do banco" });
   const db = adminDb();
   const { data: run, error: dbErr } = await db.from("job_runs").insert({ job, status: "running" }).select("id").single();
   if (dbErr) {
@@ -27,5 +30,7 @@ export async function runJob<T>(job: string, fn: () => Promise<T>): Promise<Next
     const message = err instanceof Error ? err.message : String(err);
     await db.from("job_runs").update({ status: "error", details: { error: message }, finished_at: new Date().toISOString() }).eq("id", run?.id);
     return NextResponse.json({ ok: false, job, error: message }, { status: 500 });
+  } finally {
+    await medirConsumo();
   }
 }

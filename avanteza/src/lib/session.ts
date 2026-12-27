@@ -37,6 +37,8 @@ export interface Session {
   clientId?: string;
   /** Só no papel "client": LISTA de empresas que o usuário pode ver (grupo do mesmo titular). Única fonte dos client_ids do Mapa. */
   clientIds?: string[];
+  /** Entrou com senha provisória: só abre "Criar minha senha" até trocar (middleware). */
+  trocarSenha?: boolean;
 }
 
 export async function signSession(
@@ -44,9 +46,9 @@ export async function signSession(
   secret?: string,
   ttl = SESSION_TTL_S,
   role: Role = "admin",
-  extra: { apps?: string[]; name?: string; clientId?: string; clientIds?: string[] } = {},
+  extra: { apps?: string[]; name?: string; clientId?: string; clientIds?: string[]; trocarSenha?: boolean } = {},
 ): Promise<string> {
-  const body: Record<string, unknown> = { e: email.toLowerCase(), x: Math.floor(Date.now() / 1000) + ttl, r: role, a: extra.apps ?? [], n: extra.name ?? "" };
+  const body: Record<string, unknown> = { e: email.toLowerCase(), x: Math.floor(Date.now() / 1000) + ttl, r: role, a: extra.apps ?? [], n: extra.name ?? "", ...(extra.trocarSenha && role !== "client" ? { t: 1 } : {}) };
   if (role === "client") {
     const list = [...new Set([...(extra.clientIds ?? []), ...(extra.clientId ? [extra.clientId] : [])])];
     if (!list.length) throw new Error("Sessão de cliente exige ao menos uma empresa");
@@ -69,7 +71,7 @@ export async function verifySessionFull(token: string | undefined, secret?: stri
   try {
     const ok = await crypto.subtle.verify("HMAC", await key(secretOrThrow(secret)), fromB64url(sig), enc.encode(payload));
     if (!ok) return null;
-    const data = JSON.parse(new TextDecoder().decode(fromB64url(payload))) as { e: string; x: number; r?: string; a?: string[]; n?: string; c?: unknown };
+    const data = JSON.parse(new TextDecoder().decode(fromB64url(payload))) as { e: string; x: number; r?: string; a?: string[]; n?: string; c?: unknown; t?: number };
     if (!data.e || data.x < Math.floor(Date.now() / 1000)) return null;
     // Token antigo (sem papel) = admin. Papel desconhecido = sessão inválida (nunca vira admin por engano).
     const known: Role[] = ["admin", "member", "reviewer", "operador", "client"];
@@ -80,7 +82,7 @@ export async function verifySessionFull(token: string | undefined, secret?: stri
       if (!list.length) return null;
       return { email: data.e, role, apps: [], name: data.n ?? "", clientId: list[0], clientIds: list };
     }
-    return { email: data.e, role, apps: Array.isArray(data.a) ? data.a : [], name: data.n ?? "" };
+    return { email: data.e, role, apps: Array.isArray(data.a) ? data.a : [], name: data.n ?? "", ...(data.t === 1 ? { trocarSenha: true } : {}) };
   } catch {
     return null;
   }
@@ -93,10 +95,13 @@ export function emailDoDono(): string | null {
   return (process.env.ADMIN_EMAILS ?? "").split(",").map((e) => e.trim().toLowerCase()).find(Boolean) ?? null;
 }
 
-/** É o dono da conta? (administrador permitido E e-mail do dono) */
+/** Conta do dono na equipe (27/12/2026: os usuários da Central passaram a ser só a dele e a da operação). */
+export const EMAIL_DO_DONO = "pedro@avanteza.com.br";
+
+/** É o dono da conta? (administrador permitido E o e-mail do dono: DONO_EMAIL / primeiro de ADMIN_EMAILS, ou a conta da equipe) */
 export function isDono(email: string | null | undefined): boolean {
-  const dono = emailDoDono();
-  return Boolean(email && dono && email.toLowerCase() === dono && isAllowedAdmin(email));
+  const e = email?.toLowerCase();
+  return Boolean(e && (e === emailDoDono() || e === EMAIL_DO_DONO) && isAllowedAdmin(e));
 }
 
 export function isAllowedAdmin(email: string | null): boolean {

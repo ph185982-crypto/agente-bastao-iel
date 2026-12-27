@@ -15,6 +15,13 @@ else
 if (!process.env.RAPIDAPI_KEY) console.warn('WARNING: RAPIDAPI_KEY is not set — dependent features will fail');
 
 const app = express();
+
+// Estúdio sob app.avanteza.com.br/estudio (a Central reescreve /estudio/* para cá): tira o prefixo antes das rotas e
+// guarda que o pedido veio pela zona (cookie e redirecionamentos usam o prefixo). Ver tools/estudio/zona.js.
+app.use((req, res, next) => {
+  if (/^\/estudio\/api(\/|$|\?)/.test(req.url)) { req.zona = '/estudio'; req.url = req.url.slice(8); req.originalUrl = req.url; }
+  next();
+});
 const PORT = process.env.PORT || 3001;
 
 app.use(cors({
@@ -81,6 +88,7 @@ app.use('/api/videos', require('./routes/videos'));
 app.use('/api/reciclagem', require('./routes/reciclagem'));
 app.use('/api/historias', require('./routes/historias'));
 app.use('/api/linkedin', require('./routes/linkedin'));
+app.use('/api/agendados', require('./routes/agendados')); // vídeos prontos com dia e hora (Instagram Reels + LinkedIn)
 app.use('/api/tiktok', require('./routes/tiktok'));
 app.use('/api/carrosseis', require('./routes/carrosseis')); // diálogo ilustrado e papel de parede (topo de funil)
 app.use('/api/crescimento', require('./routes/crescimento'));
