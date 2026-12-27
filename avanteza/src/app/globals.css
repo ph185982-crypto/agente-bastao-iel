@@ -704,3 +704,18 @@ details.avancado[open] > summary { margin-bottom: 12px; }
 
 /* Financeiro: escolha Empresa | Pessoal no topo */
 .tabs.fin-escopo { margin: 0; }
+
+/* ───── Foto da pessoa / logo da empresa ou ferramenta (components/Foto.tsx) ───── */
+.foto { --cor: 212; display: inline-grid; place-items: center; flex: none; overflow: hidden; border-radius: 26%; background: var(--sand); color: var(--navy); font-weight: 800; line-height: 1; letter-spacing: 0; }
+.foto.redonda { border-radius: 50%; }
+.foto.colorida { background: hsl(var(--cor) 62% 30%); color: white; }
+.foto.com { background: white; box-shadow: 0 0 0 1px var(--hairline); }
+.foto img { width: 100%; height: 100%; display: block; object-fit: contain; }
+.foto.redonda img { object-fit: cover; }
+.trocar-foto { display: inline-flex; flex-direction: column; gap: 4px; }
+.trocar-foto > button { all: unset; position: relative; cursor: pointer; display: inline-grid; border-radius: 14px; }
+.trocar-foto > button:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 3px; }
+.trocar-foto .lapis { position: absolute; right: -6px; bottom: -6px; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--orange); color: var(--navy); font-size: 12px; font-weight: 800; }
+.sb-eu { display: flex; align-items: center; gap: 10px; padding: 0 8px; min-width: 0; }
+.sb-eu .sb-who { padding: 0; }
+@media (min-width: 900px) { :root[data-sidebar="collapsed"] .sb-eu { justify-content: center; padding: 0; } }

@@ -18,6 +18,7 @@ const PERMITIDAS: RegExp[] = [
   /^\/api\/metodo\//, // aula, progresso e prova da própria pessoa (as rotas conferem o papel de novo)
   /^\/minha-senha\/?$/, // trocar a própria senha (obrigatório depois de uma senha temporária)
   /^\/api\/operacoes\//, // quadro e cofre de acessos (as rotas conferem o papel de novo)
+  /^\/api\/imagens\//, // fotos da equipe e logos (a rota confere quem pode trocar)
   /^\/api\/agenda\//, // eventos do próprio Google Agenda
   /^\/api\/google\/(conectar|callback|desconectar)\/?$/, // conexão do próprio Google Agenda
   /^\/sem-acesso\/?$/,

@@ -1,4 +1,5 @@
 export function Bars({ data, format }: { data: { label: string; value: number }[]; format?: (v: number) => string }) {
+  const passo = Math.ceil(data.length / 10); // muitas barras: no máximo 10 datas embaixo, sem estourar a tela
   const max = Math.max(1, ...data.map((d) => d.value));
   return (
     <div>
@@ -13,7 +14,7 @@ export function Bars({ data, format }: { data: { label: string; value: number }[
         ))}
       </div>
       <div className="bars-labels">
-        {data.map((d) => (
+        {(passo > 1 ? data.filter((_, i) => i % passo === 0) : data).map((d) => (
           <span key={d.label}>{d.label}</span>
         ))}
       </div>

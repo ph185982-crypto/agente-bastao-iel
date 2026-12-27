@@ -2,6 +2,9 @@
 // Cartões de acesso (contas do cliente ou ferramentas da equipe): abrir o link, copiar login, copiar/mostrar senha.
 // A senha só vem do servidor quando a pessoa pede (cada pedido fica na auditoria). Adicionar, editar e remover no próprio cartão.
 import { useState } from "react";
+import { Foto } from "@/components/Foto";
+import { TrocarFoto } from "@/components/TrocarFoto";
+import { marcaDe, urlMarca } from "@/lib/marcas";
 import { CATEGORIAS, rotuloCategoria, type Acesso } from "@/lib/operacoes/acessos-base";
 
 async function api(url: string, init?: RequestInit) {
@@ -25,10 +28,14 @@ export function bateBusca(a: Acesso, busca: string): boolean {
   return !q || n([a.nome, rotuloCategoria(a.categoria), a.login ?? "", a.notas ?? ""].join(" ")).includes(q);
 }
 
-export function Acessos({ inicial, clientId, podeEditar, categoriaPadrao, textoVazio, busca = "", discreto = false }: {
+export function Acessos({ inicial, clientId, podeEditar, categoriaPadrao, textoVazio, busca = "", discreto = false, logos = {}, trocarLogo = false, novo = "+ Novo acesso" }: {
   inicial: Acesso[]; clientId: string | null; podeEditar: boolean; categoriaPadrao: string; textoVazio: string; busca?: string;
   /** Na aba Acessos (vários grupos) o "+ Novo acesso" de cada grupo não é a ação principal: botão contornado. */
   discreto?: boolean;
+  /** Logos enviadas pela equipe (id do acesso → versão); sem envio, a marca conhecida pelo nome ou pelo link. */
+  logos?: Record<string, string>;
+  trocarLogo?: boolean;
+  novo?: string;
 }) {
   const [itens, setItens] = useState(inicial);
   const [form, setForm] = useState<Form | null>(null);
@@ -73,7 +80,7 @@ export function Acessos({ inicial, clientId, podeEditar, categoriaPadrao, textoV
   return (
     <>
       <div className="op-barra" style={{ marginTop: 8 }}>
-        {podeEditar && <button className={discreto ? "btn btn-sm" : "btn btn-orange"} onClick={() => { setErro(null); setForm(vazio(categoriaPadrao)); }}>+ Novo acesso</button>}
+        {podeEditar && <button className={discreto ? "btn btn-sm" : "btn btn-orange"} onClick={() => { setErro(null); setForm(vazio(categoriaPadrao)); }}>{novo}</button>}
         {aviso && <span className="small" role="status">{aviso}</span>}
       </div>
       {itens.length === 0 && !form && <div className="empty" style={{ marginTop: 12 }}>{textoVazio}</div>}
@@ -99,13 +106,16 @@ export function Acessos({ inicial, clientId, podeEditar, categoriaPadrao, textoV
             <div className="btn-row"><button className="btn btn-orange" type="submit">Salvar</button><button className="btn btn-ghost" type="button" onClick={() => setForm(null)}>Cancelar</button></div>
           </form>
         )}
-        {itens.filter((a) => bateBusca(a, busca)).map((a) => (
+        {itens.filter((a) => bateBusca(a, busca)).map((a) => {
+          const marca = marcaDe(a.nome, a.url, a.categoria);
+          const foto = { tipo: "ferramenta" as const, id: a.id, nome: a.nome, v: logos[a.id] ?? null, reserva: marca ? urlMarca(marca) : null, tamanho: 48 };
+          return (
           <article key={a.id} className="op-acesso" aria-label={a.nome}>
             <div className="cab">
-              <h3>{a.nome}</h3>
-              <span className="pill pill-sand">{rotuloCategoria(a.categoria)}</span>
+              {trocarLogo ? <TrocarFoto {...foto} rotulo={`Trocar a logo de ${a.nome}`} /> : <Foto {...foto} />}
+              <div className="nome"><h3>{a.nome}</h3>{rotuloCategoria(a.categoria) !== a.nome && a.categoria !== "outro" && <span className="small muted">{rotuloCategoria(a.categoria)}</span>}</div>
+              {a.url && <a className="btn btn-sm" href={a.url} target="_blank" rel="noreferrer noopener">Abrir ↗</a>}
             </div>
-            {a.url && <a className="btn btn-sm" href={a.url} target="_blank" rel="noreferrer noopener">Abrir ↗</a>}
             {a.login && (
               <div className="op-campo"><span className="rot">Login</span><code>{a.login}</code>
                 <button className="btn btn-sm btn-ghost" onClick={async () => avisar((await copiar(a.login!)) ? "Login copiado." : "Não deu para copiar.")}>Copiar</button></div>
@@ -123,7 +133,8 @@ export function Acessos({ inicial, clientId, podeEditar, categoriaPadrao, textoV
               </div>
             )}
           </article>
-        ))}
+          );
+        })}
       </div>
     </>
   );

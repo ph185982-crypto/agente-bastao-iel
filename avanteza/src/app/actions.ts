@@ -44,7 +44,7 @@ export async function login(_prev: { error?: string; email?: string } | null, fd
   const ip = (h.get("x-forwarded-for") ?? "").split(",")[0].trim() || "desconhecido";
   const r = await checkLogin(email, password, ip);
   if (!r.ok) return { error: r.error, email };
-  (await cookies()).set(SESSION_COOKIE, await signSession(email, undefined, undefined, r.role ?? "admin", { apps: r.apps, name: r.name, clientId: r.clientId, clientIds: r.clientIds }), {
+  (await cookies()).set(SESSION_COOKIE, await signSession(email, undefined, undefined, r.role ?? "admin", { apps: r.apps, name: r.name, clientId: r.clientId, clientIds: r.clientIds, trocarSenha: r.trocarSenha }), {
     httpOnly: true,
     secure: true,
     sameSite: "lax",
