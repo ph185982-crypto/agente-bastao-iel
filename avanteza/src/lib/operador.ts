@@ -9,6 +9,7 @@ const PERMITIDAS: RegExp[] = [
   /^\/operacoes\/?$/, // Hoje
   /^\/operacoes\/quadro\/?$/, // Quadro de atividades
   /^\/operacoes\/agenda\/?$/, // Agenda (o Google Agenda de cada um)
+  /^\/operacoes\/email\/?$/, // E-mail (a caixa do Gmail de cada um)
   /^\/operacoes\/calendario\/?$/, // Calendário de entregas (fora do menu, endereço mantido)
   /^\/operacoes\/carteira(\/[0-9a-f-]{36})?\/?$/, // Carteira e a ficha de acessos de cada cliente
   /^\/operacoes\/ferramentas\/?$/, // Ferramentas da equipe (Drive, ChatGPT…)
@@ -19,7 +20,8 @@ const PERMITIDAS: RegExp[] = [
   /^\/minha-senha\/?$/, // trocar a própria senha (obrigatório depois de uma senha temporária)
   /^\/api\/operacoes\//, // quadro e cofre de acessos (as rotas conferem o papel de novo)
   /^\/api\/agenda\//, // eventos do próprio Google Agenda
-  /^\/api\/google\/(conectar|callback|desconectar)\/?$/, // conexão do próprio Google Agenda
+  /^\/api\/google\/(conectar|callback|desconectar)\/?$/, // conexão do próprio Google (Agenda e E-mail)
+  /^\/api\/email\/(conversas(\/[0-9a-f]{6,32})?|anexo|enviar|desconectar)\/?$/, // a própria caixa de e-mail (sempre a da sessão)
   /^\/sem-acesso\/?$/,
   /^\/api\/busca\/?$/, // busca global (só clientes, ações e aprovações para este papel)
   /^\/api\/notificacoes(\/|$)/,

@@ -100,7 +100,7 @@ test("menu da equipe (07/12): Início, Marketing, Comercial, Operações, Financ
   assert.equal(pessoal.length, 13);
   assert.ok(pessoal.every((a) => a.href.startsWith("/financeiro/pessoal")));
   const grupo = (s: Session, g: string) => menuEquipe(s).flatMap((x) => x.items).find((i) => i.label === "Operações")?.match?.filter((a) => a.grupo === g).map((a) => a.label);
-  const operacoes = ["Quadro", "Agenda", "Clientes", "Acessos", "Metodologia", "Ferramentas"];
+  const operacoes = ["Quadro", "Agenda", "E-mail", "Clientes", "Acessos", "Metodologia", "Ferramentas"];
   assert.deepEqual(abas(dono, "Operações"), operacoes);
   assert.deepEqual(abas(dono, "Ajustes"), ["Ajustes", "Usuários e acessos", "Simular contrato"]);
   assert.equal(menuEquipe(dono)[0].items[0].href, "/dashboards", "Início é o primeiro item");

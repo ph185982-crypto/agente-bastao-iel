@@ -74,6 +74,7 @@ function definicoes(sess: Session): Def[] {
         // menu; os endereços continuam no ar.
         { href: "/operacoes/quadro", icon: "grid", label: "Quadro", vis: motor, tambem: ["/operacoes"] },
         { href: "/operacoes/agenda", icon: "calendar", label: "Agenda", vis: motor },
+        { href: "/operacoes/email", icon: "mail", label: "E-mail", vis: (s) => motor(s) && s.role !== "reviewer" },
         { href: "/operacoes/carteira", icon: "users", label: "Clientes", vis: motor, tambem: ["/clientes", "/operacoes/canais", "/operacoes/relatorios", "/operacoes/entregas", "/operacoes/onboarding", "/relatorios", "/alertas", "/auditoria", "/aprovacoes"] },
         { href: "/operacoes/acessos", icon: "lock", label: "Acessos", vis: (s) => motor(s) && s.role !== "reviewer" },
         { href: "/operacoes/metodo", icon: "flag", label: "Metodologia", vis: podeVerMetodo },

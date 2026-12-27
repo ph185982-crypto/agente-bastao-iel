@@ -1347,3 +1347,13 @@ create table if not exists avanteza.ajustes (
   desfazer jsonb not null default '{}'::jsonb,
   aplicado_em timestamptz not null default now()
 );
+
+-- E-mail (27/12/2026, aditivo): caixa do Gmail de cada pessoa da equipe em Operações → E-mail. Separada da Agenda para uma
+-- conexão não mexer na outra. Só o refresh token, cifrado (AES-256-GCM, ENCRYPTION_KEY). Nenhum e-mail é guardado no banco.
+create table if not exists avanteza.email_conexao (
+  user_email text primary key,
+  google_email text not null,
+  refresh_token_enc text not null,
+  conectado_em timestamptz not null default now(),
+  atualizado_em timestamptz not null default now()
+);
