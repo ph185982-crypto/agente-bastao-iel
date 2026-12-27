@@ -1,0 +1,20 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "nextjs",
+  "regions": ["gru1"],
+  "crons": [
+    { "path": "/api/cron/tick", "schedule": "0 0,1,9-23 * * *" },
+    { "path": "/api/cron/collect", "schedule": "1 0,1,9-23 * * *" },
+    { "path": "/api/cron/agenda", "schedule": "2 0,1,9-23 * * *" },
+    { "path": "/api/cron/alerts", "schedule": "5 0,1,9-23 * * *" },
+    { "path": "/api/cron/emails", "schedule": "4 0,1,9-23 * * *" },
+    { "path": "/api/cron/marketing", "schedule": "4 0,9,12,15,18,21 * * *" },
+    { "path": "/api/cron/anuncios", "schedule": "3 0,10-22/2 * * *" },
+    { "path": "/api/cron/ai-daily", "schedule": "2,6 10,11,12 * * *" },
+    { "path": "/api/cron/channels", "schedule": "3 10 * * *" },
+    { "path": "/api/cron/entregas", "schedule": "2 9 * * *" },
+    { "path": "/api/cron/relatorios", "schedule": "3 11 * * 1" },
+    { "path": "/api/cron/lembretes", "schedule": "3 12 * * *" },
+    { "path": "/api/cron/blog", "schedule": "3 9,15 * * *" }
+  ]
+}

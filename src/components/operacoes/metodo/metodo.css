@@ -1,0 +1,35 @@
+/* Operações → Método. Só tokens do tema (avanteza-tokens.css); claro e escuro. */
+.mt-grupo { margin-top: 22px; }
+.mt-grupo > h2 { margin: 0 0 10px; font-size: var(--avz-fs-14, 14px); font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+.mt-aulas { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.mt-aula {
+  display: flex; gap: 14px; align-items: flex-start; padding: 14px 16px; background: var(--solid);
+  border: 1px solid var(--hairline); border-radius: var(--radius);
+}
+.mt-num {
+  flex: none; width: 36px; height: 36px; border-radius: 50%; display: inline-grid; place-items: center; font-weight: 800;
+  background: rgb(var(--tint) / 0.08); color: var(--heading);
+}
+.mt-info { flex: 1 1 0; min-width: 0; }
+.mt-info h3 { margin: 0; font-size: 16px; }
+.mt-info p { margin: 4px 0 0; }
+.mt-admin { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+.mt-liberar { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.mt-selo {
+  display: inline-block; font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: var(--radius-pill);
+  background: rgb(var(--tint) / 0.08); color: var(--text); white-space: nowrap;
+}
+.mt-selo.ok { background: color-mix(in srgb, var(--ok) 16%, transparent); }
+.op-janela .field.mt-arq { flex: none; }
+.mt-previa { list-style: none; margin: 0; padding: 0; border: 1px solid var(--hairline); border-radius: var(--radius); }
+.mt-previa > li { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; padding: 12px 14px; border-bottom: 1px solid var(--hairline); }
+.mt-previa > li:last-child { border-bottom: 0; }
+.mt-previa-tit { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.mt-previa .mt-erros { max-width: 55%; font-size: 14px; }
+@media (max-width: 699px) { .mt-previa > li { flex-direction: column; } .mt-previa .mt-erros { max-width: none; } }
+.mt-erros { margin: 0; padding-left: 18px; }
+@media (max-width: 699px) {
+  .mt-aula { flex-wrap: wrap; }
+  .mt-admin { flex-direction: row; align-items: center; width: 100%; justify-content: space-between; }
+  .mt-liberar { align-items: flex-start; }
+}

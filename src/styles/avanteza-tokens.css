@@ -1,0 +1,117 @@
+/* cópia do kit agente-bastao-iel/packages/avanteza-kit/tokens.css — não editar aqui: mude no kit e copie de novo. */
+/* Avanteza — tokens de design (fonte única para TODOS os apps da plataforma). Versão 3 "plana" (etapa 6, dez/2026):
+   fundo creme liso, cartões brancos sólidos (sem desfoque nem degradê), Manrope, escala 12/14/16/20/28, raios 8/14/pílula,
+   laranja só na ação principal e no item ativo do menu; vermelho, amarelo e verde só para estado. Tema claro e escuro.
+   Marca: Marinho #0B1B33 · Creme #F5F0E6 · Areia #EAD9C2 · Laranja #FF6A1F (preenchimento; sobre ele, texto marinho).
+   Guia de uso: GUIA.md. Os nomes são estáveis (os da versão "vidro" continuam, agora com valores planos): apps copiam este
+   arquivo sem editar (Central: avanteza/src/styles/avanteza-tokens.css; Vendedor IA: vendedoria/src/styles/avanteza-tokens.css).
+
+   Tema: [data-theme="dark"] (padrão quando não há atributo) ou [data-theme="light"] no <html>.
+   O app aplica o tema antes da pintura (chave "avanteza-tema" em localStorage/cookie; sem escolha, segue o sistema). */
+:root, :root[data-theme="dark"] {
+  /* ── marca (fixa nos dois temas) ── */
+  --avz-navy: #0B1B33;
+  --avz-navy-2: #132A4C;
+  --avz-navy-3: #1B3A66;
+  --avz-cream: #F5F0E6;
+  --avz-sand: #EAD9C2;
+  --avz-orange: #FF6A1F;
+  --avz-orange-hover: #FF7A36;   /* hover do preenchimento laranja (texto marinho passa em AA) */
+  --avz-blue: #3B82F6;           /* reservado (gráficos); sem orbes no fundo */
+
+  /* ── fundo e texto do tema ── */
+  --avz-bg: #0B1B33;             /* fundo liso */
+  --avz-text: #F5F0E6;
+  --avz-muted: #CBD4E2;          /* texto secundário */
+  --avz-heading: #F5F0E6;        /* títulos em uma cor só: a do texto */
+  --avz-accent-text: #FFB48C;    /* só contorno de foco; laranja não é cor de texto de rótulo */
+  --avz-ok: #8FF0C8;
+  --avz-ok-rgb: 16 185 129;
+  --avz-danger: #FECACA;
+  --avz-warn: #FCD34D;
+  --avz-placeholder: #9AA6B9;
+
+  /* ── fundo liso: sem orbes ── */
+  --avz-orb-orange-a: 0;
+  --avz-orb-blue-a: 0;
+
+  /* ── superfícies sólidas (os nomes "glass" ficaram por compatibilidade; o alfa é 1) ── */
+  --avz-glass-rgb: 19 42 76;     /* cartão no escuro: marinho 2 */
+  --avz-glass-a: 1;
+  --avz-glass-strong-a: 1;
+  --avz-glass: rgb(var(--avz-glass-rgb) / var(--avz-glass-a));
+  --avz-glass-strong: rgb(var(--avz-glass-rgb) / var(--avz-glass-strong-a));
+  --avz-glass-border: rgba(255, 255, 255, 0.14);
+  --avz-tint: 255 255 255;       /* realces: hover, trilhas, divisórias (triplet RGB) */
+  --avz-shade: 7 15 30;          /* campos (triplet RGB) */
+  --avz-field-a: 0.6;
+  --avz-hairline: rgba(255, 255, 255, 0.10);
+  --avz-shadow: none;
+  --avz-shadow-sm: none;
+  --avz-glow: none;
+  --avz-blur: 0px;
+  --avz-solid: #132A4C;
+  --avz-solid-2: #132A4C;        /* diálogos, popovers, menus */
+  --avz-drawer-bg: #132A4C;
+  --avz-scrim: rgba(3, 9, 20, 0.62);
+  --avz-option-bg: #0F2342;
+  --avz-ok-bg: rgba(16, 185, 129, 0.2);
+  --avz-ok-border: rgba(110, 231, 183, 0.3);
+  --avz-danger-bg: rgba(239, 68, 68, 0.2);
+  --avz-danger-bg-hover: rgba(239, 68, 68, 0.3);
+  --avz-danger-border: rgba(252, 165, 165, 0.4);
+
+  /* ── forma: 8 nos campos, 14 nos cartões, pílula nas etiquetas e botões ── */
+  --avz-radius: 14px;            /* cartões */
+  --avz-radius-lg: 14px;         /* menu lateral, diálogos */
+  --avz-radius-md: 8px;          /* campos */
+  --avz-radius-sm: 8px;          /* miniaturas */
+  --avz-radius-item: 999px;      /* itens do menu lateral */
+  --avz-radius-pill: 999px;      /* botões e etiquetas */
+  --avz-sidebar-w: 248px;
+  --avz-sidebar-w-collapsed: 72px;
+
+  /* ── tipografia: Manrope, escala 12/14/16/20/28; corpo 14, etiqueta 12, nunca abaixo de 12 ── */
+  --avz-font: var(--font-manrope), "Manrope", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --avz-fs-12: 12px;
+  --avz-fs-14: 14px;
+  --avz-fs-16: 16px;
+  --avz-fs-20: 20px;
+  --avz-fs-28: 28px;
+  --avz-fs-body: 14px;
+  --avz-fs-label: 12px;
+
+  /* ── alvo mínimo: 44 px no celular, 40 px no computador ── */
+  --avz-tap: 44px;
+}
+@media (min-width: 768px) { :root, :root[data-theme="dark"], :root[data-theme="light"] { --avz-tap: 40px; } }
+
+/* Tema claro: creme liso, cartões brancos sólidos, texto marinho. */
+:root[data-theme="light"] {
+  --avz-bg: #F5F0E6;
+  --avz-text: #0B1B33;
+  --avz-muted: #475670;
+  --avz-heading: #0B1B33;
+  --avz-accent-text: #9A3B00;
+  --avz-ok: #08603F;
+  --avz-ok-rgb: 8 96 63;
+  --avz-danger: #A51D14;
+  --avz-warn: #7A4A00;
+  --avz-placeholder: #5F6C82;
+  --avz-glass-rgb: 255 255 255;
+  --avz-glass-border: rgba(11, 27, 51, 0.12);
+  --avz-tint: 11 27 51;
+  --avz-shade: 255 255 255;
+  --avz-field-a: 1;
+  --avz-hairline: rgba(11, 27, 51, 0.10);
+  --avz-solid: #FFFFFF;
+  --avz-solid-2: #FFFFFF;
+  --avz-drawer-bg: #FFFFFF;
+  --avz-scrim: rgba(11, 27, 51, 0.45);
+  --avz-option-bg: #FFFFFF;
+  --avz-ok-bg: rgba(16, 185, 129, 0.15);
+  --avz-ok-border: rgba(10, 107, 71, 0.35);
+  --avz-danger-bg: rgba(220, 38, 38, 0.10);
+  --avz-danger-bg-hover: rgba(220, 38, 38, 0.18);
+  --avz-danger-border: rgba(180, 35, 24, 0.4);
+}

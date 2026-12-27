@@ -1,0 +1,99 @@
+/* Blog público (/blog). Só tokens do tema (claro e escuro), escala 12/14/16/20/28, raios do kit, sem desfoque nem
+   degradê. Laranja só no botão principal (classe .btn-orange, texto marinho) e no ponto da marca. Coluna de leitura de
+   680 px; no celular (390 px) nada passa da largura da tela. */
+.blog { min-height: 100vh; display: flex; flex-direction: column; }
+.blog-coluna { width: 100%; max-width: 720px; margin: 0 auto; padding-left: 20px; padding-right: 20px; }
+
+.blog-topo { border-bottom: 1px solid var(--hairline); }
+.blog-topo .blog-coluna { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 68px; }
+.blog-marca { display: inline-flex; align-items: center; min-height: var(--avz-tap); text-decoration: none; }
+.blog-nav { display: flex; align-items: center; gap: 8px; }
+.blog-nav a { display: inline-flex; align-items: center; min-height: var(--avz-tap); padding: 6px 16px; border-radius: var(--radius-pill); font-weight: 700; font-size: 14px; text-decoration: none; color: var(--text); }
+.blog-nav a:hover { background: rgb(var(--tint) / 0.1); }
+.blog-nav a[aria-current="page"] { background: rgb(var(--tint) / 0.12); }
+
+.blog-main { flex: 1; padding-top: 40px; padding-bottom: 64px; min-width: 0; }
+.blog-main > * { animation: rise 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+
+.blog-rodape { border-top: 1px solid var(--hairline); padding: 24px 0 32px; color: var(--muted); font-size: 14px; }
+.blog-rodape .blog-coluna { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 20px; }
+.blog-rodape nav { display: flex; flex-wrap: wrap; gap: 4px 6px; }
+.blog-rodape a { display: inline-flex; align-items: center; min-height: var(--avz-tap); padding: 0 10px; color: var(--text); font-weight: 600; text-decoration: none; border-radius: var(--radius-pill); }
+.blog-rodape a:hover { text-decoration: underline; }
+
+/* ───── Lista ───── */
+.blog-abre .eyebrow { margin-bottom: 8px; }
+.blog-abre h1 { line-height: 1.2; }
+.blog-abre p { margin: 12px 0 0; font-size: 16px; line-height: 1.65; color: var(--muted); max-width: 56ch; }
+.blog-lista { list-style: none; margin: 28px 0 0; padding: 0; display: flex; flex-direction: column; gap: 14px; }
+.blog-item { margin: 0; padding: 24px; }
+.blog-item h2 { display: block; margin: 0; font-size: 20px; line-height: 1.3; letter-spacing: -0.02em; overflow-wrap: anywhere; }
+.blog-item h2 a { text-decoration: none; }
+.blog-item h2 a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.blog-item p { margin: 10px 0 0; font-size: 16px; line-height: 1.65; overflow-wrap: anywhere; }
+.blog-meta { display: flex; flex-wrap: wrap; gap: 2px 10px; margin: 12px 0 0; font-size: 14px; color: var(--muted); }
+.blog-meta span + span::before { content: "·"; margin-right: 10px; }
+.blog-paginas { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 24px; }
+.blog-vazio { margin-top: 28px; padding: 36px 20px; }
+.blog-vazio h2 { display: block; margin: 0 0 6px; }
+.blog-vazio p { margin: 0; font-size: 16px; }
+
+/* ───── Inscrição ───── */
+.blog-inscricao { margin-top: 32px; padding: 24px; }
+.blog-inscricao h2 { display: block; margin: 0; font-size: 20px; line-height: 1.3; }
+.blog-inscricao > p { margin: 6px 0 0; font-size: 16px; line-height: 1.6; color: var(--muted); }
+.blog-form { margin-top: 16px; }
+.blog-form-campos { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 620px) { .blog-form-campos { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); } }
+.blog-form .field { margin: 0; min-width: 0; }
+.blog-form label { font-size: 14px; }
+.blog-form input { font-size: 16px; } /* 16 px: o celular não dá zoom ao focar */
+.blog-form .btn { margin-top: 14px; width: 100%; font-size: 16px; }
+@media (min-width: 620px) { .blog-form .btn { width: auto; } }
+.blog-form-nota { margin: 12px 0 0; font-size: 14px; color: var(--muted); }
+.blog-form-aviso { margin: 12px 0 0; font-size: 16px; }
+.blog-opcional { font-weight: 400; color: var(--muted); }
+/* Campo-isca contra robô: fora da tela para gente e para leitor de tela (aria-hidden no bloco, tabindex -1 no campo). */
+.blog-isca { position: absolute; left: -9999px; top: auto; width: 1px; height: 1px; overflow: hidden; }
+
+/* ───── Post ───── */
+.blog-volta { display: inline-flex; align-items: center; gap: 6px; min-height: var(--avz-tap); font-weight: 700; font-size: 14px; color: var(--muted); text-decoration: none; }
+.blog-volta:hover { color: var(--text); text-decoration: underline; }
+.blog-post h1 { margin-top: 8px; line-height: 1.2; letter-spacing: -0.03em; overflow-wrap: anywhere; }
+.blog-lide { margin: 16px 0 0; font-size: 20px; line-height: 1.5; color: var(--muted); overflow-wrap: anywhere; }
+.blog-post .blog-meta { margin-top: 16px; padding-bottom: 24px; border-bottom: 1px solid var(--hairline); }
+.blog-corpo { margin-top: 28px; font-size: 16px; line-height: 1.8; overflow-wrap: anywhere; }
+.blog-corpo p { margin: 0 0 22px; }
+.blog-corpo h2 { display: block; margin: 40px 0 12px; font-size: 20px; line-height: 1.3; letter-spacing: -0.02em; }
+.blog-corpo h3 { margin: 30px 0 8px; font-size: 16px; line-height: 1.4; }
+.blog-corpo ul, .blog-corpo ol { margin: 0 0 22px; padding-left: 24px; }
+.blog-corpo li { margin-bottom: 10px; padding-left: 4px; }
+.blog-corpo li::marker { color: var(--muted); font-weight: 700; }
+.blog-corpo blockquote { margin: 0 0 22px; padding: 14px 18px; border-left: 4px solid var(--muted); border-radius: 0 8px 8px 0; background: rgb(var(--tint) / 0.06); }
+.blog-corpo a { font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.blog-corpo strong { font-weight: 800; }
+.blog-corpo > :last-child { margin-bottom: 0; }
+
+.blog-fontes { margin-top: 36px; padding: 20px 22px; }
+.blog-fontes h2 { display: block; margin: 0 0 10px; font-size: 16px; }
+.blog-fontes ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.blog-fontes li { font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+.blog-fontes a { font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.blog-ia { margin: 16px 0 0; font-size: 14px; color: var(--muted); }
+.blog-chamada { margin-top: 32px; padding: 24px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; }
+.blog-chamada h2 { display: block; margin: 0; font-size: 20px; line-height: 1.3; }
+.blog-chamada p { margin: 6px 0 0; font-size: 16px; line-height: 1.6; color: var(--muted); }
+.blog-chamada > div { flex: 1 1 280px; min-width: 0; }
+
+/* ───── Confirmar e sair ───── */
+.blog-recado { margin-top: 12px; padding: 32px 24px; text-align: center; }
+.blog-recado h1 { line-height: 1.2; }
+.blog-recado p { margin: 12px auto 0; font-size: 16px; line-height: 1.65; color: var(--muted); max-width: 46ch; }
+.blog-recado .btn-row { justify-content: center; margin-top: 22px; }
+.blog-recado .btn { font-size: 16px; }
+
+@media (max-width: 480px) {
+  .blog-main { padding-top: 28px; padding-bottom: 48px; }
+  .blog-item, .blog-inscricao, .blog-chamada { padding: 18px; }
+  .blog-nav a { padding: 6px 12px; }
+}
