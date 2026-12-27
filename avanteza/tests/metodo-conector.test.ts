@@ -1,6 +1,6 @@
 // Método no conector do Claude: listar, importar uma aula pequena pelo texto e gerar o link temporário (30 min) para
-// mandar arquivos grandes direto à Central. Mesma validação e transação da tela; só administrador; aula nova entra
-// não liberada; link vencido, adulterado ou de quem deixou de ser administrador é recusado. Aula fictícia.
+// mandar arquivos grandes direto à Central. Mesma validação e transação da tela; só administrador; link vencido,
+// adulterado ou de quem deixou de ser administrador é recusado. Aula fictícia.
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { NextRequest } from "next/server";
@@ -85,16 +85,16 @@ if (HAS_DB) {
   before(async () => { await resetSchema(); });
   after(async () => { await closeDb(); });
 
-  test("conector: importar pelo texto entra não liberada; simular não grava; a resposta não traz o gabarito", async () => {
+  test("conector: importar pelo texto; simular não grava; a resposta não traz o gabarito", async () => {
     const s = (await executarQualquer("metodo_importar_aula", ator, { conteudo: JSON.stringify(aulaFicticia()), simular: true })) as { ok: boolean };
     assert.equal(s.ok, true);
     assert.equal((await rawQuery("select 1 from avanteza.metodo_aulas")).length, 0, "simular não grava");
     const r = await executarQualquer("metodo_importar_aula", ator, { conteudo: JSON.stringify(aulaFicticia()) });
     assert.equal(JSON.stringify(r).includes(GABARITO), false);
     assert.deepEqual((r as { aula: object }).aula, { numero: 90, titulo: "Aula fictícia de teste", versao_conteudo: 1, nova: true, publicada: false });
-    const lista = (await executarQualquer("metodo_aulas", ator, {})) as { total: number; aulas: { publicada: boolean }[] };
+    const lista = (await executarQualquer("metodo_aulas", ator, {})) as { total: number; aulas: Record<string, unknown>[] };
     assert.equal(lista.total, 1);
-    assert.equal(lista.aulas[0].publicada, false);
+    assert.equal("publicada" in lista.aulas[0], false, "toda aula é da equipe: a marca antiga não sai na resposta");
     assert.equal(JSON.stringify(lista).includes(GABARITO), false);
     const [a] = await rawQuery<{ actor: string }>("select actor from avanteza.audit_log where event = 'metodo_aula_importada'");
     assert.equal(a.actor, dono.email);

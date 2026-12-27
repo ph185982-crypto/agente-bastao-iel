@@ -1,6 +1,6 @@
-// Ferramentas do MÉTODO (trilha de treinamento) no conector do Claude. Só administrador (o conector inteiro já é).
-// Importar usa a MESMA validação e a mesma transação da tela (src/lib/metodo/aulas.ts): aula nova entra NÃO liberada;
-// reimportar o mesmo número atualiza o conteúdo, sobe a versão e mantém liberação, progresso e provas.
+// Ferramentas da METODOLOGIA (Método) (trilha de treinamento) no conector do Claude. Só administrador (o conector inteiro já é).
+// Importar usa a MESMA validação e a mesma transação da tela (src/lib/metodo/aulas.ts): a aula aparece na hora para toda a equipe;
+// reimportar o mesmo número atualiza o conteúdo, sobe a versão e mantém progresso, check-ins e provas.
 // Arquivos grandes (imagens em base64) não cabem no texto de uma chamada: metodo_link_importacao gera um link de 30 min
 // para enviar o arquivo direto à Central. Gabarito, respostas e notas restritas nunca saem por aqui.
 import { z } from "zod";
@@ -17,23 +17,24 @@ function lerJson(conteudo: string): unknown {
 export const FERRAMENTAS_METODO: Ferramenta[] = [
   def({
     nome: "metodo_aulas",
-    titulo: "Método: aulas importadas",
-    descricao: "Lista as aulas do Método (trilha de treinamento em Operações): número, título, plataforma, slides, cartões, versão e se já está liberada para a equipe. Sem gabarito nem conteúdo.",
+    titulo: "Metodologia: aulas importadas",
+    descricao: "Lista as aulas da Metodologia (trilha de integração em Operações): número, título, plataforma, slides, cartões e versão. Sem gabarito nem conteúdo.",
     entrada: {},
     escrita: false,
     async executar(ator) {
       exigir(ehAdmin(ator));
       const aulas = await listarAulas(ator.sessao);
-      return { total: aulas.length, aulas, tela: `${appUrl()}/operacoes/metodo` };
+      // `publicada` não esconde mais nada: fora da resposta, para ninguém concluir que a equipe não vê a aula.
+      return { total: aulas.length, aulas: aulas.map(({ publicada: _p, publicada_em: _e, ...x }) => x), tela: `${appUrl()}/operacoes/metodo` };
     },
   }),
   def({
     nome: "metodo_link_importacao",
-    titulo: "Método: link para importar aulas",
+    titulo: "Metodologia: link para importar aulas",
     descricao:
-      "Gera um link temporário (30 min) para importar os arquivos JSON das aulas do Método direto na Central, sem passar o conteúdo pela conversa (use para arquivos com imagens, que são grandes). " +
+      "Gera um link temporário (30 min) para importar os arquivos JSON das aulas da Metodologia direto na Central, sem passar o conteúdo pela conversa (use para arquivos com imagens, que são grandes). " +
       "Envie cada arquivo com POST, corpo = o JSON do arquivo, e o cabeçalho de autorização devolvido; acrescente ?simular=1 para só validar. " +
-      "Aula nova entra NÃO liberada (o administrador libera na tela). Mesmo número = atualiza a aula existente. Não mostre o link a outras pessoas.",
+      "A aula aparece na hora para toda a equipe. Mesmo número = atualiza a aula existente. Não mostre o link a outras pessoas.",
     entrada: {},
     escrita: true,
     async executar(ator) {
@@ -48,16 +49,16 @@ export const FERRAMENTAS_METODO: Ferramenta[] = [
         limite_mb_por_arquivo: Math.floor(LIMITE_BYTES / 100_000) / 10,
         exemplo: `curl -sS -X POST "${url}" -H "Authorization: Bearer ${token}" -H "content-type: application/json" --data-binary @aula-1.json`,
         resposta: "{ ok: true, aula: { numero, titulo, versao_conteudo, nova, publicada } } ou { error } / { ok: false, erros: [...] } (422 na simulação).",
-        depois: `${appUrl()}/operacoes/metodo — conferir e liberar cada aula para a equipe.`,
+        depois: `${appUrl()}/operacoes/metodo — conferir as aulas na trilha.`,
       };
     },
   }),
   def({
     nome: "metodo_importar_aula",
-    titulo: "Método: importar uma aula (texto)",
+    titulo: "Metodologia: importar uma aula (texto)",
     descricao:
-      "Importa UMA aula do Método mandando o conteúdo do arquivo JSON aqui mesmo. Só para arquivos pequenos; arquivos com imagens (centenas de KB ou mais) vão pelo metodo_link_importacao. " +
-      "simular=true só valida e mostra o resumo (nova ou atualiza). Aula nova entra NÃO liberada.",
+      "Importa UMA aula da Metodologia mandando o conteúdo do arquivo JSON aqui mesmo. Só para arquivos pequenos; arquivos com imagens (centenas de KB ou mais) vão pelo metodo_link_importacao. " +
+      "simular=true só valida e mostra o resumo (nova ou atualiza). A aula aparece na hora para toda a equipe.",
     entrada: {
       conteudo: z.string().min(2).max(LIMITE_BYTES).describe("O conteúdo inteiro do arquivo da aula (JSON)."),
       simular: z.boolean().optional().describe("true = só valida, não grava."),

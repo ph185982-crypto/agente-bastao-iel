@@ -1357,3 +1357,22 @@ create table if not exists avanteza.email_conexao (
   conectado_em timestamptz not null default now(),
   atualizado_em timestamptz not null default now()
 );
+-- 27/12/2026 (Clientes, fotos e atividades que se repetem). Fotos da equipe, logos dos clientes e das ferramentas ficam no
+-- banco (nunca no repositório, que é público): ref = id do usuário, do cliente ou do acesso; dados em base64, até 600 KB.
+create table if not exists avanteza.imagens (
+  tipo text not null check (tipo in ('usuario','cliente','ferramenta')),
+  ref uuid not null,
+  mime text not null check (mime in ('image/png','image/jpeg','image/webp')),
+  dados text not null,
+  atualizado_por text not null,
+  atualizado_em timestamptz not null default now(),
+  primary key (tipo, ref)
+);
+-- Atividade interna (da própria Avanteza): sem empresa. Só aparece no Quadro.
+alter table avanteza.plan_actions alter column client_id drop not null;
+-- Atividade que se repete: repetir = {"cada":"semana","dias":[1],"intervalo":1} | {"cada":"mes","dia":5}. Ao concluir, nasce a próxima.
+alter table avanteza.plan_actions add column if not exists repetir jsonb;
+alter table avanteza.plan_actions add column if not exists serie_id uuid;
+create unique index if not exists plan_actions_serie_uniq on avanteza.plan_actions(serie_id, due_date) where serie_id is not null;
+-- Metodologia (27/12/2026): check-in da aula. Preenchido quando a pessoa conclui; volta a nulo se ela desfaz.
+alter table avanteza.metodo_progresso add column if not exists concluida_em timestamptz;

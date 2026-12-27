@@ -3,7 +3,7 @@ import { SESSION_COOKIE, canAccess, isMapaPath, verifySessionFull } from "@/lib/
 import { ZONA_PUBLICA } from "@/lib/comercial/zona";
 import { decisaoOperador, INICIO_OPERADOR } from "@/lib/operador";
 
-const PUBLIC = [/^\/\.well-known\//, /^\/login/, /^\/conectado/, /^\/api\/auth\//, /^\/api\/webhooks\//, /^\/api\/cron\//, /^\/api\/health/, /^\/api\/mapa\/reunioes\/?$/, /^\/api\/capturas\/?$/, /^\/api\/capturas\/(pendencias|concluir|importar)\/?$/, /^\/api\/eventos\/?$/, /^\/api\/agenda\/ocupado\/?$/, /^\/api\/agenda\/ligacoes\/?$/, /^\/api\/marketing\/gasto\/?$/, /^\/api\/mcp\/?$/, /^\/api\/metodo\/importar-link\/?$/, /^\/api\/oauth\//, /^\/oauth\/autorizar\/?$/, /^\/blog(\/|$)/, /^\/api\/blog\//, /^\/robots\.txt$/]; // reuniões, capturas e eventos conferem a própria chave (CRON_SECRET/admin; AVANTEZA_CAPTURE_KEY, também o livre/ocupado da agenda e o gasto do marketing; AVANTEZA_EVENTS_KEY); MCP e OAuth do conector do Claude conferem o próprio token e a sessão (src/lib/mcp); o link de importação do Método confere a própria assinatura e o cadastro (src/lib/metodo/link.ts); /blog é o blog público e /api/blog só inscreve e descadastra (token do link)
+const PUBLIC = [/^\/\.well-known\//, /^\/login/, /^\/conectado/, /^\/api\/auth\//, /^\/api\/webhooks\//, /^\/api\/cron\//, /^\/api\/health/, /^\/api\/mapa\/reunioes\/?$/, /^\/api\/capturas\/?$/, /^\/api\/capturas\/(pendencias|concluir|importar)\/?$/, /^\/api\/eventos\/?$/, /^\/api\/agenda\/ocupado\/?$/, /^\/api\/agenda\/ligacoes\/?$/, /^\/api\/marketing\/gasto\/?$/, /^\/api\/mcp\/?$/, /^\/api\/metodo\/importar-link\/?$/, /^\/api\/imagens\/link\/?$/, /^\/api\/oauth\//, /^\/oauth\/autorizar\/?$/, /^\/blog(\/|$)/, /^\/api\/blog\//, /^\/robots\.txt$/]; // reuniões, capturas e eventos conferem a própria chave (CRON_SECRET/admin; AVANTEZA_CAPTURE_KEY, também o livre/ocupado da agenda e o gasto do marketing; AVANTEZA_EVENTS_KEY); MCP e OAuth do conector do Claude conferem o próprio token e a sessão (src/lib/mcp); o link de importação do Método confere a própria assinatura e o cadastro (src/lib/metodo/link.ts), igual ao de fotos e logos; /blog é o blog público e /api/blog só inscreve e descadastra (token do link)
 
 export async function middleware(req: NextRequest) {
   const path = req.nextUrl.pathname;
@@ -22,6 +22,11 @@ export async function middleware(req: NextRequest) {
     if (path.startsWith("/api/")) return NextResponse.json({ error: "acesso negado" }, { status: 403 });
     return NextResponse.redirect(new URL("/mapa", req.url));
   }
+  // Entrou com a senha provisória (que outra pessoa conhece): nada abre antes de criar a própria.
+  if (sess!.trocarSenha && !/^\/minha-senha\/?$/.test(path)) {
+    if (path.startsWith("/api/")) return NextResponse.json({ error: "crie a sua senha para continuar" }, { status: 403 });
+    return NextResponse.redirect(new URL("/minha-senha", req.url));
+  }
   // Operador: só Operações (Quadro, Hoje, Calendário, Carteira, Ferramentas) e Aprovações. O resto é negado aqui, no servidor (não basta sumir do menu).
   if (sess!.role === "operador") {
     const d = decisaoOperador(path);
@@ -35,5 +40,5 @@ export async function middleware(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|icon.svg|logo).*)"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|icon.svg|logo|marcas/).*)"],
 };

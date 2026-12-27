@@ -7,6 +7,8 @@ import { generatePassword } from "./mapa/admin";
 
 export const TAMANHO_TEMPORARIA = 14;
 export const MINIMO_SENHA = 10;
+/** Senha provisória escolhida pelo administrador: pode ser mais simples porque só abre a tela de criar a própria. */
+export const MINIMO_PROVISORIA = 8;
 
 /** Banco ainda sem a coluna (prévia da Vercel usa o banco de produção sem a migração): segue sem o recurso. */
 const semColuna = (e: { message?: string } | null | undefined) => Boolean(e?.message && /trocar_senha/.test(e.message));
@@ -18,19 +20,20 @@ export async function precisaTrocarSenha(email: string): Promise<boolean> {
 }
 
 /** Gera e grava a senha temporária de um usuário da equipe. Devolve a senha para mostrar UMA vez a quem pediu. */
-export async function gerarSenhaTemporaria(actor: string, email: string): Promise<{ senha: string } | { erro: string }> {
+export async function gerarSenhaTemporaria(actor: string, email: string, escolhida = ""): Promise<{ senha: string } | { erro: string }> {
   const alvo = email.trim().toLowerCase();
   if (alvo === actor.toLowerCase()) return { erro: "Para a sua própria senha, use “Trocar minha senha”." };
+  if (escolhida && (escolhida.length < MINIMO_PROVISORIA || escolhida.length > 72)) return { erro: `A senha provisória precisa ter pelo menos ${MINIMO_PROVISORIA} caracteres.` };
   const db = adminDb();
   const { data: u } = await db.from("admins").select("email, role, active").eq("email", alvo).maybeSingle();
   if (!u) return { erro: "Usuário não encontrado." };
   if (u.role === "client") return { erro: "Usuário de cliente: gere a senha na ficha da empresa, em Portal do cliente." };
   if (u.active === false) return { erro: "Usuário desativado: ative antes de gerar a senha." };
-  const senha = generatePassword(TAMANHO_TEMPORARIA);
+  const senha = escolhida || generatePassword(TAMANHO_TEMPORARIA);
   const hash = await bcrypt.hash(senha, 12);
   const { error } = await db.from("admins").update({ password_hash: hash, trocar_senha: true }).eq("email", alvo);
   if (error) return { erro: semColuna(error) ? "O banco ainda não foi atualizado para este recurso." : error.message };
-  await db.from("audit_log").insert({ event: "senha_temporaria_gerada", actor, details: { email: alvo } });
+  await db.from("audit_log").insert({ event: "senha_temporaria_gerada", actor, details: { email: alvo, escolhida: Boolean(escolhida) } });
   return { senha };
 }
 

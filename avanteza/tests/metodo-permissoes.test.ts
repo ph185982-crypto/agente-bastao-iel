@@ -1,4 +1,4 @@
-// Método, etapa 2: menu, busca e departamento; Operador abre a lista, a aula e a prova; cliente nunca; revisor só lê;
+// Metodologia: menu, busca e departamento; toda a equipe abre toda aula importada; cliente nunca; revisor só lê;
 // gabarito, notas restritas e importação só administrador; cada pessoa lê e grava só o próprio progresso e as
 // próprias provas (o e-mail vem da sessão, nunca do corpo). Aula fictícia; banco opcional (TEST_DATABASE_URL).
 import { test, before, after } from "node:test";
@@ -14,7 +14,7 @@ import { middleware } from "../src/middleware";
 import { areasVisiveis } from "../src/lib/shell/areas";
 import { departamentosVisiveis } from "../src/lib/shell/departamentos";
 import { paginasDoMenu } from "../src/lib/busca/paginas";
-import { importarAula, publicarAula } from "../src/lib/metodo/aulas";
+import { importarAula } from "../src/lib/metodo/aulas";
 import { aulaVisivel, lerProgresso, minhasProvas } from "../src/lib/metodo/aluno";
 import { rotaGabarito, rotaImportar, rotaIniciarProva, rotaProgresso, rotaProva, rotaSlides } from "../src/lib/metodo/rotas";
 
@@ -75,13 +75,17 @@ if (HAS_DB) {
   });
   after(async () => { await closeDb(); });
 
-  test("aula não liberada: só o administrador abre; depois de liberada, a equipe abre", async () => {
-    assert.equal(await aulaVisivel(ana, { slug: "aula-ficticia" }), null);
-    assert.equal((await rotaSlides(ana, pedido(`/x?ids=capa`), aulaId)).status, 404);
-    assert.equal((await rotaIniciarProva(ana, pedido("/x", { acao: "iniciar" }), aulaId)).status, 404);
-    assert.ok(await aulaVisivel(admin, { slug: "aula-ficticia" }));
-    await publicarAula(admin.email, aulaId, true);
-    assert.ok(await aulaVisivel(ana, { slug: "aula-ficticia" }));
+  test("aula importada abre para toda a equipe, sem ninguém liberar; cliente e sessão vazia, nunca", async () => {
+    const [a] = await rawQuery<{ publicada: boolean }>("select publicada from avanteza.metodo_aulas where id = $1", [aulaId]);
+    assert.equal(a.publicada, false, "nem precisa da marca de publicada");
+    for (const s of [admin, membro, revisor, ana]) {
+      assert.ok(await aulaVisivel(s, { slug: "aula-ficticia" }), s.role);
+      assert.equal((await rotaSlides(s, pedido(`/x?ids=capa`), aulaId)).status, 200, s.role);
+    }
+    const cliente: Session = { email: "c@x.test", role: "client", apps: [], name: "C", clientId: "x", clientIds: ["x"] };
+    assert.equal(await aulaVisivel(cliente, { slug: "aula-ficticia" }), null);
+    assert.equal(await aulaVisivel(null, { slug: "aula-ficticia" }), null);
+    for (const r of [rotaSlides(cliente, pedido(`/x?ids=capa`), aulaId), rotaProgresso(cliente, pedido("/x", { concluir: true }), aulaId)]) assert.equal((await r).status, 403);
   });
 
   test("operador: a aula e os slides não trazem o gabarito nem as notas restritas; o administrador vê as notas", async () => {
