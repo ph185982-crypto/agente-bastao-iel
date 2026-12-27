@@ -1,5 +1,5 @@
 "use client";
-// Método → "Importar aulas" (só administrador). Escolhe vários .json → o servidor confere cada um (sem gravar) → a tela
+// Metodologia → "Importar aulas" (só administrador). Escolhe vários .json → o servidor confere cada um (sem gravar) → a tela
 // mostra título, plataforma e quantidade de slides → só grava depois do clique em "Importar". Um arquivo por requisição
 // (limite de 4,5 MB da Vercel). Nada do conteúdo fica salvo no navegador.
 import { useState } from "react";
@@ -68,12 +68,12 @@ export function ImportarAulas() {
       if (certo) ok++; else falhas++;
     }
     setGravando(false);
-    setFim(`${ok} ${ok === 1 ? "aula gravada" : "aulas gravadas"}${falhas ? `, ${falhas} com erro` : ""}. As aulas novas entram como não liberadas: revise e clique em “Liberar para a equipe”.`);
+    setFim(`${ok} ${ok === 1 ? "aula gravada" : "aulas gravadas"}${falhas ? `, ${falhas} com erro` : ""}.`);
   }
 
   return (
     <>
-      <button className="btn btn-orange" type="button" onClick={() => setAberto(true)}>Importar aulas</button>
+      <button className="btn btn-ghost btn-sm" type="button" onClick={() => setAberto(true)}>Importar aulas</button>
       {aberto && (
         <div className="op-fundo" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget && !linhas.length) fechar(); }}>
           <div className="op-janela larga" role="dialog" aria-modal="true" aria-labelledby="mi-tit">
@@ -81,12 +81,8 @@ export function ImportarAulas() {
               <h2 id="mi-tit">Importar aulas</h2>
               <button className="op-x" type="button" aria-label="Fechar" onClick={fechar} disabled={gravando}>✕</button>
             </div>
-            <p className="muted small" style={{ margin: 0 }}>
-              Escolha um ou mais arquivos <b>.json</b> das aulas. Primeiro conferimos cada arquivo, sem gravar nada. Importar de novo a mesma
-              aula atualiza o conteúdo e mantém o progresso e as provas da equipe.
-            </p>
             <div className="field mt-arq">
-              <label htmlFor="mi-arq">Arquivos das aulas</label>
+              <label htmlFor="mi-arq">Arquivos das aulas (.json)</label>
               <input id="mi-arq" type="file" accept=".json,application/json" multiple disabled={lendo || gravando} onChange={(e) => { void escolher(e.target.files); e.target.value = ""; }} />
             </div>
             {lendo && <p className="muted small" role="status">Conferindo os arquivos…</p>}
@@ -97,13 +93,13 @@ export function ImportarAulas() {
                     <div className="mt-previa-tit">
                       <b>{l.resumo ? `Aula ${l.resumo.numero}. ${l.resumo.titulo}` : l.arquivo}</b>
                       <span className="muted small">
-                        {l.resumo ? `${l.resumo.plataforma} · ${plural(l.resumo.slides, "slide", "slides")} · ${plural(l.resumo.cartoes, "cartão", "cartões")} · ${plural(l.resumo.imagens, "imagem", "imagens")} · ` : ""}{l.arquivo} · {kb(l.tamanho)}
+                        {l.resumo ? `${l.resumo.plataforma} · ${plural(l.resumo.slides, "slide", "slides")} · ${plural(l.resumo.imagens, "imagem", "imagens")} · ` : ""}{l.arquivo} · {kb(l.tamanho)}
                       </span>
                     </div>
                     {l.feito ? <span className="mt-selo ok">{l.feito}</span>
                       : l.erros ? <ul className="op-erro mt-erros">{l.erros.map((e) => <li key={e}>{e}</li>)}</ul>
-                      : l.resumo?.existente ? <span className="mt-selo">Atualiza a versão {l.resumo.existente.versao_conteudo}{l.resumo.existente.publicada ? " · continua liberada" : ""}</span>
-                      : <span className="mt-selo">Nova · entra não liberada</span>}
+                      : l.resumo?.existente ? <span className="mt-selo">Atualiza a versão {l.resumo.existente.versao_conteudo}</span>
+                      : <span className="mt-selo">Nova</span>}
                   </li>
                 ))}
               </ul>

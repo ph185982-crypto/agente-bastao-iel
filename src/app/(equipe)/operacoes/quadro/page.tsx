@@ -7,9 +7,12 @@ import { requireUser } from "@/lib/auth";
 import { spDate } from "@/lib/dates";
 import { PageHeader } from "@/components/shell/GlassCard";
 import { Quadro } from "@/components/operacoes/Quadro";
+import { FiltroEmpresa } from "@/components/operacoes/FiltroEmpresa";
 import { podeTrabalharMotor, podeVerMotor } from "@/lib/motor/acesso";
 import { clientesAtivos, idDoUsuario, listarEquipe } from "@/lib/motor/repo";
 import { isUuid, listarQuadro, type Atividade } from "@/lib/operacoes/quadro";
+import { versoesImagens } from "@/lib/imagens";
+import { Foto } from "@/components/Foto";
 import { AVISO_BANCO, faltaAtualizarBanco } from "@/lib/operacoes/banco";
 import "@/components/operacoes/operacoes.css";
 
@@ -20,7 +23,7 @@ export default async function QuadroPage({ searchParams }: { searchParams: Promi
   const sess = await requireUser();
   if (!podeVerMotor(sess)) redirect("/central");
   const sp = await searchParams;
-  const [equipe, empresas, euId] = await Promise.all([listarEquipe(), clientesAtivos(), idDoUsuario(sess.email)]);
+  const [equipe, empresas, euId, fotos, logos] = await Promise.all([listarEquipe(), clientesAtivos(), idDoUsuario(sess.email), versoesImagens("usuario"), versoesImagens("cliente")]);
   const resp = sp.resp === "eu" && euId ? "eu" : sp.resp === "todos" || sp.resp === "sem" || isUuid(sp.resp) ? sp.resp! : euId ? "eu" : "todos";
   const cli = isUuid(sp.cli) ? sp.cli : "";
   let itens: Atividade[] = [];
@@ -38,45 +41,26 @@ export default async function QuadroPage({ searchParams }: { searchParams: Promi
     if (c) q.set("cli", c);
     return `/operacoes/quadro${q.size ? `?${q}` : ""}`;
   };
-  const chip = (r: string, rotulo: string) => <Link key={r} className="chip" aria-current={resp === r ? "true" : undefined} href={link({ resp: r })}>{rotulo}</Link>;
+  const chip = (r: string, rotulo: React.ReactNode) => <Link key={r} className="chip op-chip" aria-current={resp === r ? "true" : undefined} href={link({ resp: r })}>{rotulo}</Link>;
   return (
     <div className="op-tela">
-      <PageHeader title="Operações">
-        <p className="muted" style={{ marginTop: 6 }}>Quadro de atividades. Arraste o cartão entre as colunas ou abra para editar.</p>
-      </PageHeader>
+      <PageHeader title="Operações" />
       <div className="op-barra">
-        <nav className="chips" aria-label="De quem" style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          {euId && chip("eu", "Minhas")}
+        <nav className="chips" aria-label="De quem" style={{ margin: 0 }}>
           {chip("todos", "Todas")}
+          {equipe.map((p) => chip(p.id === euId ? "eu" : p.id, <><Foto tipo="usuario" id={p.id} nome={p.name ?? p.email} v={fotos[p.id] ?? null} tamanho={24} />{p.id === euId ? "Minhas" : (p.name ?? p.email).split(" ")[0]}</>))}
           {chip("sem", "Sem responsável")}
         </nav>
-        <form method="get" action="/operacoes/quadro" className="op-barra" style={{ marginTop: 0, flex: 1 }}>
-          <div className="field">
-            <label htmlFor="f-cli">Empresa</label>
-            <select id="f-cli" name="cli" defaultValue={cli}>
-              <option value="">Todas as empresas</option>
-              {empresas.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </select>
-          </div>
-          <div className="field" style={{ maxWidth: 220 }}>
-            <label htmlFor="f-resp">Pessoa</label>
-            <select id="f-resp" name="resp" defaultValue={resp}>
-              {euId && <option value="eu">Minhas</option>}
-              <option value="todos">Todas</option>
-              <option value="sem">Sem responsável</option>
-              {equipe.map((p) => <option key={p.id} value={p.id}>{p.name ?? p.email}</option>)}
-            </select>
-          </div>
-          <button className="btn" type="submit">Filtrar</button>
-        </form>
+        <FiltroEmpresa valor={cli} empresas={empresas.map((c) => ({ id: c.id, nome: c.name }))} base={link({ cli: "" })} />
       </div>
       {aviso ? <div className="notice" role="status" style={{ marginTop: 14 }}>{aviso}</div> : (
         <Quadro
           key={`${resp}|${cli}`}
           leitura={!podeTrabalharMotor(sess)}
           inicial={itens}
-          equipe={equipe.map((p) => ({ id: p.id, nome: p.name ?? p.email }))}
-          empresas={empresas.map((c) => ({ id: c.id, nome: c.name }))}
+          equipe={equipe.map((p) => ({ id: p.id, nome: p.name ?? p.email, v: fotos[p.id] ?? null }))}
+          empresas={empresas.map((c) => ({ id: c.id, nome: c.name, cor: c.cor, v: logos[c.id] ?? null }))}
+          novaAberta={sp.nova === "1"}
           euId={euId}
           filtroResp={resp}
           filtroCli={cli}

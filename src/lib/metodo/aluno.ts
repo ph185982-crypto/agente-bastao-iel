@@ -1,7 +1,8 @@
 // Método: o lado de quem estuda. Aula (sem gabarito e, para quem não é administrador, sem as notas restritas), slides
 // com as imagens embutidas (data:, porque dentro do iframe isolado o cookie não acompanha), progresso e provas.
 // Regra de ouro: a pessoa vem SEMPRE da sessão (sess.email), nunca do corpo da requisição; toda leitura e gravação de
-// progresso e prova filtra por ela. Revisor só lê. Aula não publicada só aparece para administrador.
+// progresso e prova filtra por ela. Revisor só lê. Metodologia (27/12/2026): toda aula importada abre para toda a equipe
+// (a coluna `publicada` não limita mais) e o check-in fica em metodo_progresso.concluida_em.
 import { rawQuery } from "@/lib/db/client";
 import { notificar } from "@/lib/notificacoes";
 import type { Session } from "@/lib/session";
@@ -38,8 +39,8 @@ export async function aulaVisivel(sess: Session | null, chave: { id?: string; sl
     `select id, numero, slug, titulo, plataforma, objetivo, conferido_em, versao_conteudo, publicada, css, secoes,
             (select coalesce(jsonb_agg(jsonb_build_object('id', s->>'id', 'titulo', coalesce(s->>'titulo', ''))), '[]'::jsonb) from jsonb_array_elements(slides) s) as slides,
             cartoes_introducao, cartoes, prova
-       from avanteza.metodo_aulas where ${porId ? "id = $1::uuid" : "slug = $1"} and (publicada or $2)`,
-    [valor, podeAdministrarMetodo(sess)],
+       from avanteza.metodo_aulas where ${porId ? "id = $1::uuid" : "slug = $1"}`,
+    [valor],
   );
   if (!a) return null;
   return { ...a, css: await comImagens(a.id, a.css) };
@@ -80,17 +81,18 @@ export async function slidesDaAula(sess: Session | null, aulaId: string, ids: st
 
 // ─── Progresso ───────────────────────────────────────────────────────────────
 
-export interface Progresso { ultimo_slide: string | null; slides_vistos: string[]; itens_marcados: Record<string, string[]>; atualizado_em: string | null }
-const VAZIO: Progresso = { ultimo_slide: null, slides_vistos: [], itens_marcados: {}, atualizado_em: null };
+export interface Progresso { ultimo_slide: string | null; slides_vistos: string[]; itens_marcados: Record<string, string[]>; atualizado_em: string | null; concluida_em: string | null }
+const VAZIO: Progresso = { ultimo_slide: null, slides_vistos: [], itens_marcados: {}, atualizado_em: null, concluida_em: null };
+const COLS_PROGRESSO = "ultimo_slide, slides_vistos, itens_marcados, atualizado_em, concluida_em";
 
 export async function lerProgresso(sess: Session, aulaId: string): Promise<Progresso> {
   if (!UUID.test(aulaId)) return VAZIO;
-  const [p] = await rawQuery<Progresso>("select ultimo_slide, slides_vistos, itens_marcados, atualizado_em from avanteza.metodo_progresso where pessoa = $1 and aula_id = $2", [sess.email, aulaId]);
+  const [p] = await rawQuery<Progresso>(`select ${COLS_PROGRESSO} from avanteza.metodo_progresso where pessoa = $1 and aula_id = $2`, [sess.email, aulaId]);
   return p ?? VAZIO;
 }
 
 export type MudancaProgresso =
-  | { slide: string }
+  | { slide: string; vistos?: string[] }
   | { cartao: number; item: string; marcado: boolean }
   | { cartao: number; recomecar: true };
 
@@ -99,31 +101,56 @@ export async function salvarProgresso(sess: Session, aulaId: string, m: MudancaP
   if (!podeEstudarMetodo(sess)) throw new ErroMetodo("Seu acesso é só de leitura.", 403);
   const aula = await aulaVisivel(sess, { id: aulaId });
   if (!aula) throw new ErroMetodo("Aula não encontrada.", 404);
+  if ("slide" in m) {
+    const existe = new Set(aula.slides.map((s) => s.id));
+    if (!existe.has(m.slide)) throw new ErroMetodo("Slide não encontrado.", 404);
+    // Junta os vistos no próprio banco: dois pedidos ao mesmo tempo (duas abas) não apagam o que o outro gravou.
+    const vistos = [...new Set([...(m.vistos ?? []).filter((x) => existe.has(x)), m.slide])];
+    const [r] = await rawQuery<Progresso>(
+      `insert into avanteza.metodo_progresso as p (pessoa, aula_id, ultimo_slide, slides_vistos) values ($1, $2, $3, $4)
+       on conflict (pessoa, aula_id) do update set ultimo_slide = excluded.ultimo_slide,
+         slides_vistos = p.slides_vistos || array(select x from unnest(excluded.slides_vistos) x where x <> all(p.slides_vistos)), atualizado_em = now()
+       returning ${COLS_PROGRESSO}`,
+      [sess.email, aulaId, m.slide, vistos],
+    );
+    return r;
+  }
   const atual = await lerProgresso(sess, aulaId);
   const novo: Progresso = { ...atual, slides_vistos: [...atual.slides_vistos], itens_marcados: { ...atual.itens_marcados } };
-  if ("slide" in m) {
-    if (!aula.slides.some((s) => s.id === m.slide)) throw new ErroMetodo("Slide não encontrado.", 404);
-    novo.ultimo_slide = m.slide;
-    if (!novo.slides_vistos.includes(m.slide)) novo.slides_vistos.push(m.slide);
-  } else {
-    if (!Number.isInteger(m.cartao) || m.cartao < 0 || m.cartao >= aula.cartoes.length) throw new ErroMetodo("Cartão não encontrado.", 404);
-    const chave = String(m.cartao);
-    if ("recomecar" in m) delete novo.itens_marcados[chave];
-    else {
-      if (!/^[0-9]{1,3}$/.test(m.item)) throw new ErroMetodo("Item inválido.");
-      const lista = new Set(novo.itens_marcados[chave] ?? []);
-      if (m.marcado) lista.add(m.item); else lista.delete(m.item);
-      novo.itens_marcados[chave] = [...lista].sort((a, b) => Number(a) - Number(b));
-    }
+  if (!Number.isInteger(m.cartao) || m.cartao < 0 || m.cartao >= aula.cartoes.length) throw new ErroMetodo("Cartão não encontrado.", 404);
+  const chave = String(m.cartao);
+  if ("recomecar" in m) delete novo.itens_marcados[chave];
+  else {
+    if (!/^[0-9]{1,3}$/.test(m.item)) throw new ErroMetodo("Item inválido.");
+    const lista = new Set(novo.itens_marcados[chave] ?? []);
+    if (m.marcado) lista.add(m.item); else lista.delete(m.item);
+    novo.itens_marcados[chave] = [...lista].sort((a, b) => Number(a) - Number(b));
   }
   const [r] = await rawQuery<Progresso>(
     `insert into avanteza.metodo_progresso (pessoa, aula_id, ultimo_slide, slides_vistos, itens_marcados) values ($1,$2,$3,$4,$5::jsonb)
      on conflict (pessoa, aula_id) do update set ultimo_slide = excluded.ultimo_slide, slides_vistos = excluded.slides_vistos,
        itens_marcados = excluded.itens_marcados, atualizado_em = now()
-     returning ultimo_slide, slides_vistos, itens_marcados, atualizado_em`,
+     returning ${COLS_PROGRESSO}`,
     [sess.email, aulaId, novo.ultimo_slide, novo.slides_vistos, JSON.stringify(novo.itens_marcados)],
   );
   return r;
+}
+
+/** Check-in da aula, DA PRÓPRIA pessoa. Concluir pede ter chegado ao último slide; concluir de novo mantém a data.
+ *  `concluir = false` desfaz (os slides vistos ficam). */
+export async function marcarConclusao(sess: Session, aulaId: string, concluir: boolean): Promise<Progresso> {
+  if (!podeEstudarMetodo(sess)) throw new ErroMetodo("Seu acesso é só de leitura.", 403);
+  if (!UUID.test(aulaId)) throw new ErroMetodo("Aula não encontrada.", 404);
+  const [a] = await rawQuery<{ ultimo: string }>("select slides->-1->>'id' as ultimo from avanteza.metodo_aulas where id = $1", [aulaId]);
+  if (!a) throw new ErroMetodo("Aula não encontrada.", 404);
+  const [r] = concluir
+    ? await rawQuery<Progresso>(
+      `update avanteza.metodo_progresso set concluida_em = coalesce(concluida_em, now()), atualizado_em = now()
+        where pessoa = $1 and aula_id = $2 and $3 = any(slides_vistos) returning ${COLS_PROGRESSO}`, [sess.email, aulaId, a.ultimo])
+    : await rawQuery<Progresso>(`update avanteza.metodo_progresso set concluida_em = null where pessoa = $1 and aula_id = $2 returning ${COLS_PROGRESSO}`, [sess.email, aulaId]);
+  if (r) return r;
+  if (concluir) throw new ErroMetodo("Veja até o último slide para concluir a aula.", 409);
+  return VAZIO;
 }
 
 // ─── Prova ───────────────────────────────────────────────────────────────────

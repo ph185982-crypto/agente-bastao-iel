@@ -1,0 +1,57 @@
+/* Operações → Clientes: lista com logo e a página de cada cliente. Só tokens do tema. A cor da empresa (--cor = matiz) é a do Quadro. */
+.cl-topo { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 16px; }
+.cl-busca { flex: 1 1 220px; max-width: 340px; }
+.cl-topo .chips { display: flex; gap: 8px; flex-wrap: wrap; }
+.cl-topo .chip { cursor: pointer; }
+.cl-grade { display: grid; gap: 14px; margin-top: 16px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); }
+.cl-cartao {
+  --cor: 212; position: relative; display: flex; flex-direction: column; gap: 14px; padding: 18px; min-width: 0; overflow: hidden;
+  background: var(--solid); border: 1px solid var(--hairline); border-radius: var(--radius); color: var(--text); text-decoration: none;
+  transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+}
+.cl-cartao::before { content: ""; position: absolute; inset: 0 0 auto; height: 72px; background: hsl(var(--cor) 62% 50% / 0.16); }
+.cl-cartao:hover { transform: translateY(-2px); box-shadow: var(--shadow); border-color: hsl(var(--cor) 50% 60% / 0.6); }
+.cl-cartao:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+.cl-cartao > * { position: relative; }
+.cl-cab { display: flex; align-items: flex-end; gap: 12px; padding-top: 14px; min-width: 0; }
+.cl-cab h3 { margin: 0; font-size: 16px; line-height: 1.25; overflow-wrap: anywhere; }
+.cl-cab .sem { margin-left: auto; align-self: flex-start; }
+.cl-servicos { font-size: 14px; color: var(--muted); }
+.cl-canais { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.cl-canal { position: relative; width: 32px; height: 32px; }
+.cl-canal img { width: 32px; height: 32px; border-radius: 9px; display: block; box-shadow: 0 0 0 1px var(--hairline); }
+.cl-canal i { position: absolute; right: -3px; bottom: -3px; width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--solid); background: var(--ok); }
+.cl-canal.problema i { background: var(--danger); }
+.cl-canal.manual i { display: none; }
+.cl-nums { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 10px 14px; }
+.cl-nums div { min-width: 0; }
+.cl-nums span { display: block; font-size: 12px; color: var(--muted); font-weight: 700; }
+.cl-nums b { font-size: 16px; font-variant-numeric: tabular-nums; }
+.cl-nums .delta { display: inline; font-size: 12px; margin-left: 4px; }
+@media (max-width: 499px) { .cl-nums .delta { display: block; margin-left: 0; } .cl-heroi .acoes { margin-left: 0; } .cl-heroi { padding: 18px; } }
+.cl-anda { margin-top: auto; }
+.cl-anda > div:first-child { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); font-weight: 700; margin-bottom: 6px; }
+
+/* Página do cliente */
+.cl-heroi {
+  --cor: 212; display: flex; flex-wrap: wrap; align-items: center; gap: 18px; padding: 22px; border-radius: var(--radius); border: 1px solid var(--hairline);
+  background: hsl(var(--cor) 62% 50% / 0.14);
+}
+.cl-heroi h1 { margin: 0; overflow-wrap: anywhere; }
+.cl-heroi .txt { flex: 1 1 220px; min-width: 0; }
+.cl-heroi .linha { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; margin-top: 6px; font-size: 14px; color: var(--muted); }
+.cl-heroi .acoes { min-width: 0; margin-left: auto; display: flex; flex-wrap: wrap; gap: 8px; }
+.cl-abas { margin-top: 16px; }
+.cl-dois { display: grid; gap: 14px; margin-top: 14px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); align-items: start; }
+.cl-dois .card { margin-top: 0; }
+.cl-lista { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 2px; }
+.cl-lista li { display: flex; align-items: center; gap: 10px; min-height: var(--avz-tap); padding: 4px 0; border-bottom: 1px solid var(--hairline); }
+.cl-lista li:last-child { border-bottom: 0; }
+.cl-lista .t { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.cl-contas { display: grid; gap: 12px; margin-top: 14px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); }
+.cl-conta { background: var(--solid); border: 1px solid var(--hairline); border-radius: var(--radius); padding: 16px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.cl-conta header { display: flex; align-items: center; gap: 12px; }
+.cl-conta header img { width: 40px; height: 40px; border-radius: 11px; box-shadow: 0 0 0 1px var(--hairline); }
+.cl-conta header h3 { margin: 0; font-size: 16px; }
+.cl-conta header .pill { margin-left: auto; }
+

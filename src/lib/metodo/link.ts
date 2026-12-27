@@ -6,6 +6,8 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 
 export const VALIDADE_LINK_S = 30 * 60;
 const PROPOSITO = "metodo-importar.v1.";
+/** Mesmo mecanismo, outro propósito: enviar fotos e logos (src/lib/imagens.ts). Um link nunca serve para o outro. */
+export const PROPOSITO_IMAGEM = "imagem-enviar.v1.";
 
 const b64 = (b: Buffer) => b.toString("base64url");
 function segredo(s?: string): string {
@@ -13,21 +15,21 @@ function segredo(s?: string): string {
   if (!v || v.length < 32) throw new Error("SESSION_SECRET não configurado");
   return v;
 }
-const assinatura = (payload: string, s?: string) => b64(createHmac("sha256", segredo(s)).update(PROPOSITO + payload).digest());
+const assinatura = (payload: string, s: string | undefined, proposito: string) => b64(createHmac("sha256", segredo(s)).update(proposito + payload).digest());
 
-export function assinarLinkImportacao(email: string, agoraS = Math.floor(Date.now() / 1000), s?: string): { token: string; expiraEm: Date } {
+export function assinarLinkImportacao(email: string, agoraS = Math.floor(Date.now() / 1000), s?: string, proposito = PROPOSITO): { token: string; expiraEm: Date } {
   const x = agoraS + VALIDADE_LINK_S;
   const payload = b64(Buffer.from(JSON.stringify({ e: email.trim().toLowerCase(), x })));
-  return { token: `${payload}.${assinatura(payload, s)}`, expiraEm: new Date(x * 1000) };
+  return { token: `${payload}.${assinatura(payload, s, proposito)}`, expiraEm: new Date(x * 1000) };
 }
 
 /** E-mail de quem gerou o link, ou null (assinatura errada, outro propósito, vencido ou malformado). */
-export function conferirLinkImportacao(token: string | null | undefined, agoraS = Math.floor(Date.now() / 1000), s?: string): string | null {
+export function conferirLinkImportacao(token: string | null | undefined, agoraS = Math.floor(Date.now() / 1000), s?: string, proposito = PROPOSITO): string | null {
   if (!token || token.length > 600) return null;
   const [payload, sig, ...resto] = token.split(".");
   if (!payload || !sig || resto.length) return null;
   try {
-    const esperado = Buffer.from(assinatura(payload, s));
+    const esperado = Buffer.from(assinatura(payload, s, proposito));
     const recebido = Buffer.from(sig);
     if (esperado.length !== recebido.length || !timingSafeEqual(esperado, recebido)) return null;
     const d = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as { e?: unknown; x?: unknown };
