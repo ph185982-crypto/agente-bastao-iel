@@ -18,7 +18,7 @@ test("operador: só Operações, com as telas que ele abre", () => {
   const areas = areasVisiveis(operador);
   assert.deepEqual(areas.map((a) => a.label), ["Operações"]);
   assert.deepEqual(areas.map((a) => a.abas.map((x) => x.href)), [
-    ["/operacoes/quadro", "/operacoes/agenda", "/operacoes/carteira", "/operacoes/acessos", "/operacoes/metodo", "/operacoes/ferramentas"]]);
+    ["/operacoes/quadro", "/operacoes/agenda", "/operacoes/email", "/operacoes/carteira", "/operacoes/acessos", "/operacoes/metodo", "/operacoes/ferramentas"]]);
   assert.ok(!paginasDoMenu(operador).some((p) => /^\/clientes|^\/aprovacoes$|playbooks|configuracoes|entregas|onboarding|capturas/.test(p.href)));
 });
 
@@ -46,7 +46,7 @@ test("a área e a aba do endereço: as telas fora do menu acendem a área certa"
   assert.equal(onde("/usuarios"), "Ajustes/Usuários e acessos");
   // O menu leva as telas para o AppShell (acender o item e desenhar as telas embaixo dele)
   const hoje = menuEquipe(dono).flatMap((g) => g.items).find((i) => i.label === "Operações")!;
-  assert.equal(hoje.match!.length, 6);
+  assert.equal(hoje.match!.length, 7);
   assert.doesNotMatch(ler("src/components/shell/AppShell.tsx"), /className="tabs/, "27/12: nada de faixa de abas no topo das telas");
   assert.match(ler("src/components/shell/AppShell.tsx"), /className="sb-subs"/);
   assert.match(ler("src/components/shell/AppShell.tsx"), /className="sb-subs2"/, "os grupos abrem dentro do item");

@@ -32,7 +32,7 @@ test("menu do operador: só Operações (Quadro, Agenda, Clientes, Acessos, Meto
   const itens = menuEquipe(op).flatMap((g) => g.items.map((i) => i.label));
   assert.deepEqual(itens, ["Operações"]);
   const paginas = paginasDoMenu(op).map((p) => p.href);
-  assert.deepEqual(paginas, ["/operacoes/quadro", "/operacoes/agenda", "/operacoes/carteira", "/operacoes/acessos", "/operacoes/metodo", "/operacoes/ferramentas"], "a busca rápida também só oferece essas telas");
+  assert.deepEqual(paginas, ["/operacoes/quadro", "/operacoes/agenda", "/operacoes/email", "/operacoes/carteira", "/operacoes/acessos", "/operacoes/metodo", "/operacoes/ferramentas"], "a busca rápida também só oferece essas telas");
   assert.deepEqual(acoesRapidas(op), [], "nem 'Simular contrato' nem 'Importar conversa'");
 });
 
@@ -46,10 +46,12 @@ test("operador: trabalha nas tarefas, busca clientes/ações/aprovações, nunca
 test("rotas do operador: liberadas, tela inicial e negadas", () => {
   const uuid = "0b1b33f5-f0e6-4ad9-8c2a-ff6a1f000001";
   for (const p of ["/operacoes", "/operacoes/quadro", "/operacoes/agenda", "/operacoes/calendario", "/api/agenda/eventos", "/api/agenda/eventos/abc123", "/api/google/conectar", "/api/google/callback", "/api/google/desconectar", "/operacoes/carteira", `/operacoes/carteira/${uuid}`, "/operacoes/ferramentas", "/operacoes/acessos", "/api/operacoes/acessos/importar",
-    "/operacoes/aprovacoes", "/api/operacoes/atividades", `/api/operacoes/acessos/${uuid}/senha`, "/api/busca", "/api/notificacoes", "/sem-acesso", "/operacoes/metodo", "/operacoes/metodo/aula-ficticia", "/api/metodo/aulas/x/prova", "/api/metodo/importar"]) assert.equal(decisaoOperador(p.split("?")[0]), "liberar", p);
+    "/operacoes/aprovacoes", "/api/operacoes/atividades", `/api/operacoes/acessos/${uuid}/senha`, "/api/busca", "/api/notificacoes", "/sem-acesso", "/operacoes/metodo", "/operacoes/metodo/aula-ficticia", "/api/metodo/aulas/x/prova", "/api/metodo/importar",
+    "/operacoes/email", "/api/email/conversas", "/api/email/conversas/18c0ffee00a1", "/api/email/anexo", "/api/email/enviar", "/api/email/desconectar"]) assert.equal(decisaoOperador(p.split("?")[0]), "liberar", p);
   for (const p of ["/", "/central", "/dashboards"]) assert.equal(decisaoOperador(p), "inicio", p);
   for (const p of ["/financeiro", "/financeiro/pessoal", "/comercial", "/comercial/oportunidades", "/configuracoes", "/usuarios", "/auditoria",
-    "/clientes", "/clientes/abc", "/mapa", "/operacoes/carteira/abc", "/operacoes/onboarding", "/operacoes/playbooks", "/operacoes/entregas", "/operacoes/capturas", "/marketing", "/aprovacoes", "/alertas", "/relatorios", "/api/mcp/x", "/api/eventos/x", "/operacoes/metodo/a/b", "/operacoes/metodo/../financeiro"]) {
+    "/clientes", "/clientes/abc", "/mapa", "/operacoes/carteira/abc", "/operacoes/onboarding", "/operacoes/playbooks", "/operacoes/entregas", "/operacoes/capturas", "/marketing", "/aprovacoes", "/alertas", "/relatorios", "/api/mcp/x", "/api/eventos/x", "/operacoes/metodo/a/b", "/operacoes/metodo/../financeiro",
+    "/operacoes/email/outra-pessoa", "/api/email", "/api/email/caixas", "/api/email/conversas/x/y", "/api/email/conversas/../enviar", "/marketing/emails"]) {
     assert.equal(decisaoOperador(p), "negar", p);
   }
   assert.equal(destinoOperador(""), "/operacoes/quadro");
