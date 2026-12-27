@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 import { origemVendedoria, redirecionamentosComercial, reescritasComercial } from "./src/lib/comercial/zona";
 import { reescritasMcp } from "./src/lib/mcp/reescritas";
+import { POLITICA_APRESENTACAO } from "./src/lib/apresentacao/politica";
 import { origemEstudio, reescritasEstudio } from "./src/lib/estudio/zona";
 
 const nextConfig: NextConfig = {
@@ -30,6 +31,8 @@ const nextConfig: NextConfig = {
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
         ],
       },
+      // A apresentação comercial (HTML com script próprio) roda isolada; a última regra vence.
+      { source: "/api/apresentacao/tela", headers: [{ key: "Content-Security-Policy", value: POLITICA_APRESENTACAO }] },
     ];
   },
 };

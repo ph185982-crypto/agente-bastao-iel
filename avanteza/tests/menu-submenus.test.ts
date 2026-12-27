@@ -37,7 +37,7 @@ test("Início: só os dashboards de resultado, sem telas embaixo nem 'Todas as f
 test("cada ferramenta na área em que é usada: Conteúdo e Site no Marketing, telas do Vendedor IA no Comercial", async () => {
   const grupos = [...new Set(menuEquipe(dono).flatMap((g) => g.items).find((i) => i.label === "Marketing")!.match!.map((a) => a.grupo ?? a.label))];
   assert.deepEqual(grupos, ["Campanhas", "Conteúdo", "Blog", "E-mails", "Site"]);
-  assert.deepEqual(telas(dono, "Comercial"), ["Conversas", "Funil", "Contatos", "Calendário", "Contratos"]);
+  assert.deepEqual(telas(dono, "Comercial"), ["Conversas", "Funil", "Contatos", "Calendário", "Reunião comercial", "Contratos"]);
   const m = await menu("/marketing/blog/1");
   assert.deepEqual(m.aceso, ["Blog"]);
   assert.equal(m.itens.find((i) => i.nome === "Conteúdo")!.href, "/marketing/conteudo?aba=central", "dentro da Central, sem sair para outro aplicativo");

@@ -17,7 +17,9 @@ export function Foto({ tipo, id, nome, v, tamanho = 40, cor, reserva, className 
   return (
     <span className={`foto ${tipo === "usuario" ? "redonda" : ""} ${mostra ? "com" : ""} ${cor !== undefined ? "colorida" : ""} ${className}`} style={estilo} title={nome ?? undefined}>
       {/* eslint-disable-next-line @next/next/no-img-element -- imagem do banco, já pequena, atrás da sessão */}
-      {mostra ? <img src={mostra} alt={nome ?? ""} width={tamanho} height={tamanho} loading="lazy" decoding="async" onError={() => setFalhou(mostra)} /> : <span aria-hidden="true">{iniciais(nome)}</span>}
+      {mostra ? <img src={mostra} alt={nome ?? ""} width={tamanho} height={tamanho} loading="lazy" decoding="async" onError={() => setFalhou(mostra)}
+        // O erro pode vir antes de a página "ligar" (o onError não chega a rodar): confere ao montar.
+        ref={(el) => { if (el && el.complete && el.naturalWidth === 0 && el.currentSrc) setFalhou(mostra); }} /> : <span aria-hidden="true">{iniciais(nome)}</span>}
     </span>
   );
 }
