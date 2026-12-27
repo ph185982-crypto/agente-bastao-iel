@@ -310,7 +310,7 @@ test('diagnóstico do Instagram cria o contêiner e lê o status, mas nunca publ
 
 test('@avanteza.oficial: rede própria, com token e id próprios; sem as variáveis não publica com a conta do Pedro', { skip: pular }, async () => {
   const a = await novoBanco();
-  const cal = calendario(2, '2027-01-06').map((l) => ({ ...l, horario_avanteza: '12:00', legenda_avanteza: `${l.legenda_instagram} (avz)` }));
+  const cal = calendario(2, '2027-01-06').map((l) => ({ ...l, horario_avanteza: '12:00', legenda_avanteza: `${l.legenda_instagram} (avz)`, conteudo_ia: 'sim' }));
   cal.push({ ...calendario(3, '2027-01-06')[2] }); // linha sem @avanteza.oficial: só as duas redes antigas
   const imp = await AG.importar({ calendario: cal, videos: Object.fromEntries(cal.map((l) => [l.arquivo, { url: VIDEO(l.ordem), bytes: 1000 }])) }, { a });
   assert.equal(imp.gravadas, 8);
@@ -329,7 +329,7 @@ test('@avanteza.oficial: rede própria, com token e id próprios; sem as variáv
   await a.sql("update posts_agendados set tentar_apos = null where rede = 'instagram_avanteza'");
   r = await AG.rodada({ deps: { ...f.deps, armazem: a, graphAvanteza: g.deps.graph, igIdAvanteza: 'AVZ1' } });
   assert.deepEqual(r.resultados.map((x) => [x.rede, x.resultado]), [['instagram_avanteza', 'publicado']]);
-  assert.ok(g.chamadas.some((c) => c.caminho === 'AVZ1/media' && /\(avz\)/.test(c.params.caption)));
+  assert.ok(g.chamadas.some((c) => c.caminho === 'AVZ1/media' && /\(avz\)/.test(c.params.caption) && c.params.is_ai_generated === true), 'selo de IA vai no contêiner');
   assert.equal(f.chamadas.filter((c) => c.rede === 'ig').length, 0, 'nada na conta do Pedro');
   await a.fechar();
 });

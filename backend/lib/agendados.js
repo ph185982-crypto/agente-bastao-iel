@@ -78,6 +78,8 @@ const SCHEMA = `
     on posts_agendados (rede, ((publicar_em at time zone 'America/Sao_Paulo')::date)) where not teste and status <> 'cancelado';
   -- 27/12: tabela criada antes do status "cancelado" e do detalhe do erro. Só troca o check se ele ainda não aceita.
   alter table posts_agendados add column if not exists erro_detalhe jsonb;
+  -- Selo "conteúdo de IA" (Instagram: is_ai_generated). Vem do calendário (coluna conteudo_ia).
+  alter table posts_agendados add column if not exists conteudo_ia boolean not null default false;
   do $$ begin
     if exists (select 1 from pg_constraint where conname = 'posts_agendados_status_check'
                and pg_get_constraintdef(oid) not like '%cancelado%') then
@@ -168,7 +170,8 @@ function validarCalendario(calendario) {
     if (legIg.length > LIMITE_LEGENDA.instagram) problemas.push(`${n}: legenda do Instagram com ${legIg.length} caracteres (máximo ${LIMITE_LEGENDA.instagram}).`);
     if (contarHashtags(legIg) > 30) problemas.push(`${n}: mais de 30 hashtags no Instagram.`);
     if (commentaryLinkedin(legLi).length > LIMITE_LEGENDA.linkedin) problemas.push(`${n}: legenda do LinkedIn longa demais.`);
-    return { ordem, arquivo, data, titulo: String(l.titulo || '').trim().slice(0, 200), tipo: String(l.tipo || '').trim().slice(0, 80), ig, li, legIg, legLi, av, legAv };
+    const ia = l.conteudo_ia === true || /^(true|sim|1)$/i.test(String(l.conteudo_ia ?? '').trim());
+    return { ordem, arquivo, data, titulo: String(l.titulo || '').trim().slice(0, 200), tipo: String(l.tipo || '').trim().slice(0, 80), ig, li, legIg, legLi, av, legAv, ia };
   });
   if (problemas.length) throw Object.assign(erro(`O calendário tem ${problemas.length} problema(s): ${problemas.slice(0, 5).join(' ')}`), { problemas });
   return linhas;
@@ -191,16 +194,16 @@ async function importar({ calendario, videos = {} }, { a = armazem() } = {}) {
       const legenda = { instagram: l.legIg, linkedin: l.legLi, instagram_avanteza: l.legAv }[rede];
       if (!quando) continue; // linha sem essa rede (ex.: calendário antigo sem @avanteza.oficial)
       const r = await db.q(`
-        insert into posts_agendados (ordem, rede, teste, titulo, tipo, arquivo, publicar_em, video_url, video_bytes, legenda)
-        values ($1, $2, false, $3, $4, $5, $6, $7, $8, $9)
+        insert into posts_agendados (ordem, rede, teste, titulo, tipo, arquivo, publicar_em, video_url, video_bytes, legenda, conteudo_ia)
+        values ($1, $2, false, $3, $4, $5, $6, $7, $8, $9, $10)
         -- Linha que já existe mantém a data: só "Empurrar datas" muda o horário (reimportar não desfaz o empurrão).
         on conflict (rede, ordem, teste) do update set titulo = excluded.titulo, tipo = excluded.tipo, arquivo = excluded.arquivo,
-          legenda = excluded.legenda,
+          legenda = excluded.legenda, conteudo_ia = excluded.conteudo_ia,
           video_url = coalesce(excluded.video_url, posts_agendados.video_url), video_bytes = coalesce(excluded.video_bytes, posts_agendados.video_bytes),
           atualizado_em = now()
         where posts_agendados.status = 'pendente'
         returning id`,
-      [l.ordem, rede, l.titulo, l.tipo, l.arquivo, quando, v?.url || null, Number(v?.bytes) || null, legenda]);
+      [l.ordem, rede, l.titulo, l.tipo, l.arquivo, quando, v?.url || null, Number(v?.bytes) || null, legenda, l.ia]);
       if (r.length) gravadas++; else mantidas++;
     }
   }
@@ -211,7 +214,7 @@ async function importar({ calendario, videos = {} }, { a = armazem() } = {}) {
 const publica = (r) => ({
   id: Number(r.id), ordem: r.ordem, rede: r.rede, teste: r.teste, titulo: r.titulo, tipo: r.tipo, arquivo: r.arquivo,
   publicar_em: new Date(r.publicar_em).toISOString(), quando: emBrasilia(r.publicar_em), video_url: r.video_url, video_bytes: r.video_bytes ? Number(r.video_bytes) : null,
-  status: r.status, etapa: r.etapa, tentativas: r.tentativas, erro: r.erro, erro_detalhe: r.erro_detalhe || null, media_id: r.media_id, post_urn: r.post_urn, permalink: r.permalink,
+  conteudo_ia: r.conteudo_ia === true, status: r.status, etapa: r.etapa, tentativas: r.tentativas, erro: r.erro, erro_detalhe: r.erro_detalhe || null, media_id: r.media_id, post_urn: r.post_urn, permalink: r.permalink,
   publicado_em: r.publicado_em ? new Date(r.publicado_em).toISOString() : null, legenda_inicio: String(r.legenda || '').replace(/\s+/g, ' ').slice(0, 80),
 });
 async function listar({ a = armazem() } = {}) {
@@ -261,7 +264,7 @@ async function passoInstagram(db, r, ctx0, prazo) {
   const ctx = ctxInstagram(ctx0, r.rede);
   if (!ctx.igId) throw erro(r.rede === 'instagram_avanteza' ? `Falta ${ENV_AVANTEZA.join(' e ')} na Vercel.` : 'Falta META_IG_USER_ID na Vercel.', 503, 'CONFIG');
   if (!r.container_id) {
-    const extra = r.teste ? { trial_params: JSON.stringify({ graduation_strategy: 'MANUAL' }) } : { share_to_feed: true };
+    const extra = { ...(r.teste ? { trial_params: JSON.stringify({ graduation_strategy: 'MANUAL' }) } : { share_to_feed: true }), ...(r.conteudo_ia ? { is_ai_generated: true } : {}) };
     const c = await ctx.graph('POST', `${ctx.igId}/media`, { media_type: 'REELS', video_url: r.video_url, caption: r.legenda, ...extra }).catch(naEtapa('criar_container'));
     if (!c?.id) throw erro('A Meta não devolveu o container.', 502, 'META');
     r = await atualizar(db, r.id, { container_id: String(c.id), etapa: 'container' });
@@ -577,7 +580,7 @@ async function diagnosticarInstagram(ordem, { deps = {}, rede = 'instagram' } = 
   const passo = (nome, f) => f().then((x) => { out.passos.push({ passo: nome, ok: true, resposta: x }); return x; }, (e) => { out.passos.push({ passo: nome, ok: false, ...detalheErro(e, r) }); return null; });
   await passo('conta', () => ctx.graph('GET', ctx.igId, { fields: 'id,username' }));
   await passo('limite', () => ctx.graph('GET', `${ctx.igId}/content_publishing_limit`, { fields: 'config,quota_usage' }));
-  const c = await passo('criar_container', () => ctx.graph('POST', `${ctx.igId}/media`, { media_type: 'REELS', video_url: r.video_url, caption: r.legenda, share_to_feed: true }));
+  const c = await passo('criar_container', () => ctx.graph('POST', `${ctx.igId}/media`, { media_type: 'REELS', video_url: r.video_url, caption: r.legenda, share_to_feed: true, ...(r.conteudo_ia ? { is_ai_generated: true } : {}) }));
   if (!c?.id) return out;
   const fim = ctx.agora() + (deps.orcamentoMs ?? 180000);
   for (;;) {
