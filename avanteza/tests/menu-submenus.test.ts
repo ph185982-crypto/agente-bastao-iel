@@ -47,7 +47,7 @@ test("cada ferramenta na área em que é usada: Conteúdo e Site no Marketing, t
 
 test("as telas aparecem embaixo da área aberta; grupo abre só quando está em uso; nada no topo do conteúdo", async () => {
   const op = await menu("/alertas");
-  assert.deepEqual(op.nomes, ["Quadro", "Agenda", "Clientes", "Acessos", "Metodologia", "Ferramentas"], "27/12: só o que a equipe usa");
+  assert.deepEqual(op.nomes, ["Quadro", "Agenda", "E-mail", "Clientes", "Acessos", "Metodologia", "Ferramentas"], "27/12: só o que a equipe usa");
   assert.deepEqual(op.aceso, ["Clientes"], "tela fora do menu acende o item onde ela foi parar");
   const est = await menu("/marketing/conteudo", "aba=radar");
   assert.deepEqual(est.aceso, ["Radar"]);

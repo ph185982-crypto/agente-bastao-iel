@@ -101,9 +101,9 @@ test("acesso: admin escreve; revisor lê; membro só com o app; cliente nunca", 
   assert.match(recusaDeEscrita(membroVendas)!, /não tem acesso/);
 });
 
-test("menu (27/12): Operações ficou com Quadro, Agenda, Clientes, Acessos, Metodologia e Ferramentas; as telas antigas seguem no ar, fora do menu", () => {
+test("menu (27/12): Operações ficou com Quadro, Agenda, E-mail, Clientes, Acessos, Metodologia e Ferramentas; as telas antigas seguem no ar, fora do menu", () => {
   const op = (s: Session) => menuEquipe(s).flatMap((g) => g.items).find((i) => i.label === "Operações")!;
-  assert.deepEqual(op(dono).match!.map((a) => a.label), ["Quadro", "Agenda", "Clientes", "Acessos", "Metodologia", "Ferramentas"]);
+  assert.deepEqual(op(dono).match!.map((a) => a.label), ["Quadro", "Agenda", "E-mail", "Clientes", "Acessos", "Metodologia", "Ferramentas"]);
   assert.equal(op(dono).href, "/operacoes/quadro");
   for (const p of ["entregas", "relatorios", "aprovacoes", "playbooks", "onboarding", "capturas", "canais"]) {
     assert.ok(readFileSync(new URL(`../src/app/(equipe)/operacoes/${p}/page.tsx`, import.meta.url), "utf8").length > 0, p);

@@ -66,6 +66,9 @@ const EVENTOS: Record<string, string> = {
   meeting_deleted: "Reunião removida",
   // ── quadro de atividades e acessos (Operações) ──
   agenda_conectada: "Google Agenda conectado",
+  email_conectado: "Gmail conectado (E-mail)",
+  email_desconectado: "Gmail desconectado (E-mail)",
+  email_enviado: "E-mail enviado pela Central",
   agenda_desconectada: "Google Agenda desconectado",
   reuniao_criada: "Reunião criada no Google Agenda",
   reuniao_cancelada: "Reunião cancelada no Google Agenda",
