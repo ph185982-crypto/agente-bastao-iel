@@ -28,11 +28,11 @@ test("sessão de operador é assinada e lida com o papel certo (não vira admini
   assert.equal(s?.role, "operador");
 });
 
-test("menu do operador: só Operações (Quadro, Hoje, Agenda, Carteira, Acessos, Aprovações do cliente, Método, Ferramentas)", () => {
+test("menu do operador: só Operações (Quadro, Agenda, Clientes, Acessos, Metodologia, Ferramentas)", () => {
   const itens = menuEquipe(op).flatMap((g) => g.items.map((i) => i.label));
   assert.deepEqual(itens, ["Operações"]);
   const paginas = paginasDoMenu(op).map((p) => p.href);
-  assert.deepEqual(paginas, ["/operacoes/quadro", "/operacoes", "/operacoes/agenda", "/operacoes/carteira", "/operacoes/acessos", "/operacoes/aprovacoes", "/operacoes/metodo", "/operacoes/ferramentas"], "a busca rápida também só oferece essas telas");
+  assert.deepEqual(paginas, ["/operacoes/quadro", "/operacoes/agenda", "/operacoes/carteira", "/operacoes/acessos", "/operacoes/metodo", "/operacoes/ferramentas"], "a busca rápida também só oferece essas telas");
   assert.deepEqual(acoesRapidas(op), [], "nem 'Simular contrato' nem 'Importar conversa'");
 });
 
@@ -94,6 +94,11 @@ test("Finanças pessoais: só o dono da conta (primeiro de ADMIN_EMAILS ou DONO_
     assert.equal(isDono("socio@avanteza.com.br"), true);
     assert.equal(podeVerPessoal(dono), false);
   } finally { delete process.env.DONO_EMAIL; }
+  // 27/12: a conta do dono na equipe também é a do dono, desde que esteja entre os administradores permitidos
+  assert.equal(isDono("pedro@avanteza.com.br"), false, "fora de ADMIN_EMAILS, não");
+  const lista = process.env.ADMIN_EMAILS;
+  process.env.ADMIN_EMAILS = `${lista}, pedro@avanteza.com.br`;
+  try { assert.equal(isDono("Pedro@avanteza.com.br"), true); assert.equal(podeVerPessoal(socio), false); } finally { process.env.ADMIN_EMAILS = lista; }
   process.env.DONO_EMAIL = "fora@lista.com";
   try { assert.equal(isDono("fora@lista.com"), false, "DONO_EMAIL fora de ADMIN_EMAILS não vira dono"); } finally { delete process.env.DONO_EMAIL; }
 });

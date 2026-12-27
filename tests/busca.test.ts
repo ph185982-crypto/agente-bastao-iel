@@ -66,12 +66,12 @@ test("permissões: cliente do Mapa e sessão inválida não buscam; cada papel s
 test("páginas do menu na paleta: Pessoal do Financeiro só para o dono; membro só os apps liberados; Marketing aponta para /marketing", () => {
   const hrefs = (s: Session) => paginasDoMenu(s).map((p) => p.href);
   assert.ok(hrefs(S.dono).includes("/financeiro/pessoal"));
-  assert.ok(hrefs(S.dono).includes("/marketing") && hrefs(S.dono).includes("/operacoes/canais"));
+  assert.ok(hrefs(S.dono).includes("/marketing") && hrefs(S.dono).includes("/operacoes/carteira"));
   assert.ok(!hrefs(S.dono).some((h) => h.startsWith("/dashboards#")), "Anúncios/Canais saíram das âncoras de /dashboards");
   assert.ok(!hrefs(S.revisor).includes("/financeiro/pessoal"), "revisor nunca vê o Pessoal");
   assert.ok(hrefs(S.revisor).includes("/financeiro"), "revisor lê o Financeiro da empresa");
   for (const h of ["/financeiro", "/financeiro/pessoal", "/clientes", "/usuarios", "/dashboards"]) assert.ok(!hrefs(S.membro).includes(h), `membro sem apps não vê ${h}`);
-  assert.ok(hrefs(S.membro).includes("/operacoes"));
+  assert.ok(hrefs(S.membro).includes("/operacoes/quadro"));
   assert.ok(hrefs(S.membroVendas).some((h) => h.startsWith("/comercial/")), "membro com vendas vê o Comercial");
   assert.deepEqual(paginasDoMenu(S.cliente), []);
   assert.deepEqual(paginasDoMenu(null), []);
@@ -219,7 +219,7 @@ test("banco: ações do Motor com limite por grupo, sem arquivadas nem de client
   assert.equal(r3.grupos[0].itens.length, 7);
   const m = await buscar(S.membro, "relatorio");
   assert.ok(!m.grupos.some((g) => g.id === "clientes"));
-  assert.ok(m.grupos.find((g) => g.id === "acoes")!.itens.every((i) => i.href === "/operacoes"), "membro sem a ficha do cliente vai para a fila");
+  assert.ok(m.grupos.find((g) => g.id === "acoes")!.itens.every((i) => i.href.startsWith("/operacoes/quadro")), "membro sem a ficha do cliente vai para o quadro");
 });
 
 test("banco: % e _ do usuário são literais (nada de 'traz tudo')", { skip }, async () => {

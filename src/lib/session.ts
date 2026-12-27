@@ -93,10 +93,13 @@ export function emailDoDono(): string | null {
   return (process.env.ADMIN_EMAILS ?? "").split(",").map((e) => e.trim().toLowerCase()).find(Boolean) ?? null;
 }
 
-/** É o dono da conta? (administrador permitido E e-mail do dono) */
+/** Conta do dono na equipe (27/12/2026: os usuários da Central passaram a ser só a dele e a da operação). */
+export const EMAIL_DO_DONO = "pedro@avanteza.com.br";
+
+/** É o dono da conta? (administrador permitido E o e-mail do dono: DONO_EMAIL / primeiro de ADMIN_EMAILS, ou a conta da equipe) */
 export function isDono(email: string | null | undefined): boolean {
-  const dono = emailDoDono();
-  return Boolean(email && dono && email.toLowerCase() === dono && isAllowedAdmin(email));
+  const e = email?.toLowerCase();
+  return Boolean(e && (e === emailDoDono() || e === EMAIL_DO_DONO) && isAllowedAdmin(e));
 }
 
 export function isAllowedAdmin(email: string | null): boolean {

@@ -2,6 +2,7 @@
 // Lado da EQUIPE/rotina: quem chama confere o papel. O cliente lê só os PUBLICADOS por src/lib/mapa/relatorios.ts (escopo da sessão).
 // Só entra no relatório o que o cliente já pode ver no Mapa: ações visíveis, números dos marketplaces e dos canais dele.
 // Idempotente: um relatório por cliente e semana (unique client_id, semana); rodar de novo não duplica nem reescreve.
+import { geracaoAutomaticaLigada } from "../motor/repo";
 import { z } from "zod";
 import { rawQuery } from "../db/client";
 import { appUrl } from "../env";
@@ -179,7 +180,8 @@ export async function gerarRelatorio(clientId: string, hoje: string, deps: DepsR
 /** Job "relatorios" (segunda cedo): um relatório por cliente ativo com o relatório ligado; depois publica os vencidos. */
 export async function gerarRelatoriosDaSemana(hoje: string, deps: DepsRelatorio = {}, tempoMaxMs = 240_000) {
   const ate = Date.now() + tempoMaxMs;
-  const clientes = await rawQuery<{ id: string }>("select id from avanteza.clients where active and relatorio_modo <> 'desligado' order by name");
+  // 27/12/2026: relatório semanal virou atividade da equipe; a geração automática segue a mesma chave das rotinas.
+  const clientes = (await geracaoAutomaticaLigada()) ? await rawQuery<{ id: string }>("select id from avanteza.clients where active and relatorio_modo <> 'desligado' order by name") : [];
   const out = { semana: semanaAnterior(hoje).de, clientes: clientes.length, criados: 0, existentes: 0, ia: 0, erros: [] as string[], publicacao: null as unknown };
   for (const c of clientes) {
     if (Date.now() > ate) { out.erros.push("tempo máximo atingido; o restante sai na próxima execução"); break; }

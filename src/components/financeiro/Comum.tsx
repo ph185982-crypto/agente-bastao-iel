@@ -34,14 +34,17 @@ export function Cabecalho({ escopo, aba, mes, podePessoal, seletorMes = true }: 
   return (
     <>
       <PageHeader
-        eyebrow={escopo === "pessoal" ? "Só você vê" : undefined}
-        title={escopo === "pessoal" ? "Pessoal" : "Financeiro"}
-        actions={podePessoal ? (escopo === "pessoal"
-          ? <Link className="btn btn-ghost" href="/financeiro">← Financeiro da empresa</Link>
-          : <Link className="btn" href="/financeiro/pessoal">Financeiro pessoal →</Link>) : undefined}
+        title="Financeiro"
+        actions={podePessoal ? (
+          <nav className="tabs fin-escopo" aria-label="Qual financeiro">
+            {(["empresa", "pessoal"] as const).map((e) => (
+              <Link key={e} href={hrefAba(e, abasDoEscopo(e).some((a) => a.id === aba) ? aba : "", seletorMes && mes !== mesDe(hojeBrasilia()) ? mes : undefined)} aria-current={escopo === e ? "page" : undefined}>{e === "empresa" ? "Empresa" : "Pessoal"}</Link>
+            ))}
+          </nav>
+        ) : undefined}
       >
         <p className="muted small" style={{ marginTop: 6 }}>
-          {escopo === "pessoal" ? "Separado da empresa: revisores e membros nunca veem esta área." : "Escopo: empresa Avanteza (o pessoal fica em outra área). Mesma base do Max, no WhatsApp."}
+          {escopo === "pessoal" ? "Suas finanças pessoais, separadas da empresa. Só você vê." : "Empresa Avanteza. Mesma base do Max, no WhatsApp."}
         </p>
       </PageHeader>
       {seletorMes && (
