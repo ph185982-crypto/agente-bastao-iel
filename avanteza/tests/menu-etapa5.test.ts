@@ -18,7 +18,7 @@ test("operador: só Operações, com as abas que ele abre (Aprovações do clien
   const areas = areasVisiveis(operador);
   assert.deepEqual(areas.map((a) => a.label), ["Operações"]);
   assert.deepEqual(areas.map((a) => a.abas.map((x) => x.href)), [
-    ["/operacoes/quadro", "/operacoes", "/operacoes/agenda", "/operacoes/carteira", "/operacoes/acessos", "/operacoes/aprovacoes", "/operacoes/ferramentas"]]);
+    ["/operacoes/quadro", "/operacoes", "/operacoes/agenda", "/operacoes/carteira", "/operacoes/acessos", "/operacoes/aprovacoes", "/operacoes/metodo", "/operacoes/ferramentas"]]);
   assert.ok(!paginasDoMenu(operador).some((p) => /^\/clientes|^\/aprovacoes$|playbooks|configuracoes|entregas|onboarding|capturas/.test(p.href)));
 });
 
@@ -42,11 +42,12 @@ test("a área e a aba do endereço: as telas fora do menu acendem a área certa"
   assert.equal(onde("/financeiro/pessoal"), "Financeiro/Financeiro pessoal");
   assert.equal(onde("/financeiro/lancamentos"), "Financeiro/Financeiro da empresa");
   assert.equal(onde("/operacoes/playbooks"), "Operações/Rotinas");
+  assert.equal(onde("/operacoes/metodo/aula-x"), "Operações/Método");
   assert.equal(onde("/configuracoes/simular-contrato"), "Ajustes/Simular contrato");
   assert.equal(onde("/usuarios"), "Ajustes/Usuários e acessos");
   // O menu leva as abas para o AppShell (acender o item e desenhar as abas no topo)
   const hoje = menuEquipe(dono).flatMap((g) => g.items).find((i) => i.label === "Operações")!;
-  assert.equal(hoje.match!.length, 19);
+  assert.equal(hoje.match!.length, 20);
   assert.match(ler("src/components/shell/AppShell.tsx"), /className="tabs area-sub"/, "segunda linha para os grupos");
   assert.match(ler("src/components/shell/AppShell.tsx"), /className="tabs area-abas"/);
 });
@@ -71,6 +72,7 @@ test("nome no menu = título da página que ele abre", () => {
   }
   // Abas também têm o título igual: as da Aprovações/Relatórios dos marketplaces e as renomeadas
   assert.match(ler("src/app/(equipe)/operacoes/page.tsx"), /<PageHeader title="Hoje">/);
+  assert.match(ler("src/app/(equipe)/operacoes/metodo/page.tsx"), /<PageHeader title="Método">/);
   assert.match(ler("src/app/(painel)/aprovacoes/page.tsx"), /<h1>Aprovações<\/h1>/);
   assert.match(ler("src/app/(painel)/relatorios/page.tsx"), /<h1>Relatórios<\/h1>/);
   assert.match(ler("src/app/(equipe)/operacoes/capturas/page.tsx"), /title="Conversas importadas"/);

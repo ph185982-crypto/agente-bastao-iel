@@ -2,7 +2,8 @@
 // testes confiram as permissões sem servidor. Toda escrita confere a mesma origem.
 import type { Session } from "@/lib/session";
 import { faltaAtualizarBanco, AVISO_BANCO } from "@/lib/operacoes/banco";
-import { podeAdministrarMetodo } from "./acesso";
+import { podeAdministrarMetodo, podeEstudarMetodo, podeVerMetodo } from "./acesso";
+import { enviarProva, ErroMetodo, iniciarProva, lerGabarito, salvarProgresso, salvarRespostas, slidesDaAula, type MudancaProgresso } from "./aluno";
 import { importarAula, publicarAula, simularImportacao } from "./aulas";
 import { conferirLinkImportacao } from "./link";
 
@@ -62,6 +63,78 @@ export async function rotaPublicar(sess: Session | null, req: Request, id: strin
   } catch (e) {
     return erroDeBanco(e);
   }
+}
+
+// ─── Quem estuda: slides, progresso e prova (sempre da própria pessoa) ───────
+
+function sessaoDeLeitura(sess: Session | null): Response | null {
+  if (!sess) return json({ error: "não autorizado" }, 401);
+  if (!podeVerMetodo(sess)) return json({ error: "sem acesso" }, 403);
+  return null;
+}
+function sessaoDeEstudo(sess: Session | null, req: Request): Response | null {
+  const negado = sessaoDeLeitura(sess);
+  if (negado) return negado;
+  if (!podeEstudarMetodo(sess)) return json({ error: "Seu acesso é só de leitura." }, 403);
+  if (!mesmaOrigem(req)) return json({ error: "origem recusada" }, 403);
+  return null;
+}
+function erroDoAluno(e: unknown): Response {
+  if (e instanceof ErroMetodo) return json({ error: e.message }, e.status);
+  return erroDeBanco(e);
+}
+
+/** GET ?ids=a,b,c — o slide atual e os vizinhos (no máximo 3), com as imagens embutidas. */
+export async function rotaSlides(sess: Session | null, req: Request, aulaId: string): Promise<Response> {
+  const negado = sessaoDeLeitura(sess);
+  if (negado) return negado;
+  const ids = (new URL(req.url).searchParams.get("ids") ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+  try {
+    const slides = await slidesDaAula(sess, aulaId, ids);
+    return slides ? json({ slides }) : json({ error: "Aula não encontrada." }, 404);
+  } catch (e) { return erroDoAluno(e); }
+}
+
+/** POST { slide } | { cartao, item, marcado } | { cartao, recomecar: true }. A pessoa vem da sessão; "pessoa" no corpo é ignorado. */
+export async function rotaProgresso(sess: Session | null, req: Request, aulaId: string): Promise<Response> {
+  const negado = sessaoDeEstudo(sess, req);
+  if (negado) return negado;
+  const c = (await req.json().catch(() => null)) as Record<string, unknown> | null;
+  let m: MudancaProgresso;
+  if (typeof c?.slide === "string") m = { slide: c.slide };
+  else if (typeof c?.cartao === "number" && c.recomecar === true) m = { cartao: c.cartao, recomecar: true };
+  else if (typeof c?.cartao === "number" && typeof c.item === "string" && typeof c.marcado === "boolean") m = { cartao: c.cartao, item: c.item, marcado: c.marcado };
+  else return json({ error: "Pedido inválido." }, 400);
+  try { return json({ ok: true, progresso: await salvarProgresso(sess!, aulaId, m) }); } catch (e) { return erroDoAluno(e); }
+}
+
+/** POST na aula: { acao: "iniciar" } abre (ou devolve) o rascunho da própria pessoa. */
+export async function rotaIniciarProva(sess: Session | null, req: Request, aulaId: string): Promise<Response> {
+  const negado = sessaoDeEstudo(sess, req);
+  if (negado) return negado;
+  try { return json({ ok: true, prova: await iniciarProva(sess!, aulaId) }); } catch (e) { return erroDoAluno(e); }
+}
+
+/** POST na prova: { acao: "salvar", respostas } | { acao: "enviar", respostas? }. Só a dona da prova. */
+export async function rotaProva(sess: Session | null, req: Request, provaId: string): Promise<Response> {
+  const negado = sessaoDeEstudo(sess, req);
+  if (negado) return negado;
+  const c = (await req.json().catch(() => null)) as { acao?: unknown; respostas?: unknown } | null;
+  try {
+    if (c?.acao === "salvar") return json({ ok: true, prova: await salvarRespostas(sess!, provaId, c.respostas) });
+    if (c?.acao === "enviar") return json({ ok: true, prova: await enviarProva(sess!, provaId, c.respostas) });
+    return json({ error: "Pedido inválido." }, 400);
+  } catch (e) { return erroDoAluno(e); }
+}
+
+/** GET do gabarito: só administrador. */
+export async function rotaGabarito(sess: Session | null, _req: Request, aulaId: string): Promise<Response> {
+  if (!sess) return json({ error: "não autorizado" }, 401);
+  if (!podeAdministrarMetodo(sess)) return json({ error: "Só o administrador vê o gabarito." }, 403);
+  try {
+    const g = await lerGabarito(sess, aulaId);
+    return g === null ? json({ error: "Aula não encontrada." }, 404) : json({ gabarito_md: g });
+  } catch (e) { return erroDeBanco(e); }
 }
 
 /** POST do arquivo da aula (o JSON cru, como está no arquivo) com "Authorization: Bearer <link do conector>".

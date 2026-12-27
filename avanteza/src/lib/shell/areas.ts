@@ -8,6 +8,7 @@ import { podeVerMotor } from "@/lib/motor/acesso";
 import { podeVerEntregas } from "@/lib/entregas/acesso";
 import { podeVerFinanceiro, podeVerPessoal } from "@/lib/financeiro/acesso";
 import { decisaoOperador } from "@/lib/operador";
+import { podeVerMetodo } from "@/lib/metodo/acesso";
 import { departamento } from "./departamentos";
 
 /** `semBusca`: fica fora da busca (Ctrl/Cmd+K), ex.: Simular contrato. */
@@ -68,6 +69,7 @@ function definicoes(): Def[] {
         { href: "/operacoes/onboarding", label: "Onboarding", grupo: "Entregas", vis: motor },
         { href: "/operacoes/capturas", label: "Conversas importadas", grupo: "Entregas", vis: motor },
         { href: "/operacoes/playbooks", label: "Rotinas", vis: motor },
+        { href: "/operacoes/metodo", label: "Método", vis: podeVerMetodo },
         { href: "/operacoes/ferramentas", label: "Ferramentas", vis: (s) => motor(s) && s.role !== "reviewer" },
       ],
     },
