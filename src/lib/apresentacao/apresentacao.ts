@@ -45,6 +45,8 @@ export async function rotaArquivo(req: Request, hash: string): Promise<Response>
     "content-type": a.mime, "x-content-type-options": "nosniff", "content-security-policy": "default-src 'none'", "accept-ranges": "bytes",
     "cache-control": "public, max-age=31536000, s-maxage=31536000, immutable", "access-control-allow-origin": "*", "cross-origin-resource-policy": "cross-origin", "x-robots-tag": "noindex",
   };
+  // A cache da Vercel devolve o vídeo inteiro (200) a quem pede um pedaço, e o Safari não toca: vídeo só fica no navegador.
+  if (a.mime.startsWith("video/")) h["vercel-cdn-cache-control"] = "no-store";
   const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.get("range") ?? "");
   if (!m || (!m[1] && !m[2])) return new Response(bytes, { headers: { ...h, "content-length": String(bytes.length) } });
   const ini = m[1] ? Number(m[1]) : Math.max(0, bytes.length - Number(m[2]));
