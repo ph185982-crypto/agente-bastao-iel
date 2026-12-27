@@ -54,12 +54,15 @@
 
   <section class="cartao" aria-labelledby="t-estado">
     <h2 id="t-estado">Situação</h2>
+    <div class="msg erro" id="faixa-li" role="alert" hidden></div>
     <div class="grade" id="estado"><span class="detalhe">Carregando…</span></div>
     <div class="acoes" style="margin-top:14px">
       <button type="button" id="b-ativar" class="principal">Ligar publicação</button>
       <button type="button" id="b-empurrar">Empurrar datas</button>
       <button type="button" id="b-sim">Simulação (sem publicar)</button>
+      <button type="button" id="b-cancelar" class="perigo">Cancelar posts…</button>
     </div>
+    <div class="acoes" id="redes" style="margin-top:10px"></div>
   </section>
 
   <section class="cartao" aria-labelledby="t-envio">

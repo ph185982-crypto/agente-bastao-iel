@@ -30,3 +30,16 @@ previas/
 # Python: bytecode gerado (não versionar)
 __pycache__/
 *.pyc
+
+# 27/12: o repositório é PÚBLICO. Vídeo, imagem gerada, áudio de voz, roteiros e pacotes nunca entram no git.
+*.mp4
+*.mov
+*.wav
+*.mp3
+*.m4a
+*.flac
+*.zip
+roteiros.json
+prompts.json
+voz_*
+historinha/

@@ -230,3 +230,80 @@ test('fila: resposta perdida na publicação final não publica de novo (confere
   assert.equal((await AG.listar({ a })).find((l) => l.rede === 'instagram').media_id, 'm77');
   await a.fechar();
 });
+
+test('fila: tabela antiga ganha "cancelado" e erro_detalhe; cancelar só mexe no que não saiu e nada volta sozinho', { skip: pular }, async () => {
+  const a = await novoBanco();
+  // Tabela criada pela versão anterior (check sem "cancelado", sem erro_detalhe).
+  const antigo = AG.SCHEMA.replace(", 'cancelado')),", ")),").replace(/-- 27\/12[\s\S]*end \$\$;/, '');
+  await a.sql(antigo.replace(/'erro', 'cancelado'/g, "'erro'").replace(" and status <> 'cancelado'", ''));
+  const cal = calendario(6);
+  await AG.importar({ calendario: cal, videos: Object.fromEntries(cal.map((l) => [l.arquivo, { url: VIDEO(l.ordem), bytes: 1000 }])) }, { a });
+  await a.sql("update posts_agendados set status = 'publicado', media_id = 'm1' where rede = 'instagram' and ordem = 5");
+  const r = await AG.cancelar({ rede: 'instagram', ordens: [2, 3, 4, 5, 6, 40] }, { a });
+  assert.deepEqual(r.canceladas, [2, 3, 4, 6]);
+  assert.deepEqual(r.nao_mexidas, [{ ordem: 5, status: 'publicado' }]);
+  assert.deepEqual(r.nao_existem, [40]);
+  const linhas = await AG.listar({ a });
+  assert.equal(linhas.filter((l) => l.rede === 'linkedin' && l.status === 'pendente').length, 6, 'LinkedIn fica como está');
+  // Empurrar, reimportar e repetir não reativam a cancelada.
+  await AG.empurrar(1, { a });
+  await AG.importar({ calendario: cal, videos: {} }, { a });
+  const ig = (await AG.listar({ a })).filter((l) => l.rede === 'instagram');
+  assert.deepEqual(ig.map((l) => [l.ordem, l.status]), [[1, 'pendente'], [2, 'cancelado'], [3, 'cancelado'], [4, 'cancelado'], [5, 'publicado'], [6, 'cancelado']]);
+  await assert.rejects(() => AG.repetir(ig[1].id, { a }), /Só dá para repetir/);
+  const sim = await AG.simulacao({ a });
+  assert.equal(sim.por_rede.instagram, 2); assert.equal(sim.canceladas.length, 4);
+  await a.fechar();
+});
+
+test('fila: pausar uma rede só; a outra continua saindo, e a pausada não vira "atrasada"', { skip: pular }, async () => {
+  const a = await novoBanco();
+  const cal = calendario(2);
+  await AG.importar({ calendario: cal, videos: Object.fromEntries(cal.map((l) => [l.arquivo, { url: VIDEO(l.ordem), bytes: 1000 }])) }, { a });
+  await AG.definirAtivo(true, { a, env: {} });
+  assert.deepEqual(await AG.pausarRede('instagram', true, { a }), { pausadas: ['instagram'] });
+  let t = Date.parse('2026-12-17T22:00:30Z');
+  const f = fakes({ agora: () => t });
+  const deps = { ...f.deps, armazem: a };
+  let r = await AG.rodada({ deps });
+  assert.deepEqual(r.resultados.map((x) => [x.rede, x.resultado]), [['linkedin', 'publicado']]);
+  assert.deepEqual(r.pausadas, ['instagram']);
+  t += 13 * 3600000; r = await AG.rodada({ deps });
+  assert.equal((await AG.listar({ a })).find((l) => l.rede === 'instagram' && l.ordem === 1).status, 'pendente', 'pausada não vira erro de atraso');
+  assert.equal(f.chamadas.filter((c) => c.rede === 'ig').length, 0, 'nenhuma chamada ao Instagram');
+  await AG.pausarRede('instagram', false, { a });
+  assert.deepEqual((await AG.painel({ a, env: {}, deps: { linkedin: f.deps.linkedin, meta: { config: () => ({}) } } })).pausadas, []);
+  await a.fechar();
+});
+
+test('fila: recusa da Meta grava code, subcode, fbtrace_id, etapa e status do contêiner', { skip: pular }, async () => {
+  const a = await novoBanco();
+  const cal = calendario(1);
+  await AG.importar({ calendario: cal, videos: { [cal[0].arquivo]: { url: VIDEO(1), bytes: 1000 } } }, { a });
+  await AG.definirAtivo(true, { a, env: {} });
+  const t = Date.parse('2026-12-17T22:00:30Z');
+  const f = fakes({ agora: () => t });
+  const graph = async (metodo, caminho, params = {}) => {
+    if (metodo === 'POST' && caminho.endsWith('/media_publish')) throw Object.assign(new Error('Fatal'), { meta: { code: -1, subcode: 2207032, fbtrace_id: 'AbC', tipo: 'outro', amigavel: 'A Meta recusou a publicação.', mensagem_original: 'Fatal' } });
+    if (metodo === 'GET' && params.fields === 'status_code,status') return { status_code: 'FINISHED', status: 'Finished: Media has been uploaded' };
+    return f.deps.graph(metodo, caminho, params);
+  };
+  await AG.rodada({ deps: { ...f.deps, graph, armazem: a } });
+  const l = (await AG.listar({ a })).find((x) => x.rede === 'instagram');
+  assert.equal(l.status, 'pendente');
+  assert.equal(l.erro_detalhe.etapa, 'media_publish'); assert.equal(l.erro_detalhe.code, -1); assert.equal(l.erro_detalhe.error_subcode, 2207032);
+  assert.equal(l.erro_detalhe.fbtrace_id, 'AbC'); assert.equal(l.erro_detalhe.container_status.status_code, 'FINISHED');
+  await a.fechar();
+});
+
+test('diagnóstico do Instagram cria o contêiner e lê o status, mas nunca publica', { skip: pular }, async () => {
+  const a = await novoBanco();
+  const cal = calendario(1);
+  await AG.importar({ calendario: cal, videos: { [cal[0].arquivo]: { url: VIDEO(1), bytes: 1000 } } }, { a });
+  const f = fakes({ agora: () => Date.now() });
+  const d = await AG.diagnosticarInstagram(1, { deps: { ...f.deps, armazem: a } });
+  assert.deepEqual(d.passos.map((p) => p.passo), ['conta', 'limite', 'criar_container', 'status_container']);
+  assert.equal(f.chamadas.filter((c) => c.caminho?.endsWith('/media_publish')).length, 0);
+  assert.equal((await AG.listar({ a }))[0].status, 'pendente', 'a fila não muda');
+  await a.fechar();
+});
