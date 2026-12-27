@@ -77,6 +77,7 @@ if (HAS_DB) {
     const pega = (range?: string) => rotaArquivo(new Request(U, { headers: range ? { range } : {} }), video);
     const inteiro = await pega();
     assert.equal(inteiro.status, 200); assert.equal(await inteiro.text(), VIDEO); assert.equal(inteiro.headers.get("content-type"), "video/mp4");
+    assert.equal(inteiro.headers.get("vercel-cdn-cache-control"), "no-store", "vídeo fora da cache da Vercel (ela ignora o Range)");
     const pedaco = await pega("bytes=10-14");
     assert.equal(pedaco.status, 206); assert.equal(await pedaco.text(), "01234"); assert.equal(pedaco.headers.get("content-range"), "bytes 10-14/200");
     assert.equal(await (await pega("bytes=-3")).text(), "789");
