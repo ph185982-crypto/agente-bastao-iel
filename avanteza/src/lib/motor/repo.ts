@@ -1,6 +1,7 @@
 // Motor de Entregas — acesso ao banco (lado da EQUIPE). Quem chama (server actions, rotina, script) confere a permissão
 // antes (ver acesso.ts). O cliente do Mapa NUNCA passa por aqui: o lado dele está em src/lib/mapa/repo.ts (escopo da sessão).
 // SQL parametrizado ($1, $2…) via rawQuery; jsonb sempre serializado com JSON.stringify.
+import { criarProxima } from "../operacoes/quadro";
 import { rawQuery } from "../db/client";
 import { addDaysStr, isDateStr } from "../mapa/plan";
 import { generatePlanFor } from "../mapa/admin";
@@ -408,7 +409,7 @@ export async function acoesDoCliente(clientId: string): Promise<AcaoMotor[]> {
 }
 
 export async function clientesAtivos() {
-  return rawQuery<{ id: string; name: string; kind: string; manager_id: string | null }>("select id, name, kind, manager_id from avanteza.clients where active order by name");
+  return rawQuery<{ id: string; name: string; kind: string; manager_id: string | null; cor: number | null }>("select id, name, kind, manager_id, cor from avanteza.clients where active order by name");
 }
 
 export interface CartaoCarteira {
@@ -474,9 +475,13 @@ export async function definirGerente(actor: string, clientId: string, managerId:
 // ───────────────────────── Ações rápidas (equipe) ─────────────────────────
 
 async function clienteDaAcao(id: string): Promise<string | null> {
-  if (!isUuid(id)) return null;
-  const r = await rawQuery<{ client_id: string }>("select client_id from avanteza.plan_actions where id = $1", [id]);
-  return r[0]?.client_id ?? null;
+  return (await empresaDaAcao(id)) ?? null;
+}
+/** undefined = ação não existe; null = atividade interna (sem empresa). */
+async function empresaDaAcao(id: string): Promise<string | null | undefined> {
+  if (!isUuid(id)) return undefined;
+  const r = await rawQuery<{ client_id: string | null }>("select client_id from avanteza.plan_actions where id = $1", [id]);
+  return r.length ? r[0].client_id : undefined;
 }
 
 const httpUrl = (u: string) => /^https?:\/\/[^\s]+$/i.test(u) && u.length <= 2000;
@@ -497,8 +502,8 @@ export type AcaoRapida =
 /** Aplica uma ação rápida. Toda mudança feita por gente marca edited_at (o gerador não sobrescreve mais) e vai para a auditoria. */
 /** `extra` entra nos detalhes da auditoria (ex.: { via: "claude" } quando vem do conector do Claude). */
 export async function acaoRapida(actor: string, id: string, a: AcaoRapida, extra: Record<string, unknown> = {}): Promise<{ ok: boolean; erro?: string }> {
-  const clientId = await clienteDaAcao(id);
-  if (!clientId) return { ok: false, erro: "Ação não encontrada." };
+  const clientId = await empresaDaAcao(id);
+  if (clientId === undefined) return { ok: false, erro: "Ação não encontrada." };
   let sql = "", params: unknown[] = [id];
   switch (a.tipo) {
     case "concluir":
@@ -558,6 +563,7 @@ export async function acaoRapida(actor: string, id: string, a: AcaoRapida, extra
   const r = await rawQuery(sql + " returning id", params);
   if (!r.length) return { ok: false, erro: "Nada mudou (a ação pode já estar concluída)." };
   await audit(actor, `motor_${a.tipo}`, clientId, { id, ...(a.tipo === "bloquear" ? { motivo: a.motivo.slice(0, 120) } : a.tipo === "adiar" ? { para: a.para } : a.tipo === "reatribuir" ? { para: a.para } : {}), ...extra });
+  if (a.tipo === "concluir") await criarProxima(id); // atividade que se repete: nasce a próxima
   return { ok: true };
 }
 

@@ -4,8 +4,9 @@ import { executarFerramenta, FERRAMENTAS, type Ator, type Deps, type Ferramenta 
 import { FERRAMENTAS_MARKETPLACE } from "./ferramentas-marketplace";
 import { FERRAMENTAS_META } from "./ferramentas-meta";
 import { FERRAMENTAS_METODO } from "./ferramentas-metodo";
+import { FERRAMENTAS_IMAGENS } from "./ferramentas-imagens";
 
-export const TODAS_FERRAMENTAS: Ferramenta[] = [...FERRAMENTAS, ...FERRAMENTAS_MARKETPLACE, ...FERRAMENTAS_META, ...FERRAMENTAS_METODO];
+export const TODAS_FERRAMENTAS: Ferramenta[] = [...FERRAMENTAS, ...FERRAMENTAS_MARKETPLACE, ...FERRAMENTAS_META, ...FERRAMENTAS_METODO, ...FERRAMENTAS_IMAGENS];
 
 export function executarQualquer(nome: string, ator: Ator, args: unknown, deps: Deps = {}): Promise<unknown> {
   return executarFerramenta(nome, ator, args, deps, TODAS_FERRAMENTAS);

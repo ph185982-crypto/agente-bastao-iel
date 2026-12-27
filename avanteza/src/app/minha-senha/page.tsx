@@ -19,7 +19,7 @@ export default async function MinhaSenha() {
       <PageHeader title="Minha senha" />
       {temporaria && (
         <div className="notice" role="status" style={{ marginBottom: 12, maxWidth: 460 }}>
-          Você entrou com uma senha temporária. Crie a sua senha para continuar usando a Central.
+          Você entrou com uma senha provisória. Crie a sua senha para continuar usando a Central.
         </div>
       )}
       <FormSenha temporaria={temporaria} />

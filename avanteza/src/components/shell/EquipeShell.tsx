@@ -2,6 +2,7 @@
 import type { ReactNode } from "react";
 import type { Session } from "@/lib/session";
 import { menuEquipe } from "@/lib/shell/menu";
+import { Foto } from "@/components/Foto";
 import { AppShell } from "./AppShell";
 import { SairButton } from "./SairButton";
 import { NotificacoesSino } from "./NotificacoesSino";
@@ -32,7 +33,7 @@ export function EquipeShell({ sess, children, badges, tag, homeHref, banner }: {
       acoesBarra={<><BuscaGlobal paginas={paginas} rapidas={rapidas} /><NotificacoesSino /></>}
       bottom={
         <>
-          <div className="sb-who" title={sess.email}>{sess.name || sess.email}</div>
+          <div className="sb-eu"><Foto tipo="usuario" id="eu" nome={sess.name || sess.email} tamanho={34} /><div className="sb-who" title={sess.email}>{sess.name || sess.email}</div></div>
           <a href="/minha-senha" className="small muted sb-senha">Trocar minha senha</a>
           <SairButton />
         </>

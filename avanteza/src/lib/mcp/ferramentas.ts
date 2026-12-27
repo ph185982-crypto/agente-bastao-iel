@@ -19,6 +19,7 @@ import { ordenarPorRisco } from "@/lib/motor/saude";
 import { podeTrabalharMotor, podeVerMotor } from "@/lib/motor/acesso";
 import { ingestCaptura } from "@/lib/motor/capturas";
 import { notificarCaptura } from "@/lib/motor/capturas-api";
+import { criarAtividade } from "@/lib/operacoes/quadro";
 import { ErroSemResponsavel, responsavelObrigatorio } from "@/lib/motor/responsavel";
 import { buscar as buscarGlobal } from "@/lib/busca";
 import { normalizar } from "@/lib/busca/texto";
@@ -393,7 +394,7 @@ export const FERRAMENTAS: Ferramenta[] = [
   // ─────────────── Ação (sem exclusão; tudo auditado com via "claude") ───────────────
   def({
     nome: "criar_tarefa", titulo: "Criar tarefa", escrita: true,
-    descricao: "Cria uma ação manual no plano do cliente (aparece em Hoje e no Portal do cliente). Responsável da equipe por e-mail; sem ele, vai para o responsável pela conta (se o cliente não tiver, o e-mail é obrigatório).",
+    descricao: "Cria uma ação manual no plano do cliente (aparece em Hoje e no Portal do cliente). Responsável da equipe por e-mail; sem ele, vai para o responsável pela conta (se o cliente não tiver, o e-mail é obrigatório). Para uma atividade interna da própria Avanteza (sem cliente), use cliente = \"Avanteza\" e informe o responsável: ela só aparece no Quadro da equipe.",
     entrada: {
       cliente, titulo: z.string().trim().min(1).max(200), descricao: z.string().trim().max(2000).optional(), prazo: data.optional(),
       de_quem: z.enum(["avanteza", "cliente"]).default("avanteza").describe("Quem executa: avanteza (a equipe) ou cliente."),
@@ -402,6 +403,11 @@ export const FERRAMENTAS: Ferramenta[] = [
     },
     async executar(ator, a) {
       exigir(ehAdmin(ator)); // mesma regra da tela (salvarAcao → requireOwner)
+      if (/^avanteza$/i.test(a.cliente.trim())) {
+        if (!a.responsavel_email) throw new ErroFerramenta("Informe responsavel_email para a atividade interna.");
+        const id = await criarAtividade(ator.email, { title: a.titulo, description: a.descricao, client_id: null, assignee_id: await pessoaPorEmail(a.responsavel_email), due_date: a.prazo ?? null, priority: a.prioridade });
+        return { ok: true, id, cliente: "Avanteza (interna)", mensagem: "Atividade interna criada no Quadro." };
+      }
       const c = await resolverCliente(a.cliente);
       const db = adminDb();
       if (a.fase_id) {
