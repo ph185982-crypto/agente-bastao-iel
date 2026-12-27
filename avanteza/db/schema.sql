@@ -1347,3 +1347,6 @@ create table if not exists avanteza.ajustes (
   desfazer jsonb not null default '{}'::jsonb,
   aplicado_em timestamptz not null default now()
 );
+
+-- Metodologia (27/12/2026): check-in da aula. Preenchido quando a pessoa conclui; volta a nulo se ela desfaz.
+alter table avanteza.metodo_progresso add column if not exists concluida_em timestamptz;

@@ -141,22 +141,21 @@ if (HAS_DB) {
     assert.equal((await rawQuery("select 1 from avanteza.metodo_aulas where numero = 91")).length, 0);
   });
 
-  test("Método no banco: aula não liberada só aparece para o administrador; liberar registra na auditoria", async () => {
-    assert.equal((await listarAulas(operador)).length, 0);
-    assert.equal((await listarAulas(revisor)).length, 0);
+  test("Metodologia no banco: aula importada aparece para toda a equipe; a marca de publicada não esconde e fica na auditoria", async () => {
+    assert.equal((await listarAulas(operador)).length, 1);
+    assert.equal((await listarAulas(revisor)).length, 1);
     const lista = await listarAulas(admin);
     assert.equal(lista.length, 1);
     assert.equal(JSON.stringify(lista).includes(GABARITO) || JSON.stringify(lista).includes(RESTRITA), false, "a lista não traz gabarito nem notas");
 
     const r = await rotaPublicar(admin, req({ publicada: true }, undefined, "PATCH"), lista[0].id);
     assert.equal(r.status, 200);
-    assert.equal((await listarAulas(operador)).length, 1, "liberada, a equipe vê");
     assert.equal((await rawQuery("select 1 from avanteza.audit_log where event = 'metodo_aula_liberada'")).length, 1);
 
     const reimp = await importarAula(admin.email, aulaFicticia());
-    assert.equal(reimp.publicada, true, "reimportar mantém liberada");
+    assert.equal(reimp.publicada, true, "reimportar mantém a marca");
     await publicarAula(admin.email, lista[0].id, false);
-    assert.equal((await listarAulas(operador)).length, 0, "recolhida some para a equipe");
+    assert.equal((await listarAulas(operador)).length, 1, "continua na trilha da equipe");
     assert.equal((await rotaPublicar(admin, req({ publicada: "sim" }, undefined, "PATCH"), lista[0].id)).status, 400);
     assert.equal((await rotaPublicar(admin, req({ publicada: true }, undefined, "PATCH"), "00000000-0000-0000-0000-000000000000")).status, 404);
   });

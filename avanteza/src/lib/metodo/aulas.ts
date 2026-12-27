@@ -1,8 +1,9 @@
-// Método: aulas no banco. Importar (uma transação por aula, com registro na auditoria), liberar para a equipe e listar.
-// O gabarito fica em metodo_gabaritos e nenhuma consulta daqui o traz. Aula não publicada só aparece para administrador.
+// Método: aulas no banco. Importar (uma transação por aula, com registro na auditoria), listar e montar a trilha.
+// O gabarito fica em metodo_gabaritos e nenhuma consulta daqui o traz. Toda aula importada aparece para toda a equipe
+// (a marca `publicada` continua gravada, mas não esconde mais nada).
 import { rawQuery, rawTransaction } from "@/lib/db/client";
 import type { Session } from "@/lib/session";
-import { podeAdministrarMetodo } from "./acesso";
+import { podeAdministrarMetodo, podeVerMetodo } from "./acesso";
 import { resumoAula, validarAula, type ResumoAula } from "./formato";
 
 export interface AulaLista {
@@ -14,8 +15,46 @@ const COLS_LISTA = `id, numero, slug, titulo, plataforma, objetivo, jsonb_array_
   versao_conteudo, publicada, importada_em, publicada_em`;
 
 export async function listarAulas(sess: Session): Promise<AulaLista[]> {
-  const admin = podeAdministrarMetodo(sess);
-  return rawQuery<AulaLista>(`select ${COLS_LISTA} from avanteza.metodo_aulas ${admin ? "" : "where publicada"} order by numero`);
+  if (!podeVerMetodo(sess)) return [];
+  return rawQuery<AulaLista>(`select ${COLS_LISTA} from avanteza.metodo_aulas order by numero`);
+}
+
+export type EstadoAula = "nova" | "andamento" | "concluida";
+export interface AulaTrilha {
+  id: string; numero: number; slug: string; titulo: string; plataforma: string; slides: number;
+  /** Slides que a própria pessoa já viu (só os que ainda existem na aula). */
+  vistos: number; concluida_em: string | null; atualizado_em: string | null; estado: EstadoAula;
+}
+
+/** A trilha com o progresso DA PRÓPRIA pessoa (sess.email). */
+export async function trilhaDaPessoa(sess: Session): Promise<AulaTrilha[]> {
+  if (!podeVerMetodo(sess)) return [];
+  const linhas = await rawQuery<Omit<AulaTrilha, "estado">>(
+    `select a.id, a.numero, a.slug, a.titulo, a.plataforma, jsonb_array_length(a.slides)::int as slides, p.concluida_em, p.atualizado_em,
+            (select count(*)::int from jsonb_array_elements(a.slides) s where s->>'id' = any(p.slides_vistos)) as vistos
+       from avanteza.metodo_aulas a left join avanteza.metodo_progresso p on p.aula_id = a.id and p.pessoa = $1
+      order by a.numero`, [sess.email]);
+  return linhas.map((l) => ({ ...l, estado: l.concluida_em ? "concluida" : l.vistos > 0 ? "andamento" : "nova" }));
+}
+
+/** A próxima aula: a que a pessoa mexeu por último entre as em andamento; senão, a primeira que falta. Null = tudo concluído. */
+export function proximaAula(trilha: AulaTrilha[]): AulaTrilha | null {
+  const andando = trilha.filter((a) => a.estado === "andamento")
+    .sort((x, y) => new Date(y.atualizado_em ?? 0).getTime() - new Date(x.atualizado_em ?? 0).getTime());
+  return andando[0] ?? trilha.find((a) => a.estado === "nova") ?? null;
+}
+
+export interface Conclusao { aula_id: string; nome: string; concluida_em: string }
+
+/** Quem da equipe já concluiu cada aula (só administrador; para os outros, null). `equipe` = quantas pessoas ativas estudam a trilha. */
+export async function conclusoesDaEquipe(sess: Session): Promise<{ equipe: number; conclusoes: Conclusao[] } | null> {
+  if (!podeAdministrarMetodo(sess)) return null;
+  const [n] = await rawQuery<{ n: number }>("select count(*)::int n from avanteza.admins where active and role in ('admin','member','operador')");
+  const conclusoes = await rawQuery<Conclusao>(
+    `select p.aula_id, coalesce(nullif(trim(u.name), ''), u.email) as nome, p.concluida_em
+       from avanteza.metodo_progresso p join avanteza.admins u on lower(u.email) = lower(p.pessoa)
+      where p.concluida_em is not null and u.active and u.role in ('admin','member','operador') order by p.concluida_em`);
+  return { equipe: n?.n ?? 0, conclusoes };
 }
 
 export interface Simulacao extends ResumoAula {
@@ -81,7 +120,7 @@ export async function importarAula(actor: string, entrada: unknown): Promise<Res
   return { numero: r.numero, titulo: r.titulo, versao_conteudo: r.versao_conteudo, nova: r.nova, publicada: r.publicada };
 }
 
-/** "Liberar para a equipe" (publicada = true) ou recolher (false). Registra na auditoria. */
+/** Marca a aula como publicada ou não, com registro na auditoria. Desde 27/12/2026 não muda quem vê a aula. */
 export async function publicarAula(actor: string, id: string, publicada: boolean): Promise<AulaLista | null> {
   if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
   const res = await rawTransaction([
