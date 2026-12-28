@@ -1021,6 +1021,8 @@ create table if not exists avanteza.reuniao_semanal (
 
 -- Reunião semanal excluída só em uma semana (28/12/2026): os dias que não acontecem.
 alter table avanteza.reuniao_semanal add column if not exists puladas text[] not null default '{}';
+-- Pessoas da equipe na reunião semanal (28/12/2026): e-mail do login de cada uma; o Google convida.
+alter table avanteza.reuniao_semanal add column if not exists equipe text[] not null default '{}';
 
 create table if not exists avanteza.agenda_ligacao (
   ligacao_id text primary key,

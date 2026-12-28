@@ -31,6 +31,7 @@ export interface Evento {
   client_id: string | null;
   meu: boolean; // criado por quem está vendo (pode editar e cancelar)
   serie?: string; // evento que se repete: id da série no Google
+  privado?: true; // marcado como particular no Google
 }
 
 /** Reunião aberta para editar. */
@@ -102,7 +103,7 @@ function local(dt: string): { dia: string; hora: string } {
 }
 
 export type GEvento = {
-  id?: string; status?: string; summary?: string; description?: string; recurringEventId?: string; htmlLink?: string; hangoutLink?: string; location?: string;
+  id?: string; status?: string; visibility?: string; summary?: string; description?: string; recurringEventId?: string; htmlLink?: string; hangoutLink?: string; location?: string;
   start?: { date?: string; dateTime?: string }; end?: { date?: string; dateTime?: string };
   attendees?: { email?: string; self?: boolean; organizer?: boolean; resource?: boolean }[]; organizer?: { self?: boolean }; creator?: { self?: boolean };
   conferenceData?: { entryPoints?: { entryPointType?: string; uri?: string }[] };
@@ -119,6 +120,7 @@ export function paraEvento(g: GEvento): Evento | null {
     client_id: g.extendedProperties?.private?.avz_client_id ?? null,
     meu: Boolean(g.organizer?.self ?? g.creator?.self),
     ...(g.recurringEventId && { serie: g.recurringEventId }),
+    ...((g.visibility === "private" || g.visibility === "confidential") && { privado: true as const }),
   };
   if (g.start?.dateTime) {
     const i = local(g.start.dateTime);
