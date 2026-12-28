@@ -74,6 +74,24 @@ test('coletar: guarda a foto, o placar e um ponto por dia na série de cada post
   assert.strictEqual((await a.config.obter(ACCOUNT.ig_id)).meu_placar.ferramenta.n, 1, 'leitura parcial não apaga o placar bom');
 });
 
+test('coletar: Meta devolvendo zero em tudo mostra a última leitura boa, avisa uma vez e avisa quando volta', async () => {
+  arm._definir(Object.assign(arm.memoria(), { duravel: true })); const a = arm.armazem(); const agora = Date.parse('2026-11-11T10:00:00Z');
+  const nascer = (alcance) => ['p1', 'p2', 'p3', 'p4', 'p5'].map((id) => post(id, { publicado_em: '2026-11-05T12:00:00Z', maduro: true, alcance }));
+  const avisos = []; let posts = nascer(900);
+  const deps = { armazem: a, semMotores: true, listarPublicacoes: async () => [], notificar: async (o) => avisos.push(o.corpo), atualizar: async () => ({ gerado_em: 'x', parcial: false, avisos: [], posts }) };
+  const dia = (n) => P.coletar({ agora: agora + n * 26 * 3600000, deps });
+  await dia(0); assert.strictEqual(avisos.length, 0, 'leitura normal não avisa');
+  posts = [...nascer(0), post('novo', { publicado_em: '2026-11-06T12:00:00Z', maduro: true, alcance: 0 })];
+  const r = await dia(1); await dia(2);
+  assert.strictEqual(r.pontos_gravados, 0); assert.strictEqual(avisos.length, 1); assert.match(avisos[0], /Página do Facebook/);
+  const cfg = await a.config.obter(ACCOUNT.ig_id); const por = Object.fromEntries(cfg.meu_instagram.posts.map((p) => [p.id, p]));
+  assert.strictEqual(por.p1.alcance, 900); assert.strictEqual(por.novo.alcance, null, 'post que nunca teve leitura fica vazio, não zero');
+  assert.match(cfg.meu_instagram.avisos[0], /última leitura boa/); assert.strictEqual(cfg.meu_placar.seus.n, 5);
+  posts = nascer(950); await dia(3);
+  assert.strictEqual(avisos.length, 2); assert.match(avisos[1], /voltou/);
+  assert.strictEqual(P.semLeitura(nascer(0).slice(0, 4)), false, 'menos de 5 posts maduros não conclui nada');
+});
+
 test('redatores: sem pesos a dupla sai no rodízio de sempre; com pesos a dupla forte escreve mais vezes, e as outras continuam', () => {
   const ids = Array.from({ length: 400 }, (_, i) => `c_${i}`);
   assert.deepStrictEqual(Mentes.parPara('c_1').map((m) => m.id), Mentes.parPara('c_1', null).map((m) => m.id));
