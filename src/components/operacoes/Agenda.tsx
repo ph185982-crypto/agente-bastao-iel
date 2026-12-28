@@ -56,6 +56,11 @@ export function BotaoSincronizar() {
 }
 
 const DIAS_LONGOS = ["segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo"];
+const dm = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
+/** "10:00–12:00", "Dia inteiro" ou, quando passa de um dia, "30/12 10:00 até 31/12 18:00". */
+const rotuloHora = (e: ItemAgenda) => e.ate
+  ? (e.inicio ? `${dm(e.dia)} ${e.inicio} até ${dm(e.ate)}${e.fim ? ` ${e.fim}` : ""}` : `Dia inteiro, até ${dm(e.ate)}`)
+  : e.inicio ? `${e.inicio}${e.fim ? `–${e.fim}` : ""}` : "Dia inteiro";
 const rotuloFonte = (e: ItemAgenda) => (e.fonte === "google" ? "Google Agenda" : e.fonte === "cliente" ? "Reunião semanal" : e.tipo === "consultoria" ? "Consultoria" : "Ligação da IA");
 
 export function Agenda({ dias, hoje, itens, empresas, leitura, podeCriar, semanais, equipe }: {
@@ -72,7 +77,7 @@ export function Agenda({ dias, hoje, itens, empresas, leitura, podeCriar, semana
   const [aviso, setAviso] = useState<{ txt: string; erro?: boolean } | null>(null);
   const colegas = equipe.filter((p) => !p.eu);
   const cor = new Map(empresas.map((e) => [e.id, e]));
-  const porDia = Object.fromEntries(dias.map((d) => [d, itens.filter((e) => e.dia === d).sort((a, b) => (a.inicio ?? "").localeCompare(b.inicio ?? ""))]));
+  const porDia = Object.fromEntries(dias.map((d) => [d, itens.filter((e) => e.dia <= d && d <= (e.ate ?? e.dia)).sort((a, b) => (a.inicio ?? "").localeCompare(b.inicio ?? ""))]));
 
   const pronto = (txt: string) => { setEditando(null); setConsultoria(null); setExcluindo(null); setCriada(null); setAviso({ txt }); router.refresh(); };
 
@@ -117,7 +122,7 @@ export function Agenda({ dias, hoje, itens, empresas, leitura, podeCriar, semana
               const deOutra = e.fonte === "google" && !!e.donos && !e.donos.includes("Você"); // só consulta
               return (
                 <article key={e.id} className={`ag-ev f-${e.fonte}${emp && !deOutra ? " com-cor" : ""}${deOutra ? " de-outra" : ""}`} style={emp ? ({ "--cor": emp.cor } as React.CSSProperties) : undefined}>
-                  <div className="hora">{e.inicio ? `${e.inicio}${e.fim ? `–${e.fim}` : ""}` : "Dia inteiro"}<span className="fonte">{rotuloFonte(e)}</span></div>
+                  <div className="hora">{rotuloHora(e)}<span className="fonte">{rotuloFonte(e)}</span></div>
                   {emp && e.fonte !== "cliente" && <div className="cli">{emp.nome}</div>}
                   <div className="tit">{e.titulo}</div>
                   {e.donos && <div className="donos">{e.donos.join(" e ")}</div>}

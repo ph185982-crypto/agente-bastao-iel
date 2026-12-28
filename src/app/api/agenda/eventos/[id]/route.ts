@@ -19,10 +19,9 @@ export async function PATCH(req: Request, { params }: Ctx) {
   const s = await sessaoDeTrabalho(req, { escrita: true });
   if ("erro" in s) return s.erro;
   const d = (await req.json().catch(() => ({}))) as Record<string, unknown>;
-  const diaInteiro = d.dia_inteiro === true;
-  const v = validarReuniao(diaInteiro ? { ...d, hora: "00:00" } : d);
+  const v = validarReuniao(d);
   if (!v.ok) return json({ error: v.erro }, 400);
-  try { return json({ evento: await editarReuniao(s.sess.email, (await params).id, v.dados, { diaInteiro }) }); } catch (e) { return falha(e); }
+  try { return json({ evento: await editarReuniao(s.sess.email, (await params).id, v.dados) }); } catch (e) { return falha(e); }
 }
 
 export async function DELETE(req: Request, { params }: Ctx) {

@@ -51,16 +51,35 @@ test("editar reunião: quem já respondeu continua com a resposta, o Meet fica, 
   const e = paraEdicao(g)!;
   assert.deepEqual([e.titulo, e.data, e.hora, e.duracao, e.convidados, e.meet, e.repete, e.descricao, e.meu], ["Kickoff", "2026-12-10", "10:00", 50, ["ana@x.com", "bia@x.com"], true, true, "Pauta", true]);
   const r = { titulo: "Kickoff 2", data: "2026-12-11", hora: "09:00", duracao: 50, descricao: null, convidados: ["ana@x.com", "novo@x.com"], meet: true, client_id: null };
-  const c = corpoDaEdicao(g, r, { diaInteiro: false, requestId: "x" }) as Record<string, any>;
+  const c = corpoDaEdicao(g, r, "x") as Record<string, any>;
   assert.deepEqual(c.attendees, [g.attendees[0], g.attendees[1], { email: "novo@x.com" }]);
   assert.equal(c.conferenceData, undefined, "o Meet que existe não é recriado");
   assert.equal(c.start.dateTime, "2026-12-11T09:00:00");
   assert.equal(c.end.dateTime, "2026-12-11T09:50:00");
-  assert.equal((corpoDaEdicao(g, { ...r, meet: false }, { diaInteiro: false, requestId: "x" }) as any).conferenceData, null);
+  assert.equal((corpoDaEdicao(g, { ...r, meet: false }, "x") as any).conferenceData, null);
   const dias = { id: "d", start: { date: "2026-12-10" }, end: { date: "2026-12-13" } };
   assert.equal(paraEdicao(dias)!.dia_inteiro, true);
-  const d = corpoDaEdicao(dias, { ...r, convidados: [], meet: false, data: "2026-12-31" }, { diaInteiro: true, requestId: "x" }) as Record<string, any>;
+  const d = corpoDaEdicao(dias, { ...r, convidados: [], meet: false, data: "2026-12-31", dias: 3 }, "x") as Record<string, any>;
   assert.deepEqual([d.start.date, d.end.date, d.attendees], ["2026-12-31", "2027-01-03", undefined]);
+});
+
+test("mudar só o dia manda só o horário; período longo, de vários dias e dia inteiro", () => {
+  const g = { id: "e2", summary: "Compras", start: { dateTime: "2026-12-28T13:00:00Z" }, end: { dateTime: "2026-12-28T15:00:00Z" }, hangoutLink: "https://meet.google.com/aaa", organizer: { self: true }, attendees: [{ email: "bia@x.com", responseStatus: "needsAction" }] };
+  const base = { titulo: "Compras", hora: "10:00", duracao: 120, descricao: "", convidados: "bia@x.com", meet: true };
+  const ler = (d: Record<string, unknown>) => { const v = validarReuniao({ ...base, ...d }); assert.ok(v.ok, JSON.stringify(v)); return v.dados; };
+  const editar = (d: Record<string, unknown>) => corpoDaEdicao(g, ler(d), "x") as Record<string, any>;
+  assert.deepEqual(editar({ data: "2026-12-28" }), {}, "nada mudou, nada vai");
+  assert.deepEqual(editar({ data: "2026-12-30" }), { start: { dateTime: "2026-12-30T10:00:00", timeZone: "America/Sao_Paulo" }, end: { dateTime: "2026-12-30T12:00:00", timeZone: "America/Sao_Paulo" } });
+  assert.equal(editar({ data: "2026-12-30", duracao: 600 }).end.dateTime, "2026-12-30T20:00:00", "10 horas");
+  assert.equal(editar({ data: "2026-12-30", duracao: 32 * 60 }).end.dateTime, "2026-12-31T18:00:00", "passa de um dia");
+  assert.deepEqual(editar({ data: "2026-12-30", dia_inteiro: true, dias: 2 }), { start: { date: "2026-12-30", dateTime: null, timeZone: null }, end: { date: "2027-01-01", dateTime: null, timeZone: null } });
+  const inteiro = { id: "d", start: { date: "2026-12-10" }, end: { date: "2026-12-13" }, organizer: { self: true } };
+  assert.deepEqual([paraEdicao(inteiro)!.dias, paraEvento(inteiro)!.ate], [3, "2026-12-12"]);
+  assert.deepEqual((corpoDaEdicao(inteiro, ler({ titulo: "Compras", data: "2026-12-10", convidados: "", meet: false }), "x") as any).start, { dateTime: "2026-12-10T10:00:00", timeZone: "America/Sao_Paulo", date: null });
+  assert.equal(paraEvento({ id: "a", start: { dateTime: "2026-12-30T13:00:00Z" }, end: { dateTime: "2026-12-31T21:00:00Z" } })!.ate, "2026-12-31");
+  assert.equal(paraEvento({ id: "a", start: { dateTime: "2026-12-30T13:00:00Z" }, end: { dateTime: "2026-12-31T03:00:00Z" } })!.ate, undefined, "até meia-noite é o mesmo dia");
+  assert.deepEqual((corpoDoEvento(ler({ data: "2026-12-30", dia_inteiro: true, dias: 1 }), null, "x") as any).end, { date: "2026-12-31" });
+  for (const ruim of [{ duracao: -60 }, { duracao: "x" }, { dia_inteiro: true, dias: 0 }, { duracao: 61 * 1440 }]) assert.equal(validarReuniao({ ...base, data: "2026-12-30", ...ruim }).ok, false);
 });
 
 test("eventos do Google → tela: fuso de SP, dia inteiro, Meet, cancelados fora; semana de segunda a domingo", () => {
@@ -166,6 +185,18 @@ test("banco: conectar (token cifrado), listar a semana, criar com Meet e convite
   assert.match(criar.url, /sendUpdates=all/);
   assert.match(criar.url, /conferenceDataVersion=1/);
   assert.equal(chamadas.filter((c) => c.url.includes("/token")).length, 1, "o token de acesso fica em cache");
+
+  // Editar: PATCH só com o horário, convidados avisados; se o Google recusar, a frase chega à tela.
+  const aberta = { id: "evt12345", summary: "Resultados", start: { dateTime: "2026-12-10T13:00:00Z" }, end: { dateTime: "2026-12-10T13:30:00Z" }, hangoutLink: "https://meet.google.com/abc", attendees: [{ email: "cliente@showman.com" }], organizer: { self: true }, extendedProperties: { private: { avz_client_id: A } } };
+  let recusa = false;
+  simularGoogle((c) => c.init?.method === "PATCH" ? (recusa ? { status: 400, body: { error: { message: "Invalid", errors: [{ reason: "invalid" }] } } } : { body: { ...aberta, ...JSON.parse(String(c.init.body)) } }) : c.init?.method === "DELETE" ? { status: 204 } : { body: aberta });
+  const mudada = await g.editarReuniao("aline@avanteza.com.br", "evt12345", { ...r.dados, data: "2026-12-11", duracao: 300 });
+  const patch = chamadas.find((c) => c.init?.method === "PATCH")!;
+  assert.deepEqual(Object.keys(JSON.parse(String(patch.init!.body))), ["start", "end"]);
+  assert.match(patch.url, /sendUpdates=all/);
+  assert.equal(mudada.dia, "2026-12-11");
+  recusa = true;
+  await assert.rejects(() => g.editarReuniao("aline@avanteza.com.br", "evt12345", { ...r.dados, data: "2026-12-12" }), /recusou \(Invalid\)/);
 
   await g.cancelarReuniao("aline@avanteza.com.br", "evt12345");
   assert.match(chamadas.at(-1)!.url, /events\/evt12345\?sendUpdates=all/);

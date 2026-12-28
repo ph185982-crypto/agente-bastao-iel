@@ -134,6 +134,8 @@ body:has(.op-tela) .op-acesso, body:has(.op-tela) .card { border-color: var(--ha
 /* Salvar sempre à vista no pop-up, mesmo rolando */
 .op-janela > .op-rodape { position: sticky; bottom: -20px; margin-bottom: -20px; padding: 12px 0 20px; background: var(--solid); z-index: 1; }
 .op-rodape .dir { margin-left: auto; }
+.op-rodape > .op-erro { flex: 1 0 100%; font-weight: 700; } /* erro sempre à vista, junto do Salvar */
+.ag-periodo { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 
 /* Carteira: ficha de acessos e Ferramentas */
 .op-acessos { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); margin-top: 12px; }
