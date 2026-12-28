@@ -12,7 +12,7 @@ const COOKIE_ESTADO = "avz_google_state";
 export async function GET(req: NextRequest) {
   const state = req.nextUrl.searchParams.get("state") ?? "";
   const email = state.startsWith("email."); // só escolhe a tela; quem vale é a conferência do state inteiro abaixo
-  const tela = email ? "/operacoes/email" : "/operacoes/agenda";
+  const tela = email ? "/operacoes/email" : "/agenda";
   const volta = (q: string) => {
     const r = NextResponse.redirect(new URL(`${tela}?google=${q}`, req.url));
     r.cookies.set(COOKIE_ESTADO, "", { httpOnly: true, secure: true, sameSite: "lax", maxAge: 0, path: "/api/google" });

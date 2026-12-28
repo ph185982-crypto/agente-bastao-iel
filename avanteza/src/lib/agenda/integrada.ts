@@ -10,9 +10,10 @@ import { rawQuery } from "@/lib/db/client";
 import { spDate } from "@/lib/dates";
 import { origemVendedoria } from "@/lib/comercial/zona";
 import { appUrl } from "@/lib/env";
+import { segundaDa } from "./google-base";
 import { apagarEventoBruto, atualizarEventoBruto, criarEventoBruto, eventosBrutos, googleConfigurado } from "./google";
 import {
-  comMeet, corpoLigacao, corpoSemanal, hashLigacao, hashSemanal, ocupadosDeEventos, planoLigacoes, planoSemanal,
+  comMeet, caminhoDoComercial, corpoLigacao, corpoSemanal, diaDaSemana, hashLigacao, hashSemanal, idDaOcorrencia, ocupadosDeEventos, planoLigacoes, planoSemanal,
   type DadosSemanal, type Intervalo, type LigacaoGuardada, type LigacaoIA, type ReuniaoSemanal,
 } from "./integrada-base";
 
@@ -23,7 +24,7 @@ async function audit(actor: string, event: string, clientId: string | null, deta
 const SELECT_SEMANAL = `
   select r.id, r.client_id, c.name as cliente, r.dia_semana, r.hora, r.duracao, r.ativo, r.convidar_cliente,
          c.contact_email as contato_email, r.responsavel_email, r.google_evento_id, r.google_email,
-         to_char(r.sincronizado_em at time zone 'America/Sao_Paulo', 'YYYY-MM-DD"T"HH24:MI') as sincronizado_em, r.sincronizado_hash, r.erro
+         to_char(r.sincronizado_em at time zone 'America/Sao_Paulo', 'YYYY-MM-DD"T"HH24:MI') as sincronizado_em, r.sincronizado_hash, r.puladas, r.erro
     from avanteza.reuniao_semanal r join avanteza.clients c on c.id = r.client_id`;
 
 /** Reuniões semanais dos clientes ativos (para a semana e para a sincronização). */
@@ -81,9 +82,32 @@ export async function salvarSemanal(ator: string, d: DadosSemanal): Promise<{ se
   return { semanal: (await semanalDoCliente(d.client_id))!, sync };
 }
 
+/** Exclui a reunião semanal: só a do dia (as outras semanas seguem) ou todas, se `dia` não vier. */
+export async function excluirSemanal(ator: string, clientId: string, dia?: string | null): Promise<{ sync: ResultadoItem }> {
+  const s = await semanalDoCliente(clientId);
+  if (!s) throw new Error("Reunião semanal não encontrada.");
+  if (!dia) return salvarSemanal(ator, { client_id: clientId, dia_semana: s.dia_semana, hora: s.hora, duracao: s.duracao, ativo: false, convidar_cliente: s.convidar_cliente });
+  if (diaDaSemana(segundaDa(dia), s.dia_semana) !== dia) throw new Error("Essa reunião não acontece nesse dia.");
+  await rawQuery("update avanteza.reuniao_semanal set puladas = array_append(puladas, $2), atualizado_em = now() where id = $1 and not ($2 = any(puladas))", [s.id, dia]);
+  await audit(ator, "reuniao_semanal_pulada", clientId, { dia });
+  if (!s.google_evento_id || !s.google_email) return { sync: "nada" };
+  if (!googleConfigurado() || !(await conectados()).has(s.google_email)) return { sync: "sem_google" };
+  if (await pularNoGoogle(s.google_email, s.google_evento_id, { ...s, puladas: [dia] }, "", s.convidar_cliente && Boolean(s.contato_email))) return { sync: "apagado" };
+  await rawQuery("update avanteza.reuniao_semanal set sincronizado_hash = null where id = $1", [s.id]); // a próxima sincronização tenta de novo
+  return { sync: "erro" };
+}
+
 export type ResultadoItem = "criado" | "atualizado" | "apagado" | "nada" | "erro" | "sem_google";
 
 /** Um cliente: cria, atualiza, muda de dono ou apaga o evento recorrente no Google. */
+/** Tira do Google as semanas excluídas (criar ou mudar a série traz de volta). false = o Google falhou; tenta na próxima. */
+async function pularNoGoogle(dono: string, serie: string, s: ReuniaoSemanal, hoje: string, avisar: boolean): Promise<boolean> {
+  try {
+    for (const d of s.puladas ?? []) if (d >= hoje && diaDaSemana(segundaDa(d), s.dia_semana) === d) await apagarEventoBruto(dono, idDaOcorrencia(serie, d, s.hora), { avisar });
+    return true;
+  } catch { return false; }
+}
+
 export async function sincronizarSemanal(s: ReuniaoSemanal, con?: Set<string>, hoje = spDate()): Promise<ResultadoItem> {
   if (!googleConfigurado()) return "sem_google";
   const ligados = con ?? (await conectados());
@@ -118,7 +142,7 @@ export async function sincronizarSemanal(s: ReuniaoSemanal, con?: Set<string>, h
     const corpo = corpoSemanal(s, hoje, randomUUID());
     if (p.acao === "criar") {
       const g = await criarEventoBruto(dono, corpo, { meet: true, avisar });
-      await marcar({ google_evento_id: g.id, google_email: dono, hash: hashSemanal(s), erro: null });
+      await marcar({ google_evento_id: g.id, google_email: dono, hash: (await pularNoGoogle(dono, g.id, s, hoje, avisar)) ? hashSemanal(s) : null, erro: null });
       await audit(dono, "reuniao_semanal_google_criada", s.client_id, { evento: g.id, convidar: avisar });
       return "criado";
     }
@@ -132,10 +156,10 @@ export async function sincronizarSemanal(s: ReuniaoSemanal, con?: Set<string>, h
       if (!(e instanceof Error && /não existe mais/.test(e.message))) throw e;
       // Apagado à mão no Google: cria de novo.
       const g = await criarEventoBruto(dono, corpo, { meet: true, avisar });
-      await marcar({ google_evento_id: g.id, google_email: dono, hash: hashSemanal(s), erro: null });
+      await marcar({ google_evento_id: g.id, google_email: dono, hash: (await pularNoGoogle(dono, g.id, s, hoje, avisar)) ? hashSemanal(s) : null, erro: null });
       return "criado";
     }
-    await marcar({ google_email: dono, hash: hashSemanal(s), erro: null });
+    await marcar({ google_email: dono, hash: (await pularNoGoogle(dono, p.googleId, s, hoje, avisar)) ? hashSemanal(s) : null, erro: null });
     return "atualizado";
   } catch (e) {
     await marcar({ erro: (e instanceof Error ? e.message : "Falha no Google.").slice(0, 300) });
@@ -156,12 +180,12 @@ function lerLigacoes(j: unknown): LigacaoIA[] | null {
   for (const x of lista.slice(0, 500) as Record<string, unknown>[]) {
     const id = s(x.id), lead = s(x.lead_id), inicio = s(x.inicio), fim = s(x.fim);
     if (!id || !lead || !inicio || !fim || Number.isNaN(Date.parse(inicio)) || Number.isNaN(Date.parse(fim))) continue;
-    const card = s(x.card);
+    const card = s(x.card), op = s(x.oportunidade);
     out.push({
       id, lead_id: lead, inicio, fim, status: (STATUS.has(String(x.status)) ? x.status : "SCHEDULED") as LigacaoIA["status"],
       nome: s(x.nome) ?? "Lead", empresa: s(x.empresa), telefone: s(x.telefone),
       faturamento: typeof x.faturamento === "number" && Number.isFinite(x.faturamento) ? x.faturamento : null,
-      card: card && card.startsWith("/comercial/") ? card : null, no_google: x.no_google === true,
+      card: card && card.startsWith("/comercial/") ? card : null, oportunidade: caminhoDoComercial(op), no_google: x.no_google === true,
       meet: (() => { const m = s(x.meet); return m && /^https:\/\/meet\.google\.com\//.test(m) ? m : null; })(),
       tipo: x.tipo === "consultoria" ? "consultoria" : "ligacao",
     });
@@ -201,7 +225,44 @@ export async function idsSincronizados(): Promise<Set<string>> {
   return new Set(r.map((x) => x.id));
 }
 
-async function sincronizarLigacoes(dono: string, ligacoes: LigacaoIA[], agora: Date): Promise<Record<ResultadoItem, number>> {
+// ─── Editar e excluir a consultoria (o Vendedor IA é a fonte; o Google recebe a mudança logo depois) ─────────────────
+export class ErroVendedor extends Error { constructor(m: string, readonly status: number) { super(m); } }
+
+export interface MudancaConsultoria { inicio?: string; duracao?: number; nome?: string }
+
+/**
+ * Muda ou exclui no Vendedor IA (lá mudam o lead, a confirmação e os lembretes; nenhuma mensagem sai para o cliente) e leva
+ * ao Google do dono. Quem tinha convite por e-mail é avisado pelo Google. `google: false` = salvo, mas o Google fica para a
+ * próxima sincronização.
+ */
+export async function mudarConsultoria(
+  ator: string, id: string, m: MudancaConsultoria | "excluir",
+  o: { env?: Record<string, string | undefined>; fetchImpl?: typeof fetch; agora?: Date } = {},
+): Promise<{ google: boolean }> {
+  const env = o.env ?? process.env;
+  const chave = env.AVANTEZA_CRM_KEY?.trim();
+  if (!chave) throw new ErroVendedor("Falta AVANTEZA_CRM_KEY na Central.", 503);
+  const excluir = m === "excluir";
+  let res: Response;
+  try {
+    res = await (o.fetchImpl ?? fetch)(`${origemVendedoria(env)}/api/integracoes/avanteza/agenda`, {
+      method: excluir ? "DELETE" : "PATCH", headers: { authorization: `Bearer ${chave}`, "content-type": "application/json" },
+      body: JSON.stringify(excluir ? { id } : { id, ...m }), signal: AbortSignal.timeout(45_000), cache: "no-store", // a IA pode estar no meio de uma resposta
+    });
+  } catch { throw new ErroVendedor("Não consegui falar com o Vendedor IA agora. Atualize a página e confira antes de tentar de novo.", 502); }
+  const j = (await res.json().catch(() => null)) as { ligacao?: unknown; erro?: string } | null;
+  if (!res.ok) throw new ErroVendedor(j?.erro ? `${j.erro.replace(/\.$/, "")}.` : `O Vendedor IA não aceitou (${res.status}).`, [400, 404, 409].includes(res.status) ? res.status : 502);
+  const l = lerLigacoes({ ligacoes: [j?.ligacao ?? {}] })?.[0];
+  await audit(ator, excluir ? "consultoria_excluida" : "consultoria_editada", null, { ligacao: id, ...(excluir ? {} : { inicio: m.inicio, duracao: m.duracao, nome: Boolean(m.nome) }) });
+  try {
+    const dono = googleConfigurado() ? await donoDaAgenda(o.env) : null;
+    if (!l || !dono) return { google: false };
+    return { google: !(await sincronizarLigacoes(dono, [l], o.agora ?? new Date(), true)).erro };
+  } catch { return { google: false }; }
+}
+
+/** `avisar`: mudança pedida por uma pessoa; o Google manda e-mail a quem já era convidado. Na sincronização, nenhum sai. */
+async function sincronizarLigacoes(dono: string, ligacoes: LigacaoIA[], agora: Date, avisar = false): Promise<Record<ResultadoItem, number>> {
   const cont: Record<ResultadoItem, number> = { criado: 0, atualizado: 0, apagado: 0, nada: 0, erro: 0, sem_google: 0 };
   if (!ligacoes.length) return cont;
   const guardadas = await rawQuery<LigacaoGuardada & { responsavel_email: string | null }>(
@@ -216,7 +277,7 @@ async function sincronizarLigacoes(dono: string, ligacoes: LigacaoIA[], agora: D
       if (p.acao === "nada") { cont.nada++; continue; }
       const quem = dele.get(l.id) ?? dono;
       if (p.acao === "apagar") {
-        await apagarEventoBruto(quem, p.googleId);
+        await apagarEventoBruto(quem, p.googleId, { avisar });
         await rawQuery("update avanteza.agenda_ligacao set cancelada = true, sincronizado_em = now(), erro = null where ligacao_id = $1", [l.id]);
         cont.apagado++; continue;
       }
@@ -225,7 +286,7 @@ async function sincronizarLigacoes(dono: string, ligacoes: LigacaoIA[], agora: D
           // Consultoria que nasceu sem Meet: pede a sala agora (sem convidados novos; nenhum e-mail sai).
           const semMeet = l.tipo === "consultoria" && guardadas.find((x) => x.ligacao_id === l.id)?.meet === null;
           const corpo = corpoLigacao(l, central);
-          const g = await atualizarEventoBruto(quem, p.googleId, semMeet ? comMeet(corpo, l.id) : corpo, { meet: semMeet });
+          const g = await atualizarEventoBruto(quem, p.googleId, semMeet ? comMeet(corpo, l.id) : corpo, { meet: semMeet, avisar });
           await rawQuery("update avanteza.agenda_ligacao set inicio = $2, sincronizado_hash = $3, meet = coalesce($4, meet), sincronizado_em = now(), erro = null where ligacao_id = $1", [l.id, l.inicio, hashLigacao(l), g.meet]);
           cont.atualizado++; continue;
         } catch (e) {
