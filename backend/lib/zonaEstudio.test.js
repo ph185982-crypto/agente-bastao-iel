@@ -61,3 +61,31 @@ test('servidor: /estudio/api/* chega nas mesmas rotas e o cookie de leitura usa 
     assert.match(String(d.headers.get('set-cookie')), /Path=\/api;/);
   } finally { srv.closeAllConnections?.(); srv.close(); delete process.env.APP_ACCESS_CODE; delete process.env.VERCEL; }
 });
+
+// 27/12: o envio de vídeo em /estudio/agendados dava "Failed to retrieve the client token". A biblioteca do Blob chama
+// o endereço completo (https://app.../estudio/api/agendados/blob) e o auth.js não reconhecia como API: ia sem token.
+test('auth.js na zona: endereço completo com /estudio/api leva o token', () => {
+  const vm = require('vm');
+  const fs = require('fs');
+  const path = require('path');
+  const { prefixar } = require('../../tools/estudio/zona');
+  const codigo = prefixar(fs.readFileSync(path.join(__dirname, '../../static/auth.js'), 'utf8'), 'auth.js');
+  const chamadas = [];
+  const origin = 'https://app.avanteza.com.br';
+  const location = { origin, pathname: '/estudio/agendados', search: '', hash: '', hostname: 'app.avanteza.com.br', href: `${origin}/estudio/agendados`, replace() {} };
+  const doc = { documentElement: { classList: { add() {} } }, addEventListener() {}, readyState: 'complete', querySelector: () => null, createElement: () => ({ style: {}, setAttribute() {}, appendChild() {}, addEventListener() {} }), body: { appendChild() {} } };
+  const window = { fetch: async (input, init) => { chamadas.push({ input, init }); return { status: 200, ok: true, clone: () => ({ json: async () => ({}) }) }; } };
+  window.self = window; window.top = window;
+  const ctx = { window, location, document: doc, localStorage: { getItem: () => 'TOKEN', setItem() {}, removeItem() {} }, history: { replaceState() {} },
+    Headers, URLSearchParams, MutationObserver: class { observe() {} }, setTimeout, console, sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} } };
+  ctx.globalThis = ctx;
+  vm.runInNewContext(codigo, ctx);
+  const auth = (c) => (c.init?.headers?.get ? c.init.headers.get('Authorization') : null);
+  chamadas.length = 0;
+  window.fetch(`${origin}/estudio/api/agendados/blob`, { method: 'POST' });
+  window.fetch('/api/agendados', {});
+  window.fetch('https://abc.public.blob.vercel-storage.com/x.mp4', {});
+  assert.equal(auth(chamadas[0]), 'Bearer TOKEN');
+  assert.equal(chamadas[1].input, '/estudio/api/agendados'); assert.equal(auth(chamadas[1]), 'Bearer TOKEN');
+  assert.equal(auth(chamadas[2]), null, 'fora do app não leva token');
+});

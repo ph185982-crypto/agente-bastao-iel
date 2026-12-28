@@ -66,7 +66,9 @@
   window.fetch = function (input, init) {
     if (typeof input === 'string') input = naZona(input);
     const url = typeof input === 'string' ? input : input?.url || '';
-    const ehApi = url.startsWith('/api/') || url.startsWith(`${location.origin}/api/`);
+    // Relativo ou absoluto, com ou sem o prefixo /estudio (a biblioteca do Blob manda o endereço completo). zona:ignorar
+    const caminho = url.startsWith(location.origin) ? url.slice(location.origin.length) : url; // zona:ignorar
+    const ehApi = caminho.startsWith('/api/') || (!!ZONA && caminho.startsWith(`${ZONA}/api/`)); // zona:ignorar
     if (!ehApi) return originalFetch(input, init);
     const token = lerToken();
     const opts = { ...(init || {}) };

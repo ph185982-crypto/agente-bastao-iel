@@ -2,8 +2,8 @@
 (function () {
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const REDE = { instagram: 'Instagram', linkedin: 'LinkedIn' };
-  const STATUS = { pendente: 'Agendado', publicando: 'Publicando', publicado: 'Publicado', erro: 'Erro' };
+  const REDE = { instagram: 'Instagram @pedro_destrava', linkedin: 'LinkedIn', instagram_avanteza: 'Instagram @avanteza.oficial' };
+  const STATUS = { pendente: 'Agendado', publicando: 'Publicando', publicado: 'Publicado', erro: 'Erro', cancelado: 'Cancelado' };
   let painel = null;
 
   async function api(url, opt = {}) {
@@ -24,8 +24,20 @@
     $('#estado').innerHTML = `
       <div class="item"><span class="rotulo">Publicação automática</span><span class="valor ${k.ativo ? 'ok' : 'aviso'}">${k.ativo ? 'Ligada' : 'Pausada'}</span><span class="detalhe">${k.origem === 'variavel' ? 'definida por POSTAGEM_ATIVA na Vercel' : 'definida nesta tela'}</span></div>
       <div class="item"><span class="rotulo">Instagram @pedro_destrava</span><span class="valor ${ig.configurado ? 'ok' : 'ruim'}">${ig.configurado ? 'Pronto' : `Falta ${esc(ig.faltando.join(', '))}`}</span></div>
+      <div class="item"><span class="rotulo">Instagram @avanteza.oficial</span><span class="valor ${p.instagram_avanteza?.configurado ? 'ok' : 'aviso'}">${p.instagram_avanteza?.configurado ? 'Pronto' : `Falta ${esc((p.instagram_avanteza?.faltando || []).join(', '))}`}</span></div>
       <div class="item"><span class="rotulo">LinkedIn pessoal</span><span class="valor">${liTxt}</span></div>
       <div class="item"><span class="rotulo">Aviso de erro</span><span class="valor">${p.email_alerta ? 'Celular e e-mail' : 'Celular (sem e-mail: falta RESEND_API_KEY)'}</span></div>`;
+    // Pausa por rede: a chave geral continua mandando em tudo; aqui para uma rede só.
+    const pausa = new Set(p.pausadas || []);
+    $('#redes').innerHTML = Object.keys(REDE).map((r) => `<button type="button" data-pausar="${r}" class="${pausa.has(r) ? 'principal' : ''}">${pausa.has(r) ? `Retomar ${REDE[r]}` : `Pausar só ${REDE[r]}`}</button>`).join('')
+      + (pausa.size ? ` <span class="detalhe">Pausado: ${[...pausa].map((r) => REDE[r]).join(', ')}</span>` : '');
+    // Faixa do LinkedIn: aparece na tela 7 dias antes de vencer (o e-mail só sai com RESEND_API_KEY).
+    const faixa = $('#faixa-li');
+    if (L && (L.venceu || (L.conectado && L.dias_para_vencer != null && L.dias_para_vencer <= 7))) {
+      faixa.hidden = false;
+      faixa.innerHTML = L.venceu ? 'O acesso ao LinkedIn <b>venceu</b>: os posts do LinkedIn não saem até você conectar de novo. <a href="/api/linkedin/conectar">Conectar agora</a>'
+        : `O acesso ao LinkedIn vence em <b>${esc(L.dias_para_vencer)} dia(s)</b>${L.expira_em ? ` (${new Date(L.expira_em).toLocaleDateString('pt-BR')})` : ''}. <a href="/api/linkedin/conectar">Renovar agora</a>`;
+    } else faixa.hidden = true;
     const b = $('#b-ativar'); b.textContent = k.ativo ? 'Pausar publicação' : 'Ligar publicação'; b.className = k.ativo ? 'perigo' : 'principal';
     b.disabled = k.origem === 'variavel'; b.title = k.origem === 'variavel' ? 'POSTAGEM_ATIVA na Vercel manda; mude lá.' : '';
   }
@@ -36,7 +48,7 @@
       <td>${esc(l.quando)}${l.teste ? ' <span class="pill">teste</span>' : ''}</td>
       <td>${REDE[l.rede] || esc(l.rede)}</td>
       <td>${esc(String(l.ordem).padStart(2, '0'))} · ${esc(l.titulo || l.arquivo)}${l.video_url ? '' : ' <span class="detalhe">(sem vídeo)</span>'}</td>
-      <td><span class="pill ${esc(l.status)}">${STATUS[l.status] || esc(l.status)}</span>${l.tentativas > 1 && l.status !== 'publicado' ? ` <span class="detalhe">${esc(l.tentativas)}ª tentativa</span>` : ''}${l.erro ? `<div class="detalhe">${esc(l.erro)}</div>` : ''}${l.status === 'erro' && !l.teste ? ` <button type="button" data-repetir="${esc(l.id)}" style="min-height:32px;padding:0 12px;margin-top:4px">Repetir</button>` : ''}</td>
+      <td><span class="pill ${esc(l.status)}">${STATUS[l.status] || esc(l.status)}</span>${l.tentativas > 1 && l.status !== 'publicado' ? ` <span class="detalhe">${esc(l.tentativas)}ª tentativa</span>` : ''}${l.erro ? `<div class="detalhe">${esc(l.erro)}</div>` : ''}${l.erro_detalhe && l.status !== 'cancelado' ? `<details class="detalhe"><summary>Resposta da Meta</summary><pre>${esc(JSON.stringify(l.erro_detalhe, null, 1))}</pre></details>` : ''}${l.status === 'erro' && !l.teste ? ` <button type="button" data-repetir="${esc(l.id)}" style="min-height:32px;padding:0 12px;margin-top:4px">Repetir</button>` : ''}</td>
       <td>${l.permalink ? `<a href="${esc(l.permalink)}" target="_blank" rel="noopener">Abrir</a>` : '—'}</td></tr>`).join('');
   }
 
@@ -90,7 +102,7 @@
       }
       const res = await api('/api/agendados/importar', { method: 'POST', body: { calendario: cal.linhas, videos } });
       const s = res.simulacao;
-      aviso(`Fila montada a partir de ${cal.fonte}: ${s.total} posts (${s.por_rede.instagram} Instagram, ${s.por_rede.linkedin} LinkedIn), de ${s.primeira} a ${s.ultima}.${faltam.length ? `\nSem vídeo ainda: ${faltam.join(', ')}` : ''}`);
+      aviso(`Fila montada a partir de ${cal.fonte}: ${s.total} posts (${Object.entries(s.por_rede).filter(([, n]) => n).map(([r, n]) => `${n} ${REDE[r] || r}`).join(', ')}), de ${s.primeira} a ${s.ultima}.${faltam.length ? `\nSem vídeo ainda: ${faltam.join(', ')}` : ''}`);
       await carregar();
     } catch (e) { falha(e); }
     finally { btn.disabled = false; }
@@ -128,6 +140,21 @@
     if (!confirm('Apagar o post de teste do LinkedIn?')) return;
     const r = await acao(() => api('/api/agendados/teste/linkedin/apagar', { method: 'POST' }), 'Apagando');
     if (r) aviso('Teste apagado do LinkedIn.');
+  });
+  $('#redes').addEventListener('click', async (ev) => {
+    const rede = ev.target?.getAttribute?.('data-pausar'); if (!rede) return;
+    const pausar = !(painel?.pausadas || []).includes(rede);
+    if (pausar && !confirm(`Pausar só o ${REDE[rede]}? As outras redes continuam saindo.`)) return;
+    const r = await acao(() => api('/api/agendados/pausar', { method: 'POST', body: { rede, pausada: pausar } }), pausar ? 'Pausando' : 'Retomando');
+    if (r) aviso(pausar ? `${REDE[rede]} pausado. O que vencer enquanto estiver pausado fica parado (use "Empurrar datas" depois).` : `${REDE[rede]} retomado.`);
+  });
+  $('#b-cancelar').addEventListener('click', async () => {
+    const rede = prompt('Cancelar posts de qual rede? (instagram = @pedro_destrava, instagram_avanteza = @avanteza.oficial, linkedin)', 'instagram'); if (!rede) return;
+    const faixa = prompt('Quais ordens? Ex.: 5-18 ou 5,6,7', ''); if (!faixa) return;
+    const ordens = []; for (const parte of faixa.split(',')) { const [x, y] = parte.split('-').map((n) => Number(n.trim())); if (Number.isInteger(x)) for (let n = x; n <= (Number.isInteger(y) ? y : x); n++) ordens.push(n); }
+    if (!confirm(`Cancelar ${REDE[rede.trim()] || rede} das ordens ${ordens.join(', ')}? Só o que ainda não saiu; nada é apagado.`)) return;
+    const r = await acao(() => api('/api/agendados/cancelar', { method: 'POST', body: { rede: rede.trim(), ordens } }), 'Cancelando');
+    if (r) aviso(`Cancelados (${REDE[r.rede]}): ${r.canceladas.join(', ') || 'nenhum'}.${r.nao_mexidas.length ? `\nNão mexidos: ${r.nao_mexidas.map((x) => `${x.ordem} (${STATUS[x.status] || x.status})`).join(', ')}.` : ''}`);
   });
   $('#fila').addEventListener('click', async (ev) => {
     const id = ev.target?.getAttribute?.('data-repetir'); if (!id) return;

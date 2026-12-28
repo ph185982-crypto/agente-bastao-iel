@@ -17,7 +17,12 @@
 const { armazem } = require('./armazem');
 const { ACCOUNT } = require('./account');
 
-const REDES = ['instagram', 'linkedin'];
+// instagram = @pedro_destrava (META_*); instagram_avanteza = @avanteza.oficial (META_AVANTEZA_*), entrou em 27/12/2026.
+const REDES = ['instagram', 'linkedin', 'instagram_avanteza'];
+const NOME_REDE = { instagram: 'Instagram @pedro_destrava', linkedin: 'LinkedIn', instagram_avanteza: 'Instagram @avanteza.oficial' };
+const ehInstagram = (rede) => rede === 'instagram' || rede === 'instagram_avanteza';
+// Variáveis da conta @avanteza.oficial (cadastradas na Vercel pelo Pedro). O app da Meta pode ser o mesmo.
+const ENV_AVANTEZA = ['META_AVANTEZA_PAGE_ACCESS_TOKEN', 'META_AVANTEZA_IG_USER_ID'];
 const MAX_TENTATIVAS = 3;
 const INTERVALO_TENTATIVA_MS = 10 * 60000;
 const ATRASO_MAXIMO_MS = 12 * 3600000;       // passou disso do horário sem sair: não publica atrasado, vira erro
@@ -28,7 +33,7 @@ const OFFSET = '-03:00';                     // Brasília sem horário de verão
 const HOST_VIDEO = /^https:\/\/[a-z0-9]+\.public\.blob\.vercel-storage\.com\/[\w./%-]+\.mp4$/i;
 const ARQUIVO = /^(\d{2})_(\d{4}-\d{2}-\d{2})_[\w-]+\.mp4$/;
 const FORA = /fedato/i;                       // cortes do Matheus Fedato não entram nesta fila
-const LIMITE_LEGENDA = { instagram: 2200, linkedin: 3000 };
+const LIMITE_LEGENDA = { instagram: 2200, linkedin: 3000, instagram_avanteza: 2200 };
 
 const erro = (msg, status = 400, code = 'AGENDADOS') => Object.assign(new Error(msg), { status, code });
 const conta = () => ACCOUNT.ig_id;
@@ -49,13 +54,13 @@ const SCHEMA = `
   create table if not exists posts_agendados (
     id bigserial primary key,
     ordem integer not null,
-    rede text not null check (rede in ('instagram', 'linkedin')),
+    rede text not null check (rede in ('instagram', 'linkedin', 'instagram_avanteza')),
     teste boolean not null default false,
     titulo text, tipo text, arquivo text not null,
     publicar_em timestamptz not null,
     video_url text, video_bytes bigint,
     legenda text not null,
-    status text not null default 'pendente' check (status in ('pendente', 'publicando', 'publicado', 'erro')),
+    status text not null default 'pendente' check (status in ('pendente', 'publicando', 'publicado', 'erro', 'cancelado')),
     etapa text,
     tentativas integer not null default 0,
     tentar_apos timestamptz,
@@ -70,7 +75,31 @@ const SCHEMA = `
     unique (rede, ordem, teste)
   );
   create unique index if not exists posts_agendados_um_por_dia
-    on posts_agendados (rede, ((publicar_em at time zone 'America/Sao_Paulo')::date)) where not teste;
+    on posts_agendados (rede, ((publicar_em at time zone 'America/Sao_Paulo')::date)) where not teste and status <> 'cancelado';
+  -- 27/12: tabela criada antes do status "cancelado" e do detalhe do erro. Só troca o check se ele ainda não aceita.
+  alter table posts_agendados add column if not exists erro_detalhe jsonb;
+  -- Selo "conteúdo de IA" (Instagram: is_ai_generated). Vem do calendário (coluna conteudo_ia).
+  alter table posts_agendados add column if not exists conteudo_ia boolean not null default false;
+  do $$ begin
+    if exists (select 1 from pg_constraint where conname = 'posts_agendados_status_check'
+               and pg_get_constraintdef(oid) not like '%cancelado%') then
+      alter table posts_agendados drop constraint posts_agendados_status_check;
+      alter table posts_agendados add constraint posts_agendados_status_check
+        check (status in ('pendente', 'publicando', 'publicado', 'erro', 'cancelado'));
+    end if;
+    -- @avanteza.oficial entrou como rede nova.
+    if exists (select 1 from pg_constraint where conname = 'posts_agendados_rede_check'
+               and pg_get_constraintdef(oid) not like '%instagram_avanteza%') then
+      alter table posts_agendados drop constraint posts_agendados_rede_check;
+      alter table posts_agendados add constraint posts_agendados_rede_check check (rede in ('instagram', 'linkedin', 'instagram_avanteza'));
+    end if;
+    -- Linha cancelada não ocupa o dia (empurrar datas pode passar por cima dela).
+    if exists (select 1 from pg_indexes where indexname = 'posts_agendados_um_por_dia' and indexdef not like '%cancelado%') then
+      drop index posts_agendados_um_por_dia;
+      create unique index posts_agendados_um_por_dia
+        on posts_agendados (rede, ((publicar_em at time zone 'America/Sao_Paulo')::date)) where not teste and status <> 'cancelado';
+    end if;
+  end $$;
 `;
 const prontos = new WeakMap();
 function banco(a) {
@@ -96,6 +125,8 @@ function chave(env = process.env, cfg = {}) {
   if (v === 'false') return { ativo: false, origem: 'variavel' };
   return { ativo: cfg.ativo === true, origem: 'tela' };
 }
+// Pausa de uma rede só (27/12): a chave geral liga e desliga tudo; aqui o Pedro para, por exemplo, só o Instagram.
+const pausadas = (cfg = {}) => REDES.filter((r) => cfg.pausadas?.[r] === true);
 
 // ── Texto ───────────────────────────────────────────────────────────────────
 // LinkedIn (formato "little text"): caracteres reservados com barra antes; hashtag vira o modelo {hashtag|\#|tag}
@@ -128,11 +159,19 @@ function validarCalendario(calendario) {
     const ig = paraUtc(data, String(l.horario_instagram || '').trim()); const li = paraUtc(data, String(l.horario_linkedin || '').trim());
     if (!ig || !li) problemas.push(`${n}: data ou horário inválido.`);
     const legIg = String(l.legenda_instagram || ''); const legLi = String(l.legenda_linkedin || '');
+    // @avanteza.oficial é opcional por linha: com horário, precisa de legenda (a própria ou, se não houver, a do Instagram).
+    const horaAv = String(l.horario_avanteza || l.horario_instagram_avanteza || '').trim();
+    const av = horaAv ? paraUtc(data, horaAv) : null;
+    if (horaAv && !av) problemas.push(`${n}: horário do @avanteza.oficial inválido.`);
+    const legAv = horaAv ? String(l.legenda_avanteza || l.legenda_instagram_avanteza || legIg) : '';
+    if (legAv.length > LIMITE_LEGENDA.instagram_avanteza) problemas.push(`${n}: legenda do @avanteza.oficial com ${legAv.length} caracteres (máximo 2200).`);
+    if (horaAv && contarHashtags(legAv) > 30) problemas.push(`${n}: mais de 30 hashtags no @avanteza.oficial.`);
     if (!legIg.trim() || !legLi.trim()) problemas.push(`${n}: falta legenda.`);
     if (legIg.length > LIMITE_LEGENDA.instagram) problemas.push(`${n}: legenda do Instagram com ${legIg.length} caracteres (máximo ${LIMITE_LEGENDA.instagram}).`);
     if (contarHashtags(legIg) > 30) problemas.push(`${n}: mais de 30 hashtags no Instagram.`);
     if (commentaryLinkedin(legLi).length > LIMITE_LEGENDA.linkedin) problemas.push(`${n}: legenda do LinkedIn longa demais.`);
-    return { ordem, arquivo, data, titulo: String(l.titulo || '').trim().slice(0, 200), tipo: String(l.tipo || '').trim().slice(0, 80), ig, li, legIg, legLi };
+    const ia = l.conteudo_ia === true || /^(true|sim|1)$/i.test(String(l.conteudo_ia ?? '').trim());
+    return { ordem, arquivo, data, titulo: String(l.titulo || '').trim().slice(0, 200), tipo: String(l.tipo || '').trim().slice(0, 80), ig, li, legIg, legLi, av, legAv, ia };
   });
   if (problemas.length) throw Object.assign(erro(`O calendário tem ${problemas.length} problema(s): ${problemas.slice(0, 5).join(' ')}`), { problemas });
   return linhas;
@@ -151,17 +190,20 @@ async function importar({ calendario, videos = {} }, { a = armazem() } = {}) {
     const v = videos?.[l.arquivo] || null;
     if (!v) sem.push(l.arquivo);
     for (const rede of REDES) {
+      const quando = { instagram: l.ig, linkedin: l.li, instagram_avanteza: l.av }[rede];
+      const legenda = { instagram: l.legIg, linkedin: l.legLi, instagram_avanteza: l.legAv }[rede];
+      if (!quando) continue; // linha sem essa rede (ex.: calendário antigo sem @avanteza.oficial)
       const r = await db.q(`
-        insert into posts_agendados (ordem, rede, teste, titulo, tipo, arquivo, publicar_em, video_url, video_bytes, legenda)
-        values ($1, $2, false, $3, $4, $5, $6, $7, $8, $9)
+        insert into posts_agendados (ordem, rede, teste, titulo, tipo, arquivo, publicar_em, video_url, video_bytes, legenda, conteudo_ia)
+        values ($1, $2, false, $3, $4, $5, $6, $7, $8, $9, $10)
         -- Linha que já existe mantém a data: só "Empurrar datas" muda o horário (reimportar não desfaz o empurrão).
         on conflict (rede, ordem, teste) do update set titulo = excluded.titulo, tipo = excluded.tipo, arquivo = excluded.arquivo,
-          legenda = excluded.legenda,
+          legenda = excluded.legenda, conteudo_ia = excluded.conteudo_ia,
           video_url = coalesce(excluded.video_url, posts_agendados.video_url), video_bytes = coalesce(excluded.video_bytes, posts_agendados.video_bytes),
           atualizado_em = now()
         where posts_agendados.status = 'pendente'
         returning id`,
-      [l.ordem, rede, l.titulo, l.tipo, l.arquivo, rede === 'instagram' ? l.ig : l.li, v?.url || null, Number(v?.bytes) || null, rede === 'instagram' ? l.legIg : l.legLi]);
+      [l.ordem, rede, l.titulo, l.tipo, l.arquivo, quando, v?.url || null, Number(v?.bytes) || null, legenda, l.ia]);
       if (r.length) gravadas++; else mantidas++;
     }
   }
@@ -172,7 +214,7 @@ async function importar({ calendario, videos = {} }, { a = armazem() } = {}) {
 const publica = (r) => ({
   id: Number(r.id), ordem: r.ordem, rede: r.rede, teste: r.teste, titulo: r.titulo, tipo: r.tipo, arquivo: r.arquivo,
   publicar_em: new Date(r.publicar_em).toISOString(), quando: emBrasilia(r.publicar_em), video_url: r.video_url, video_bytes: r.video_bytes ? Number(r.video_bytes) : null,
-  status: r.status, etapa: r.etapa, tentativas: r.tentativas, erro: r.erro, media_id: r.media_id, post_urn: r.post_urn, permalink: r.permalink,
+  conteudo_ia: r.conteudo_ia === true, status: r.status, etapa: r.etapa, tentativas: r.tentativas, erro: r.erro, erro_detalhe: r.erro_detalhe || null, media_id: r.media_id, post_urn: r.post_urn, permalink: r.permalink,
   publicado_em: r.publicado_em ? new Date(r.publicado_em).toISOString() : null, legenda_inicio: String(r.legenda || '').replace(/\s+/g, ' ').slice(0, 80),
 });
 async function listar({ a = armazem() } = {}) {
@@ -181,15 +223,17 @@ async function listar({ a = armazem() } = {}) {
 }
 // Modo simulação: o que vai sair, quando (Brasília), e as conferências do calendário. Não chama nenhuma rede.
 async function simulacao({ a = armazem() } = {}) {
-  const linhas = (await listar({ a })).filter((l) => !l.teste);
+  const todas = (await listar({ a })).filter((l) => !l.teste);
+  const linhas = todas.filter((l) => l.status !== 'cancelado'); // cancelada não sai: fica fora da conta
   const porRedeDia = new Map(); const duplicadas = [];
   for (const l of linhas) { const k = `${l.rede}|${diaBrasilia(l.publicar_em)}`; if (porRedeDia.has(k)) duplicadas.push(k); porRedeDia.set(k, true); }
   const datas = linhas.map((l) => diaBrasilia(l.publicar_em)).sort();
   return {
     total: linhas.length,
-    por_rede: Object.fromEntries(REDES.map((r) => [r, linhas.filter((l) => l.rede === r).length])),
+    por_rede: Object.fromEntries(REDES.map((r) => [r, linhas.filter((l) => l.rede === r).length]).filter(([r, n]) => n || r !== 'instagram_avanteza')),
     primeira: datas[0] || null, ultima: datas[datas.length - 1] || null, duplicadas,
     sem_video: [...new Set(linhas.filter((l) => !l.video_url).map((l) => l.arquivo))],
+    canceladas: todas.filter((l) => l.status === 'cancelado').map((l) => ({ ordem: l.ordem, rede: l.rede, quando: l.quando })),
     linhas: linhas.map((l) => ({ ordem: l.ordem, rede: l.rede, quando: l.quando, arquivo: l.arquivo, status: l.status, legenda: l.legenda_inicio, video: !!l.video_url })),
   };
 }
@@ -198,27 +242,39 @@ async function simulacao({ a = armazem() } = {}) {
 function ctxPadrao(deps = {}) {
   const meta = deps.meta || require('./meta');
   return {
-    graph: deps.graph || meta.graph, igId: deps.igId || meta.config().igId,
+    graph: deps.graph || meta.graph, igId: deps.igId || meta.config().igId, deps,
     fetch: deps.fetch || globalThis.fetch, sleep: deps.sleep || dormir, pollMs: deps.pollMs ?? 5000,
     linkedin: deps.linkedin || require('./linkedin'), agora: () => (deps.agora ? deps.agora() : Date.now()),
   };
 }
 const idade = (r, ctx) => ctx.agora() - Date.parse(r.atualizado_em);
 
-async function passoInstagram(db, r, ctx, prazo) {
-  if (!ctx.igId) throw erro('Falta META_IG_USER_ID na Vercel.', 503, 'CONFIG');
+// Contexto da conta de Instagram da linha: @avanteza.oficial usa token e id próprios (nunca o do @pedro_destrava).
+function ctxInstagram(ctx, rede, env = process.env) {
+  if (rede !== 'instagram_avanteza') return ctx;
+  const d = ctx.deps || {};
+  if (d.graphAvanteza) return { ...ctx, graph: d.graphAvanteza, igId: d.igIdAvanteza };
+  const conta = { token: env.META_AVANTEZA_PAGE_ACCESS_TOKEN || '', igId: env.META_AVANTEZA_IG_USER_ID || '', appSecret: env.META_AVANTEZA_APP_SECRET || env.META_APP_SECRET || '' };
+  if (!conta.token || !conta.igId) return { ...ctx, igId: '', faltaAvanteza: true };
+  const meta = d.meta || require('./meta');
+  return { ...ctx, igId: conta.igId, graph: (m, c, p, o = {}) => meta.graph(m, c, p, { ...o, conta }) };
+}
+const naEtapa = (etapa) => (e) => { if (e && typeof e === 'object' && !e.etapa) e.etapa = etapa; throw e; };
+async function passoInstagram(db, r, ctx0, prazo) {
+  const ctx = ctxInstagram(ctx0, r.rede);
+  if (!ctx.igId) throw erro(r.rede === 'instagram_avanteza' ? `Falta ${ENV_AVANTEZA.join(' e ')} na Vercel.` : 'Falta META_IG_USER_ID na Vercel.', 503, 'CONFIG');
   if (!r.container_id) {
-    const extra = r.teste ? { trial_params: JSON.stringify({ graduation_strategy: 'MANUAL' }) } : { share_to_feed: true };
-    const c = await ctx.graph('POST', `${ctx.igId}/media`, { media_type: 'REELS', video_url: r.video_url, caption: r.legenda, ...extra });
+    const extra = { ...(r.teste ? { trial_params: JSON.stringify({ graduation_strategy: 'MANUAL' }) } : { share_to_feed: true }), ...(r.conteudo_ia ? { is_ai_generated: true } : {}) };
+    const c = await ctx.graph('POST', `${ctx.igId}/media`, { media_type: 'REELS', video_url: r.video_url, caption: r.legenda, ...extra }).catch(naEtapa('criar_container'));
     if (!c?.id) throw erro('A Meta não devolveu o container.', 502, 'META');
     r = await atualizar(db, r.id, { container_id: String(c.id), etapa: 'container' });
   }
   if (r.etapa === 'container') {
     for (;;) {
-      const st = await ctx.graph('GET', r.container_id, { fields: 'status_code,status' });
+      const st = await ctx.graph('GET', r.container_id, { fields: 'status_code,status' }).catch(naEtapa('status_container'));
       if (st.status_code === 'FINISHED') break;
-      if (st.status_code === 'PUBLISHED') { r = await atualizar(db, r.id, { etapa: 'publicando_final' }); return passoInstagram(db, r, ctx, prazo); }
-      if (st.status_code === 'ERROR' || st.status_code === 'EXPIRED') throw erro(`A Meta não processou o vídeo (${st.status_code}${st.status ? `: ${String(st.status).slice(0, 120)}` : ''}).`, 502, 'CONTAINER');
+      if (st.status_code === 'PUBLISHED') { r = await atualizar(db, r.id, { etapa: 'publicando_final' }); return passoInstagram(db, r, ctx0, prazo); }
+      if (st.status_code === 'ERROR' || st.status_code === 'EXPIRED') throw Object.assign(erro(`A Meta não processou o vídeo (${st.status_code}${st.status ? `: ${String(st.status).slice(0, 120)}` : ''}).`, 502, 'CONTAINER'), { etapa: 'status_container', container_status: { status_code: st.status_code, status: st.status || null } });
       if (ctx.agora() - Date.parse(r.atualizado_em) > LIMITE_PROCESSAMENTO_MS) throw erro('A Meta ficou mais de 1 h processando o vídeo.', 502, 'CONTAINER');
       if (ctx.agora() + ctx.pollMs > prazo) return { espera: 'processando na Meta' };
       await ctx.sleep(ctx.pollMs);
@@ -231,7 +287,10 @@ async function passoInstagram(db, r, ctx, prazo) {
     catch (e) {
       if (e.meta?.tipo === 'nao_pronto') { await atualizar(db, r.id, { etapa: 'container' }); return { espera: 'mídia ainda não pronta' }; }
       if (e.meta?.tipo === 'rede' || !e.meta) return { espera: 'sem resposta da Meta; confiro na próxima rodada' };
-      throw e; // recusa clara da Meta: não publicou
+      // recusa clara da Meta: não publicou. Guarda também o status do contêiner nessa hora.
+      e.etapa = 'media_publish';
+      try { e.container_status = await ctx.graph('GET', r.container_id, { fields: 'status_code,status' }); } catch { /* sem leitura */ }
+      throw e;
     }
     if (!pub?.id) return { espera: 'sem id do post; confiro na próxima rodada' };
     let permalink = null; try { permalink = (await ctx.graph('GET', String(pub.id), { fields: 'permalink' }))?.permalink || null; } catch { /* segue sem link */ }
@@ -332,20 +391,32 @@ async function avisar(texto, deps = {}) {
 
 const mensagem = (e) => String(e?.meta?.amigavel ? `${e.meta.amigavel}${e.meta.mensagem_original ? ` (${e.meta.mensagem_original})` : ''}` : e?.message || 'Falha desconhecida.').replace(/access_token=[^&\s"]+/gi, 'access_token=***').slice(0, 400);
 
+// Tudo o que a Meta devolveu (sem token), para achar a causa de um "Fatal": code, subcode, fbtrace_id, etapa e status do
+// contêiner. Vai para a coluna erro_detalhe e para o log da Vercel.
+function detalheErro(e, r) {
+  const m = e?.meta || {};
+  const d = { etapa: e?.etapa || r.etapa || null, container_id: r.container_id || null, code: m.code ?? null, error_subcode: m.subcode ?? null,
+    fbtrace_id: m.fbtrace_id ?? null, tipo: m.tipo ?? null, mensagem: m.mensagem_original ?? e?.message ?? null,
+    container_status: e?.container_status ?? null, http: e?.response?.status ?? null, em: new Date().toISOString() };
+  return JSON.parse(JSON.stringify(d).replace(/access_token=[^&\s"]+/gi, 'access_token=***'));
+}
+
 async function falhar(db, r, e, ctx, deps) {
   const msg = mensagem(e);
+  const detalhe = detalheErro(e, r);
+  console.error('[agendados] falha', r.rede, String(r.ordem).padStart(2, '0'), JSON.stringify(detalhe));
   const ultima = r.teste || e.definitivo === true || r.tentativas >= MAX_TENTATIVAS;
   if (!ultima) {
-    return atualizar(db, r.id, { status: 'pendente', etapa: null, container_id: null, erro: msg, tentar_apos: new Date(ctx.agora() + INTERVALO_TENTATIVA_MS) });
+    return atualizar(db, r.id, { status: 'pendente', etapa: null, container_id: null, erro: msg, erro_detalhe: JSON.stringify(detalhe), tentar_apos: new Date(ctx.agora() + INTERVALO_TENTATIVA_MS) });
   }
-  const final = await atualizar(db, r.id, { status: 'erro', etapa: null, erro: msg });
-  if (!r.teste) await avisar(`${r.rede === 'instagram' ? 'Instagram' : 'LinkedIn'}: o post ${String(r.ordem).padStart(2, '0')} (${r.titulo || r.arquivo}) não saiu depois de ${r.tentativas} tentativa(s). Motivo: ${msg}`, deps);
+  const final = await atualizar(db, r.id, { status: 'erro', etapa: null, erro: msg, erro_detalhe: JSON.stringify(detalhe) });
+  if (!r.teste) await avisar(`${NOME_REDE[r.rede] || r.rede}: o post ${String(r.ordem).padStart(2, '0')} (${r.titulo || r.arquivo}) não saiu depois de ${r.tentativas} tentativa(s). Motivo: ${msg}`, deps);
   return final;
 }
 
 async function processar(db, a, r, ctx, prazo, deps) {
   try {
-    const res = r.rede === 'instagram' ? await passoInstagram(db, r, ctx, prazo) : await passoLinkedin(db, a, r, ctx, prazo);
+    const res = ehInstagram(r.rede) ? await passoInstagram(db, r, ctx, prazo) : await passoLinkedin(db, a, r, ctx, prazo);
     return res.publicado ? { id: Number(r.id), rede: r.rede, ordem: r.ordem, resultado: 'publicado', permalink: res.publicado.permalink } : { id: Number(r.id), rede: r.rede, ordem: r.ordem, resultado: 'aguardando', motivo: res.espera };
   } catch (e) {
     const f = await falhar(db, r, e, ctx, deps);
@@ -379,7 +450,8 @@ async function rodada({ deps = {} } = {}) {
   const db = banco(a); const ctx = ctxPadrao(deps);
   const inicio = ctx.agora(); const prazo = inicio + (deps.orcamentoMs ?? 200000);
   const cfg = await lerCfg(a); const k = chave(deps.env || process.env, cfg);
-  const out = { ativo: k.ativo, origem: k.origem, resultados: [] };
+  const pausa = pausadas(cfg);
+  const out = { ativo: k.ativo, origem: k.origem, pausadas: pausa, resultados: [] };
 
   // 1) Em andamento: testes sempre (são pedidos na hora pelo Pedro); os oficiais só com a chave ligada.
   const emCurso = await db.q(`select * from posts_agendados where status = 'publicando' ${k.ativo ? '' : 'and teste'} order by publicar_em`);
@@ -391,12 +463,13 @@ async function rodada({ deps = {} } = {}) {
 
   // 2) Horário que passou faz tempo (ferramenta pausada/fora do ar): não publica atrasado, avisa.
   const vencidas = await db.q(`update posts_agendados set status = 'erro', erro = $2, atualizado_em = now()
-    where not teste and status = 'pendente' and publicar_em <= $1::timestamptz - $3::interval returning *`,
-  [new Date(inicio), 'O horário passou sem publicar (fila pausada ou fora do ar). Use "Empurrar datas" para reprogramar.', `${ATRASO_MAXIMO_MS / 1000} seconds`]);
+    where not teste and status = 'pendente' and publicar_em <= $1::timestamptz - $3::interval and not (rede = any($4::text[])) returning *`,
+  [new Date(inicio), 'O horário passou sem publicar (fila pausada ou fora do ar). Use "Empurrar datas" para reprogramar.', `${ATRASO_MAXIMO_MS / 1000} seconds`, pausa]);
   if (vencidas.length) await avisar(`${vencidas.length} post(s) agendado(s) passaram do horário sem sair. Abra a fila e use "Empurrar datas".`, deps);
 
   // 3) O que chegou a hora.
   for (const rede of REDES) {
+    if (pausa.includes(rede)) continue;
     if (ctx.agora() > prazo - 30000) break;
     const r = await reivindicar(db, rede, ctx.agora());
     if (r) out.resultados.push(await processar(db, a, r, ctx, prazo, deps));
@@ -438,6 +511,33 @@ async function empurrar(dias, { a = armazem() } = {}) {
   return simulacao({ a });
 }
 
+// Cancelar linhas que ainda não saíram de uma rede (27/12: o Instagram das ordens 05 a 18 já foi programado direto no
+// app e sairia repetido). Não apaga: a linha fica "cancelado" e nenhuma rodada, empurrão ou importação a reativa.
+async function cancelar({ rede, ordens, motivo } = {}, { a = armazem() } = {}) {
+  if (!REDES.includes(rede)) throw erro('Rede inválida.');
+  const lista = [...new Set((Array.isArray(ordens) ? ordens : []).map(Number))].filter((n) => Number.isInteger(n) && n >= 1 && n <= 99);
+  if (!lista.length) throw erro('Diga quais ordens cancelar.');
+  const db = banco(a);
+  const feitos = await db.q(`update posts_agendados set status = 'cancelado', etapa = null, tentar_apos = null,
+      erro = $3, atualizado_em = now()
+    where rede = $1 and not teste and ordem = any($2::int[]) and status in ('pendente', 'erro') and media_id is null and post_urn is null
+    returning *`, [rede, lista, String(motivo || 'Cancelado pelo Pedro na tela.').slice(0, 300)]);
+  const todas = await db.q('select ordem, status from posts_agendados where rede = $1 and not teste and ordem = any($2::int[])', [rede, lista]);
+  const canceladas = feitos.map((r) => r.ordem).sort((x, y) => x - y);
+  return {
+    rede, canceladas,
+    nao_mexidas: todas.filter((r) => !canceladas.includes(r.ordem)).map((r) => ({ ordem: r.ordem, status: r.status })).sort((x, y) => x.ordem - y.ordem),
+    nao_existem: lista.filter((n) => !todas.some((r) => r.ordem === n)),
+  };
+}
+
+async function pausarRede(rede, pausada, { a = armazem() } = {}) {
+  if (!REDES.includes(rede)) throw erro('Rede inválida.');
+  const cfg = await lerCfg(a);
+  const novo = await salvarCfg(a, { pausadas: { ...(cfg.pausadas || {}), [rede]: !!pausada } });
+  return { pausadas: pausadas(novo) };
+}
+
 // Repetir uma linha em erro (depois de o Pedro conferir que o post não saiu).
 async function repetir(id, { a = armazem() } = {}) {
   const db = banco(a);
@@ -467,6 +567,31 @@ async function testar(rede, { deps = {} } = {}) {
   return processar(db, a, r, ctx, ctx.agora() + (deps.orcamentoMs ?? 200000), deps);
 }
 
+// Diagnóstico do Instagram SEM publicar: cria o contêiner com os mesmos parâmetros da fila e acompanha o processamento.
+// Nunca chama media_publish (um contêiner não publicado expira sozinho em 24 h). Devolve tudo o que a Meta respondeu.
+async function diagnosticarInstagram(ordem, { deps = {}, rede = 'instagram' } = {}) {
+  if (!ehInstagram(rede)) throw erro('Rede inválida.');
+  const a = deps.armazem || armazem(); const db = banco(a); const ctx = ctxInstagram(ctxPadrao(deps), rede);
+  if (!ctx.igId) throw erro(`Falta configurar a conta ${NOME_REDE[rede]} na Vercel.`, 503, 'CONFIG');
+  const r = (await db.q('select * from posts_agendados where rede = $2 and not teste and ordem = $1', [Number(ordem), rede]))[0];
+  if (!r) throw erro('Ordem não encontrada no Instagram.', 404, 'VAZIO');
+  if (!r.video_url) throw erro(`O vídeo ${r.arquivo} ainda não foi enviado.`, 409, 'SEM_VIDEO');
+  const out = { ordem: r.ordem, arquivo: r.arquivo, legenda_caracteres: String(r.legenda).length, hashtags: contarHashtags(r.legenda), passos: [] };
+  const passo = (nome, f) => f().then((x) => { out.passos.push({ passo: nome, ok: true, resposta: x }); return x; }, (e) => { out.passos.push({ passo: nome, ok: false, ...detalheErro(e, r) }); return null; });
+  await passo('conta', () => ctx.graph('GET', ctx.igId, { fields: 'id,username' }));
+  await passo('limite', () => ctx.graph('GET', `${ctx.igId}/content_publishing_limit`, { fields: 'config,quota_usage' }));
+  const c = await passo('criar_container', () => ctx.graph('POST', `${ctx.igId}/media`, { media_type: 'REELS', video_url: r.video_url, caption: r.legenda, share_to_feed: true, ...(r.conteudo_ia ? { is_ai_generated: true } : {}) }));
+  if (!c?.id) return out;
+  const fim = ctx.agora() + (deps.orcamentoMs ?? 180000);
+  for (;;) {
+    const st = await passo('status_container', () => ctx.graph('GET', String(c.id), { fields: 'status_code,status' }));
+    if (!st || ['FINISHED', 'ERROR', 'EXPIRED', 'PUBLISHED'].includes(st.status_code) || ctx.agora() + ctx.pollMs > fim) break;
+    out.passos.pop(); await ctx.sleep(ctx.pollMs);
+  }
+  out.container_id = String(c.id);
+  return out;
+}
+
 async function apagarTesteLinkedin({ deps = {} } = {}) {
   const a = deps.armazem || armazem(); const db = banco(a); const ctx = ctxPadrao(deps);
   const r = (await db.q("select * from posts_agendados where rede = 'linkedin' and teste and status = 'publicado' order by id desc limit 1"))[0];
@@ -483,13 +608,16 @@ async function painel({ a = armazem(), env = process.env, deps = {} } = {}) {
   let linkedin = null; try { linkedin = await (deps.linkedin || require('./linkedin')).estado(); } catch { /* sem leitura */ }
   const meta = deps.meta || require('./meta');
   return {
-    chave: chave(env, cfg), linkedin,
+    chave: chave(env, cfg), pausadas: pausadas(cfg), linkedin,
     instagram: { configurado: !!(meta.config().token && meta.config().igId), faltando: ['META_PAGE_ACCESS_TOKEN', 'META_IG_USER_ID'].filter((k) => !env[k]) },
+    instagram_avanteza: { configurado: ENV_AVANTEZA.every((k) => !!env[k]), faltando: ENV_AVANTEZA.filter((k) => !env[k]) },
+    redes: REDES.map((r) => ({ id: r, nome: NOME_REDE[r] })),
     email_alerta: !!env.RESEND_API_KEY, linhas,
   };
 }
 
 module.exports = {
   importar, validarCalendario, listar, simulacao, rodada, testar, apagarTesteLinkedin, empurrar, repetir, definirAtivo, painel, avisar,
+  cancelar, pausarRede, pausadas, detalheErro, diagnosticarInstagram, REDES, NOME_REDE,
   chave, paraUtc, emBrasilia, diaBrasilia, commentaryLinkedin, reivindicar, banco, HOST_VIDEO, ARQUIVO, MAX_TENTATIVAS, SCHEMA,
 };
