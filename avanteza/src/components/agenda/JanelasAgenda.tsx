@@ -1,7 +1,7 @@
 "use client";
 // Janelas da Agenda: reunião do Google (nova ou editar), consultoria marcada pela IA (editar) e excluir (qualquer item).
 import { useState, type FormEvent, type ReactNode } from "react";
-import { DURACOES, type Evento, type ReuniaoAberta } from "@/lib/agenda/google-base";
+import { DURACOES, diasEntre, isData, minutosEntre, somarDias, somarMinutos, type Evento, type ReuniaoAberta } from "@/lib/agenda/google-base";
 import type { ItemAgenda } from "@/lib/agenda/integrada-base";
 import { juntarConvidados, separarConvidados, type PessoaAgenda } from "@/lib/agenda/equipe-base";
 import { EquipeNaReuniao } from "./Equipe";
@@ -15,7 +15,7 @@ const dataBr = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
 
 function Janela({ titulo, fechar, onSubmit, children }: { titulo: string; fechar: () => void; onSubmit: (e: FormEvent) => void; children: ReactNode }) {
   return (
-    <div className="op-fundo" onClick={(e) => { if (e.target === e.currentTarget) fechar(); }} onKeyDown={(e) => { if (e.key === "Escape") fechar(); }}>
+    <div className="op-fundo" onMouseDown={(e) => { if (e.target === e.currentTarget) fechar(); }} onKeyDown={(e) => { if (e.key === "Escape") fechar(); }}>
       <form className="op-janela" role="dialog" aria-modal="true" aria-label={titulo} onSubmit={onSubmit}>
         <div className="topo">
           <h2>{titulo}</h2>
@@ -37,6 +37,17 @@ function Duracao({ id, valor, mudar }: { id: string; valor: number; mudar: (m: n
   );
 }
 
+/** Fim da reunião aberta, em data e hora (no dia inteiro, o último dia). */
+const fimDe = (r: ReuniaoAberta) => {
+  if (r.dia_inteiro) return { fimData: somarDias(r.data, r.dias - 1), fimHora: "11:00" };
+  const fim = somarMinutos(r.data, r.hora, r.duracao);
+  return { fimData: fim.data, fimHora: fim.hora };
+};
+const rotuloPeriodo = (min: number) => {
+  const d = Math.floor(min / 1440), resto = min % 1440;
+  return [d ? `${d} ${d === 1 ? "dia" : "dias"}` : "", resto || !d ? rotuloDuracao(resto) : ""].filter(Boolean).join(" e ");
+};
+
 /** Nova reunião no Google ou, com `editar`, mudar uma que já existe. */
 export function JanelaReuniao({ data, hoje, empresas, equipe, editar, fechar, salva }: {
   data: string; hoje: string; empresas: Empresa[]; equipe: PessoaAgenda[]; editar?: ReuniaoAberta; fechar: () => void; salva: (e: Evento) => void;
@@ -44,17 +55,36 @@ export function JanelaReuniao({ data, hoje, empresas, equipe, editar, fechar, sa
   const [antes] = useState(() => separarConvidados(editar?.convidados ?? [], equipe));
   const [colegas, setColegas] = useState(antes.ids);
   const [f, setF] = useState(editar
-    ? { titulo: editar.titulo, client_id: editar.client_id ?? "", data: editar.data, hora: editar.hora, duracao: editar.duracao, convidados: antes.resto.join(", "), descricao: editar.descricao, meet: editar.meet }
-    : { titulo: "", client_id: "", data, hora: "10:00", duracao: 30, convidados: "", descricao: "", meet: true });
+    ? { titulo: editar.titulo, client_id: editar.client_id ?? "", data: editar.data, hora: editar.hora || "10:00", ...fimDe(editar), diaInteiro: editar.dia_inteiro, convidados: antes.resto.join(", "), descricao: editar.descricao, meet: editar.meet }
+    : { titulo: "", client_id: "", data, hora: "10:00", fimData: data, fimHora: "10:30", diaInteiro: false, convidados: "", descricao: "", meet: true });
   const [erro, setErro] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((x) => ({ ...x, [k]: v }));
-  const diaInteiro = editar?.dia_inteiro === true;
+  // Mudar o começo leva o fim junto, com a mesma duração.
+  const [duracao, setDuracao] = useState(() => minutosEntre(f.data, f.hora, f.fimData, f.fimHora));
+  function comeco(k: "data" | "hora", v: string) {
+    const n = { ...f, [k]: v };
+    if (isData(n.data) && n.hora) { const fim = somarMinutos(n.data, n.hora, duracao); n.fimData = fim.data; n.fimHora = fim.hora; }
+    setF(n);
+  }
+  function fim(k: "fimData" | "fimHora", v: string) {
+    const n = { ...f, [k]: v };
+    const min = minutosEntre(n.data, n.hora, n.fimData, n.fimHora);
+    if (min > 0) setDuracao(min);
+    setF(n);
+  }
+  const min = minutosEntre(f.data, f.hora, f.fimData, f.fimHora);
+  const dias = diasEntre(f.data, f.fimData) + 1;
 
   async function salvar(ev: FormEvent) {
     ev.preventDefault();
+    if (!(f.diaInteiro ? dias >= 1 : min >= 5)) { setErro(f.diaInteiro ? "O último dia precisa ser igual ou depois do primeiro." : "O fim precisa ser depois do começo."); return; }
     setErro(null); setSalvando(true);
-    const corpo = JSON.stringify({ ...f, convidados: juntarConvidados(f.convidados, colegas, equipe, editar?.convidados), client_id: f.client_id || null, ...(diaInteiro && { dia_inteiro: true }) });
+    const corpo = JSON.stringify({
+      titulo: f.titulo, client_id: f.client_id || null, data: f.data, descricao: f.descricao, meet: f.meet,
+      ...(f.diaInteiro ? { dia_inteiro: true, dias } : { hora: f.hora, duracao: min }),
+      convidados: juntarConvidados(f.convidados, colegas, equipe, editar?.convidados),
+    });
     try {
       const j = editar ? await api(`/api/agenda/eventos/${encodeURIComponent(editar.id)}`, { method: "PATCH", body: corpo }) : await api("/api/agenda/eventos", { method: "POST", body: corpo });
       salva(j.evento as Evento);
@@ -70,23 +100,36 @@ export function JanelaReuniao({ data, hoje, empresas, equipe, editar, fechar, sa
       </div>
       <div className="grade">
         <div className="field">
-          <label htmlFor="ag-cli">Empresa (opcional)</label>
-          <select id="ag-cli" value={f.client_id} onChange={(e) => set("client_id", e.target.value)}>
-            <option value="">Nenhuma</option>
-            {empresas.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
-          </select>
+          <label htmlFor="ag-data">{f.diaInteiro ? "Primeiro dia" : "Começa em"}</label>
+          <input id="ag-data" type="date" max="2099-12-31" min={editar ? undefined : hoje} value={f.data} onChange={(e) => comeco("data", e.target.value)} required />
         </div>
-        <div className="field">
-          <label htmlFor="ag-data">Data</label>
-          <input id="ag-data" type="date" min={editar ? undefined : hoje} value={f.data} onChange={(e) => set("data", e.target.value)} required />
-        </div>
-        {!diaInteiro && <>
+        {!f.diaInteiro && (
           <div className="field">
-            <label htmlFor="ag-hora">Horário</label>
-            <input id="ag-hora" type="time" step={300} value={f.hora} onChange={(e) => set("hora", e.target.value)} required />
+            <label htmlFor="ag-hora">Às</label>
+            <input id="ag-hora" type="time" value={f.hora} onChange={(e) => comeco("hora", e.target.value)} required />
           </div>
-          <Duracao id="ag-dur" valor={f.duracao} mudar={(m) => set("duracao", m)} />
-        </>}
+        )}
+        <div className="field">
+          <label htmlFor="ag-fimd">{f.diaInteiro ? "Último dia" : "Termina em"}</label>
+          <input id="ag-fimd" type="date" max="2099-12-31" min={isData(f.data) ? f.data : undefined} value={f.fimData} onChange={(e) => fim("fimData", e.target.value)} required />
+        </div>
+        {!f.diaInteiro && (
+          <div className="field">
+            <label htmlFor="ag-fimh">Até as</label>
+            <input id="ag-fimh" type="time" value={f.fimHora} onChange={(e) => fim("fimHora", e.target.value)} required />
+          </div>
+        )}
+      </div>
+      <div className="ag-periodo">
+        <label className="small op-check ag-check"><input type="checkbox" checked={f.diaInteiro} onChange={(e) => set("diaInteiro", e.target.checked)} /> Dia inteiro</label>
+        <span className="small muted" aria-live="polite">{f.diaInteiro ? (dias >= 1 ? `${dias} ${dias === 1 ? "dia" : "dias"}` : "") : min > 0 ? `Duração: ${rotuloPeriodo(min)}` : ""}</span>
+      </div>
+      <div className="field">
+        <label htmlFor="ag-cli">Empresa (opcional)</label>
+        <select id="ag-cli" value={f.client_id} onChange={(e) => set("client_id", e.target.value)}>
+          <option value="">Nenhuma</option>
+          {empresas.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
+        </select>
       </div>
       <EquipeNaReuniao equipe={equipe} ids={colegas} mudar={setColegas}>
         {colegas.length > 0 && <span className="small muted">Entra na agenda e recebe o convite em {equipe.filter((p) => colegas.includes(p.id)).map((p) => p.convite).join(", ")}.</span>}
@@ -101,8 +144,8 @@ export function JanelaReuniao({ data, hoje, empresas, equipe, editar, fechar, sa
         <textarea id="ag-desc" rows={3} value={f.descricao} onChange={(e) => set("descricao", e.target.value)} placeholder="Assuntos, números para levar, combinados…" />
       </div>
       <label className="small op-check ag-check"><input type="checkbox" checked={f.meet} onChange={(e) => set("meet", e.target.checked)} /> {editar?.meet ? "Manter o link do Google Meet" : "Criar link do Google Meet"}</label>
-      {erro && <div className="op-erro" role="alert">{erro}</div>}
       <div className="op-rodape">
+        {erro && <div className="op-erro" role="alert">{erro}</div>}
         <button type="submit" className="btn btn-orange" disabled={salvando}>{salvando ? "Salvando…" : editar ? "Salvar" : "Criar reunião"}</button>
         <button type="button" className="btn btn-ghost" onClick={fechar}>Cancelar</button>
       </div>
@@ -138,7 +181,7 @@ export function JanelaConsultoria({ item, fechar, salva }: { item: ItemAgenda; f
       <div className="grade">
         <div className="field">
           <label htmlFor="con-data">Data</label>
-          <input id="con-data" type="date" value={f.data} onChange={(e) => setF({ ...f, data: e.target.value })} required />
+          <input id="con-data" type="date" max="2099-12-31" value={f.data} onChange={(e) => setF({ ...f, data: e.target.value })} required />
         </div>
         <div className="field">
           <label htmlFor="con-hora">Horário</label>
@@ -149,8 +192,8 @@ export function JanelaConsultoria({ item, fechar, salva }: { item: ItemAgenda; f
       <p className="small muted" style={{ margin: 0 }}>
         O cliente não recebe mensagem agora: avise você no WhatsApp. {item.meet ? "O link do Meet continua o mesmo. " : ""}A confirmação e o lembrete automáticos seguem o horário novo. Se ele recebeu convite por e-mail, o Google avisa a mudança.
       </p>
-      {erro && <div className="op-erro" role="alert">{erro}</div>}
       <div className="op-rodape">
+        {erro && <div className="op-erro" role="alert">{erro}</div>}
         <button type="submit" className="btn btn-orange" disabled={salvando}>{salvando ? "Salvando…" : "Salvar"}</button>
         <button type="button" className="btn btn-ghost" onClick={fechar}>Cancelar</button>
       </div>
@@ -201,8 +244,8 @@ export function JanelaExcluir({ item, fechar, feita }: { item: ItemAgenda; fecha
     <Janela titulo="Excluir da agenda?" fechar={fechar} onSubmit={(e) => e.preventDefault()}>
       <p style={{ margin: 0, fontWeight: 700 }}>{item.titulo} · {dataBr(item.dia)}{item.inicio ? ` às ${item.inicio}` : ""}</p>
       <p className="small muted" style={{ margin: 0 }}>{texto}</p>
-      {erro && <div className="op-erro" role="alert">{erro}</div>}
       <div className="op-rodape">
+        {erro && <div className="op-erro" role="alert">{erro}</div>}
         {opcoes.map((o) => <button key={o.rotulo} type="button" className="btn btn-danger" disabled={indo !== null} onClick={() => void excluir(o)}>{indo === o.rotulo ? "Excluindo…" : o.rotulo}</button>)}
         <button type="button" className="btn btn-ghost" onClick={fechar} autoFocus>Voltar</button>
       </div>
