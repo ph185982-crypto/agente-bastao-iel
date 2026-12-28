@@ -690,17 +690,21 @@ details.avancado[open] > summary { margin-bottom: 12px; }
 .com-embutido { display: flex; flex-direction: column; gap: 10px; height: calc(100dvh - 64px); min-height: 520px; }
 .com-topo { display: flex; align-items: center; gap: 10px; justify-content: space-between; }
 .com-topo h1 { margin: 0; font-size: 20px; }
-.com-nova-aba { flex-shrink: 0; text-decoration: none; font-weight: 800; }
 .com-quadro { position: relative; flex: 1; min-height: 0; border: 1px solid var(--glass-border); border-radius: var(--radius); overflow: hidden; background: var(--bg); box-shadow: var(--shadow); }
 .com-embutido:has(.com-nativa) { height: auto; min-height: 0; }
 .com-nativa { min-width: 0; }
 .com-quadro iframe { display: block; width: 100%; height: 100%; border: 0; background: transparent; }
+/* Tela cheia: sem título, borda nem cantos; vai de ponta a ponta ao lado do menu. */
+.main:has(.com-cheio) { padding: 0; }
+.com-cheio { height: 100dvh; gap: 0; }
+.com-cheio .com-quadro { border: 0; border-radius: 0; box-shadow: none; background: transparent; }
 .com-carregando { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); padding: 4px 14px; border-radius: var(--radius-pill); background: var(--glass); border: 1px solid var(--glass-border); }
 @media (max-width: 760px) {
   .com-embutido { height: calc(100dvh - 120px); min-height: 420px; }
-  .com-nova-aba { display: none; }
   .com-quadro { border-radius: var(--radius-md); }
+  .com-cheio .com-quadro { border-radius: 0; }
 }
+@media (max-width: 899px) { .shell:has(.com-cheio) { display: flow-root; } .com-cheio { height: calc(100dvh - 78px); margin-top: 8px; } }
 
 /* Financeiro: escolha Empresa | Pessoal no topo */
 .tabs.fin-escopo { margin: 0; }

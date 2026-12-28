@@ -49,3 +49,12 @@ test("só a própria Central emoldura suas páginas (nada de DENY, que bloqueava
   assert.match(cfg, /frame-ancestors 'self'/);
   assert.doesNotMatch(cfg, /value: "DENY"/);
 });
+
+test("Comercial ocupa a tela toda: sem barra de título, borda nem cantos em volta do quadro", () => {
+  const tela = readFileSync(new URL("../src/components/comercial/ComercialEmbutido.tsx", import.meta.url), "utf8");
+  const css = readFileSync(new URL("../src/app/globals.css", import.meta.url), "utf8");
+  assert.match(tela, /com-embutido com-cheio/);
+  assert.doesNotMatch(tela, /com-topo/);
+  assert.match(css, /\.main:has\(\.com-cheio\) \{ padding: 0; \}/);
+  assert.match(css, /\.com-cheio \.com-quadro \{ border: 0; border-radius: 0; box-shadow: none;/);
+});
