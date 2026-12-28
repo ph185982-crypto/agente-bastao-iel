@@ -1397,3 +1397,20 @@ create table if not exists avanteza.apresentacao_arquivos (
   dados text not null,
   criado_em timestamptz not null default now()
 );
+
+-- Metodologia → Reuniões gravadas (2026-12): o vídeo e as anotações ficam no Google Drive; aqui só o título, o dia e os
+-- identificadores dos arquivos. Quem abre depende do compartilhamento do próprio Drive.
+create table if not exists avanteza.metodo_gravacoes (
+  id uuid primary key default gen_random_uuid(),
+  titulo text not null,
+  dia date not null,
+  video_id text,
+  anotacoes_id text,
+  criada_por text not null,
+  criada_em timestamptz not null default now(),
+  check (video_id is not null or anotacoes_id is not null)
+);
+
+-- Cliente cancelado (2026-12): sai das telas e do Portal (active = false), nada é apagado. Reativar limpa os dois campos.
+alter table avanteza.clients add column if not exists cancelado_em timestamptz;
+alter table avanteza.clients add column if not exists cancelado_motivo text;

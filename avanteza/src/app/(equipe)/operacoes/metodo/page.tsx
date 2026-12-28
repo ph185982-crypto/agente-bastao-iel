@@ -8,9 +8,11 @@ import { requireUser } from "@/lib/auth";
 import { marcaDe, urlMarca } from "@/lib/marcas";
 import { PageHeader } from "@/components/shell/GlassCard";
 import { DesfazerCheckin } from "@/components/operacoes/metodo/DesfazerCheckin";
+import { Gravacoes } from "@/components/operacoes/metodo/Gravacoes";
 import { ImportarAulas } from "@/components/operacoes/metodo/ImportarAulas";
 import { podeAdministrarMetodo, podeEstudarMetodo, podeVerMetodo } from "@/lib/metodo/acesso";
 import { conclusoesDaEquipe, proximaAula, trilhaDaPessoa, type AulaTrilha } from "@/lib/metodo/aulas";
+import { listarGravacoes } from "@/lib/metodo/gravacoes";
 import { AVISO_BANCO, faltaAtualizarBanco } from "@/lib/operacoes/banco";
 import { TZ } from "@/lib/dates";
 import "@/components/operacoes/operacoes.css";
@@ -29,8 +31,8 @@ export default async function Metodologia({ searchParams }: { searchParams: Prom
   const admin = podeAdministrarMetodo(sess);
   const marca = podeEstudarMetodo(sess);
   const { feita } = await searchParams;
-  let trilha: AulaTrilha[] = []; let time: Awaited<ReturnType<typeof conclusoesDaEquipe>> = null; let aviso: string | null = null;
-  try { [trilha, time] = await Promise.all([trilhaDaPessoa(sess), conclusoesDaEquipe(sess)]); }
+  let trilha: AulaTrilha[] = []; let time: Awaited<ReturnType<typeof conclusoesDaEquipe>> = null; let gravacoes: Awaited<ReturnType<typeof listarGravacoes>> = []; let aviso: string | null = null;
+  try { [trilha, time, gravacoes] = await Promise.all([trilhaDaPessoa(sess), conclusoesDaEquipe(sess), listarGravacoes(sess)]); }
   catch (e) { if (!faltaAtualizarBanco(e)) throw e; aviso = AVISO_BANCO; }
 
   const total = trilha.length;
@@ -41,6 +43,7 @@ export default async function Metodologia({ searchParams }: { searchParams: Prom
   return (
     <div className="op-tela">
       <PageHeader title="Metodologia" actions={admin && !aviso ? <ImportarAulas /> : undefined} />
+      {!aviso && (admin || gravacoes.length > 0) && !total && <Gravacoes itens={gravacoes} admin={admin} />}
       {aviso ? <div className="notice" role="status">{aviso}</div>
         : !total ? <div className="empty">Nenhuma aula por aqui ainda.</div>
         : (
@@ -64,6 +67,7 @@ export default async function Metodologia({ searchParams }: { searchParams: Prom
                 {proxima && <Link className="btn btn-orange" href={abrir(proxima)}>{verbo(proxima)} aula {proxima.numero}</Link>}
               </section>
             )}
+            {(admin || gravacoes.length > 0) && <Gravacoes itens={gravacoes} admin={admin} />}
             <ol className="mt-trilha" aria-label="Aulas">
               {trilha.map((a) => {
                 const quem = time?.conclusoes.filter((c) => c.aula_id === a.id) ?? [];
