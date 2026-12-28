@@ -113,9 +113,12 @@ async function chamar<T>(userEmail: string, caminho: (agenda: string) => string,
   const { token, agenda } = await tokenDeAcesso(userEmail);
   const res = await fetch(`${API}${caminho(encodeURIComponent(agenda))}`, { ...init, headers: { authorization: `Bearer ${token}`, "content-type": "application/json", ...(init?.headers ?? {}) } });
   if (res.status === 204) return {} as T;
-  const j = (await res.json().catch(() => ({}))) as T & { error?: { message?: string; code?: number } };
+  const j = (await res.json().catch(() => ({}))) as T & { error?: { message?: string; code?: number; errors?: { reason?: string }[] } };
   if (!res.ok) {
+    const motivo = j.error?.errors?.[0]?.reason ?? "sem motivo";
+    console.error(`[agenda] Google recusou ${init?.method ?? "GET"}: ${res.status} ${motivo}`); // sem título, e-mail nem token
     if (res.status === 401) { tokens.delete(userEmail.toLowerCase()); throw new Error("O Google pediu nova autorização. Tente de novo."); }
+    if (res.status === 429 || /rateLimit|quota/i.test(motivo)) throw new Error("O Google está recebendo pedidos demais. Tente de novo em um minuto.");
     if (res.status === 403) throw new Error("O Google negou o acesso à agenda. Desconecte e conecte de novo, marcando a permissão da agenda.");
     if (res.status === 404 || res.status === 410) throw new Error("Esse evento não existe mais no Google Agenda.");
     throw new Error(`O Google Agenda recusou (${j.error?.message ?? res.status}).`);
@@ -160,14 +163,15 @@ export async function lerReuniao(userEmail: string, eventoId: string): Promise<R
 }
 
 /** Edita a reunião (na que se repete, só aquele dia). Com convidados, o Google avisa a mudança. */
-export async function editarReuniao(userEmail: string, eventoId: string, r: Reuniao, o: { diaInteiro: boolean }): Promise<Evento> {
+export async function editarReuniao(userEmail: string, eventoId: string, r: Reuniao): Promise<Evento> {
   const atual = await abrirEvento(userEmail, eventoId);
   const antes = paraEvento(atual);
   if (!antes) throw new Error("Esse evento não existe mais no Google Agenda.");
   if (!antes.meu) throw new Error("Só quem criou a reunião pode mudar. Peça a quem convidou você.");
   if (r.client_id && !(await rawQuery("select 1 from avanteza.clients where id = $1", [r.client_id])).length) throw new Error("Empresa não encontrada.");
-  const corpo = corpoDaEdicao(atual, r, { diaInteiro: o.diaInteiro, requestId: randomUUID() });
-  const q = new URLSearchParams({ sendUpdates: corpo.attendees ? "all" : "none", ...("conferenceData" in corpo && { conferenceDataVersion: "1" }) });
+  const corpo = corpoDaEdicao(atual, r, randomUUID());
+  if (!Object.keys(corpo).length) return antes; // nada mudou
+  const q = new URLSearchParams({ sendUpdates: r.convidados.length || antes.convidados ? "all" : "none", ...("conferenceData" in corpo && { conferenceDataVersion: "1" }) });
   const ev = paraEvento(await chamar<GEvento>(userEmail, (a) => `/calendars/${a}/events/${encodeURIComponent(eventoId)}?${q}`, { method: "PATCH", body: JSON.stringify(corpo) }));
   if (!ev) throw new Error("O Google não confirmou a mudança.");
   await audit(userEmail, "reuniao_editada", r.client_id, { evento: ev.id, titulo: ev.titulo, dia: ev.dia, hora: ev.inicio, convidados: r.convidados.length });
