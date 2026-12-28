@@ -28,6 +28,7 @@ test('acesso protegido: OIDC válido passa nas rotas do worker e da coleta; em o
     const t = jwt();
     assert.strictEqual(await chama('/api/videos/worker/proximo', t), 200);
     assert.strictEqual(await chama('/api/reciclagem/coletar', t), 200);
+    assert.strictEqual(await chama('/api/top/piloto/rodada', jwt('piloto.yml')), 200);
     assert.strictEqual(await chama('/api/videos/worker/pexels?query=x', t), 200);
     assert.strictEqual(await chama('/api/videos', t), 401, 'rota do app não aceita OIDC');
     assert.strictEqual(await chama('/api/studio/c_1/decidir', t), 401);
