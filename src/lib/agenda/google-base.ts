@@ -29,7 +29,14 @@ export interface Evento {
   local: string | null;
   convidados: number;
   client_id: string | null;
-  meu: boolean; // criado por quem está vendo (pode cancelar)
+  meu: boolean; // criado por quem está vendo (pode editar e cancelar)
+  serie?: string; // evento que se repete: id da série no Google
+}
+
+/** Reunião aberta para editar. */
+export interface ReuniaoAberta {
+  id: string; titulo: string; data: string; hora: string; duracao: number; dia_inteiro: boolean;
+  descricao: string; convidados: string[]; meet: boolean; client_id: string | null; repete: boolean; meu: boolean;
 }
 
 const DATA = /^\d{4}-\d{2}-\d{2}$/;
@@ -94,10 +101,10 @@ function local(dt: string): { dia: string; hora: string } {
   return { dia: `${v("year")}-${v("month")}-${v("day")}`, hora: `${v("hour")}:${v("minute")}` };
 }
 
-type GEvento = {
-  id?: string; status?: string; summary?: string; htmlLink?: string; hangoutLink?: string; location?: string;
+export type GEvento = {
+  id?: string; status?: string; summary?: string; description?: string; recurringEventId?: string; htmlLink?: string; hangoutLink?: string; location?: string;
   start?: { date?: string; dateTime?: string }; end?: { date?: string; dateTime?: string };
-  attendees?: unknown[]; organizer?: { self?: boolean }; creator?: { self?: boolean };
+  attendees?: { email?: string; self?: boolean; organizer?: boolean; resource?: boolean }[]; organizer?: { self?: boolean }; creator?: { self?: boolean };
   conferenceData?: { entryPoints?: { entryPointType?: string; uri?: string }[] };
   extendedProperties?: { private?: Record<string, string> };
 };
@@ -111,6 +118,7 @@ export function paraEvento(g: GEvento): Evento | null {
     convidados: Array.isArray(g.attendees) ? g.attendees.length : 0,
     client_id: g.extendedProperties?.private?.avz_client_id ?? null,
     meu: Boolean(g.organizer?.self ?? g.creator?.self),
+    ...(g.recurringEventId && { serie: g.recurringEventId }),
   };
   if (g.start?.dateTime) {
     const i = local(g.start.dateTime);
@@ -119,6 +127,45 @@ export function paraEvento(g: GEvento): Evento | null {
   }
   if (g.start?.date) return { ...base, dia: g.start.date, inicio: null, fim: null };
   return null;
+}
+
+/** Quem foi convidado, sem o dono da agenda, o organizador e as salas. */
+const convidadosDe = (g: GEvento) => (g.attendees ?? []).filter((a) => a.email && !a.self && !a.organizer && !a.resource);
+
+/** Evento do Google → campos da janela "Editar reunião". */
+export function paraEdicao(g: GEvento): ReuniaoAberta | null {
+  const e = paraEvento(g);
+  if (!e) return null;
+  const ini = g.start?.dateTime, fim = g.end?.dateTime;
+  return {
+    id: e.id, titulo: g.summary?.trim() ?? "", data: e.dia, hora: e.inicio ?? "", dia_inteiro: !e.inicio,
+    duracao: ini && fim ? Math.round((Date.parse(fim) - Date.parse(ini)) / 60_000) : 30,
+    descricao: g.description ?? "", convidados: convidadosDe(g).map((a) => a.email!.toLowerCase()), meet: Boolean(e.meet),
+    client_id: e.client_id, repete: Boolean(e.serie), meu: e.meu,
+  };
+}
+
+/**
+ * Corpo do PATCH da edição. Só mexe no que a janela mostra: quem já respondeu ao convite continua com a resposta, o Meet
+ * que existe é mantido e o evento de dia inteiro continua com a mesma quantidade de dias.
+ */
+export function corpoDaEdicao(g: GEvento, r: Reuniao, o: { diaInteiro: boolean; requestId: string }): Record<string, unknown> {
+  const fim = somarMinutos(r.data, r.hora, r.duracao);
+  const dias = g.start?.date && g.end?.date ? Math.max(1, Math.round((Date.parse(g.end.date) - Date.parse(g.start.date)) / 86_400_000)) : 1;
+  const depois = new Date(Date.parse(`${r.data}T12:00:00Z`) + dias * 86_400_000).toISOString().slice(0, 10);
+  const antes = convidadosDe(g);
+  const fixos = (g.attendees ?? []).filter((a) => !antes.includes(a));
+  const temMeet = Boolean(paraEvento(g)?.meet);
+  return {
+    summary: r.titulo,
+    description: r.descricao ?? "",
+    start: o.diaInteiro ? { date: r.data, dateTime: null, timeZone: null } : { dateTime: `${r.data}T${r.hora}:00`, timeZone: FUSO, date: null },
+    end: o.diaInteiro ? { date: depois, dateTime: null, timeZone: null } : { dateTime: `${fim.data}T${fim.hora}:00`, timeZone: FUSO, date: null },
+    ...((antes.length || r.convidados.length) && { attendees: [...fixos, ...r.convidados.map((email) => antes.find((a) => a.email!.toLowerCase() === email) ?? { email })] }),
+    ...(r.meet && !temMeet && { conferenceData: { createRequest: { requestId: o.requestId, conferenceSolutionKey: { type: "hangoutsMeet" } } } }),
+    ...(!r.meet && temMeet && { conferenceData: null }),
+    extendedProperties: { private: { avz_client_id: r.client_id } },
+  };
 }
 
 /** Segunda-feira da semana de `dia`. */

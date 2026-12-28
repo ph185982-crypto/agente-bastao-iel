@@ -55,6 +55,8 @@ function definicoes(sess: Session): Def[] {
         { href: "/central", label: "Início", exact: true, vis: (s) => !podeVerDashboards(s) },
       ],
     },
+    // 28/12 (pedido do dono): a Agenda saiu de dentro de Operações e do Comercial e virou item próprio.
+    { id: "agenda", label: "Agenda", icon: "calendar", bloco: 1, abas: [{ href: "/agenda", label: "Agenda", vis: motor, tambem: ["/operacoes/agenda"] }] },
     {
       id: "marketing", label: "Marketing", icon: "megaphone", bloco: 2, vis: (s) => Boolean(departamento("marketing", s)),
       abas: [
@@ -73,7 +75,6 @@ function definicoes(sess: Session): Def[] {
         // acessos na página de cada cliente. Hoje, relatórios, alertas, auditoria, aprovações, entregas e rotinas saíram do
         // menu; os endereços continuam no ar.
         { href: "/operacoes/quadro", icon: "grid", label: "Quadro", vis: motor, tambem: ["/operacoes"] },
-        { href: "/operacoes/agenda", icon: "calendar", label: "Agenda", vis: motor },
         { href: "/operacoes/email", icon: "mail", label: "E-mail", vis: (s) => motor(s) && s.role !== "reviewer" },
         { href: "/operacoes/carteira", icon: "users", label: "Clientes", vis: motor, tambem: ["/clientes", "/operacoes/canais", "/operacoes/relatorios", "/operacoes/entregas", "/operacoes/onboarding", "/relatorios", "/alertas", "/auditoria", "/aprovacoes"] },
         { href: "/operacoes/acessos", icon: "lock", label: "Acessos", vis: (s) => motor(s) && s.role !== "reviewer" },

@@ -1,5 +1,5 @@
 // Agenda integrada (09/12/2026): a semana do Google Agenda + reuniões semanais de cada cliente + ligações que a IA (Júlia)
-// marcou no Vendedor IA, numa tela só (Operações → Agenda e Comercial → Calendário). Parte pura: sem banco nem rede.
+// marcou no Vendedor IA, numa tela só (/agenda, no menu principal). Parte pura: sem banco nem rede.
 // Fuso fixo de São Paulo (-03:00, sem horário de verão).
 import { FUSO, OFFSET, somarMinutos, type Evento } from "./google-base";
 
@@ -13,6 +13,11 @@ export interface ItemAgenda extends Evento {
   /** Ligação: card do funil no Comercial e dados do lead. */
   card?: string | null;
   telefone?: string | null;
+  /** Consultoria: oportunidade do cliente dentro do Comercial da Central (sem oportunidade ainda: o card dele no funil). */
+  oportunidade?: string | null;
+  /** Consultoria: nome do cliente (para editar) e se é consultoria ou ligação. */
+  nome?: string;
+  tipo?: "consultoria" | "ligacao";
   /** Já está no Google (evento sincronizado): a cópia do Google não aparece de novo. */
   google_id?: string | null;
 }
@@ -38,6 +43,8 @@ export interface ReuniaoSemanal {
   sincronizado_em: string | null;
   sincronizado_hash: string | null;
   erro: string | null;
+  /** Dias (AAAA-MM-DD) em que a reunião não acontece. */
+  puladas?: string[];
 }
 
 export interface DadosSemanal { client_id: string; dia_semana: number; hora: string; duracao: number; ativo: boolean; convidar_cliente: boolean }
@@ -60,7 +67,7 @@ export const diaDaSemana = (segunda: string, diaIso: number) =>
 
 /** Ocorrências das reuniões semanais ativas na semana vista (uma por cliente). */
 export function ocorrenciasDaSemana(semanais: ReuniaoSemanal[], segunda: string): ItemAgenda[] {
-  return semanais.filter((s) => s.ativo).map((s) => {
+  return semanais.filter((s) => s.ativo && !s.puladas?.includes(diaDaSemana(segunda, s.dia_semana))).map((s) => {
     const dia = diaDaSemana(segunda, s.dia_semana);
     const fim = somarMinutos(dia, s.hora, s.duracao);
     return {
@@ -90,7 +97,7 @@ export function corpoSemanal(s: ReuniaoSemanal, hoje: string, requestId: string)
   const fim = somarMinutos(dia, s.hora, s.duracao);
   const corpo: Record<string, unknown> = {
     summary: `Reunião semanal — ${s.cliente}`,
-    description: "Reunião semanal com o cliente. Criada pela Central Avanteza (Operações → Agenda); mude o dia e o horário por lá.",
+    description: "Reunião semanal com o cliente. Criada pela Central Avanteza (Agenda); mude o dia e o horário por lá.",
     start: { dateTime: `${dia}T${s.hora}:00`, timeZone: FUSO },
     end: { dateTime: `${fim.data}T${fim.hora}:00`, timeZone: FUSO },
     recurrence: [`RRULE:FREQ=WEEKLY;BYDAY=${RRULE_DIA[s.dia_semana - 1]}`],
@@ -114,6 +121,7 @@ export interface LigacaoIA {
   telefone: string | null;
   faturamento: number | null;
   card: string | null; // caminho do card no Comercial (/comercial/funil?lead=…)
+  oportunidade?: string | null; // caminho da oportunidade (/comercial/oportunidades?funil=…&abrir=…)
   no_google: boolean; // o próprio Vendedor IA já pôs no Google (não duplicar)
   meet: string | null;
   /** consultoria gratuita (09/12: videochamada de 45 min, com Meet) ou ligação (as antigas). */
@@ -131,13 +139,31 @@ function localDe(iso: string): { dia: string; hora: string } {
 export const tituloLigacao = (l: Pick<LigacaoIA, "nome" | "empresa" | "tipo">) =>
   `${l.tipo === "consultoria" ? "Consultoria gratuita" : "Ligação"}: ${l.nome}${l.empresa ? ` – ${l.empresa}` : ""}`;
 
+/** /agenda com a semana e o aviso do Google que vieram no endereço antigo. */
+export function enderecoDaAgenda(sp: { semana?: string; google?: string }): string {
+  const q = new URLSearchParams({ ...(sp.semana && { semana: sp.semana }), ...(sp.google && { google: sp.google }) }).toString();
+  return q ? `/agenda?${q}` : "/agenda";
+}
+
+/** Tela do Comercial aberta dentro da Central, com o menu (o quadro de /comercial). */
+export const noComercial = (caminho: string) => `/comercial?${new URLSearchParams({ aba: "funil", ir: caminho })}`;
+
+/** Endereço aceito em `ir`: só a oportunidade ou o card do funil, no próprio Comercial. */
+export const caminhoDoComercial = (ir: unknown): string | null =>
+  typeof ir === "string" && ir.length <= 300 && /^\/comercial\/(oportunidades|funil)\?[\w=&%.+-]+$/.test(ir) ? ir : null;
+
+/** Nome da ocorrência de um evento semanal no Google (id da série + início em UTC). */
+export const idDaOcorrencia = (serie: string, dia: string, hora: string) =>
+  `${serie}_${new Date(`${dia}T${hora}:00${OFFSET}`).toISOString().replace(/[-:]|\.\d{3}/g, "")}`;
+
 export function itemDaLigacao(l: LigacaoIA, central: string): ItemAgenda | null {
   if (l.status === "CANCELLED") return null;
   const i = localDe(l.inicio); const f = localDe(l.fim);
   return {
     id: `ligacao-${l.id}`, titulo: tituloLigacao(l), dia: i.dia, inicio: i.hora, fim: f.dia === i.dia ? f.hora : null,
     meet: l.meet, link: null, local: null, convidados: 0, client_id: null, meu: false, fonte: "ligacao",
-    card: l.card ? `${central}${l.card}` : null, telefone: l.telefone,
+    card: l.card ? `${central}${l.card}` : null, telefone: l.telefone, nome: l.nome, tipo: l.tipo ?? "ligacao",
+    oportunidade: l.oportunidade || l.card ? noComercial((l.oportunidade || l.card)!) : null,
   };
 }
 

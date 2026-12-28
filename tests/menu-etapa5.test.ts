@@ -14,11 +14,11 @@ const dono: Session = { email: "dono@avanteza.com.br", role: "admin", apps: [], 
 const operador: Session = { email: "op@avanteza.com.br", role: "operador", apps: [], name: "Op" };
 const ler = (f: string) => readFileSync(new URL(`../${f}`, import.meta.url), "utf8");
 
-test("operador: só Operações, com as telas que ele abre", () => {
+test("operador: Agenda e Operações, com as telas que ele abre", () => {
   const areas = areasVisiveis(operador);
-  assert.deepEqual(areas.map((a) => a.label), ["Operações"]);
+  assert.deepEqual(areas.map((a) => a.label), ["Agenda", "Operações"]);
   assert.deepEqual(areas.map((a) => a.abas.map((x) => x.href)), [
-    ["/operacoes/quadro", "/operacoes/agenda", "/operacoes/email", "/operacoes/carteira", "/operacoes/acessos", "/operacoes/metodo", "/operacoes/ferramentas"]]);
+    ["/agenda"], ["/operacoes/quadro", "/operacoes/email", "/operacoes/carteira", "/operacoes/acessos", "/operacoes/metodo", "/operacoes/ferramentas"]]);
   assert.ok(!paginasDoMenu(operador).some((p) => /^\/clientes|^\/aprovacoes$|playbooks|configuracoes|entregas|onboarding|capturas/.test(p.href)));
 });
 
@@ -26,7 +26,8 @@ test("a área e a aba do endereço: as telas fora do menu acendem a área certa"
   const areas = areasVisiveis(dono);
   const onde = (p: string) => { const r = areaDoCaminho(areas, p); return r ? `${r.area.label}/${r.aba.label}` : null; };
   assert.equal(onde("/operacoes"), "Operações/Quadro");
-  assert.equal(onde("/operacoes/agenda"), "Operações/Agenda");
+  assert.equal(onde("/agenda"), "Agenda/Agenda");
+  assert.equal(onde("/operacoes/agenda"), "Agenda/Agenda", "o endereço antigo acende a Agenda");
   assert.equal(onde("/operacoes/entregas/abc"), "Operações/Clientes");
   assert.equal(onde("/operacoes/capturas"), "Operações/Quadro");
   assert.equal(onde("/operacoes/quadro"), "Operações/Quadro");
@@ -46,7 +47,7 @@ test("a área e a aba do endereço: as telas fora do menu acendem a área certa"
   assert.equal(onde("/usuarios"), "Ajustes/Usuários e acessos");
   // O menu leva as telas para o AppShell (acender o item e desenhar as telas embaixo dele)
   const hoje = menuEquipe(dono).flatMap((g) => g.items).find((i) => i.label === "Operações")!;
-  assert.equal(hoje.match!.length, 7);
+  assert.equal(hoje.match!.length, 6);
   assert.doesNotMatch(ler("src/components/shell/AppShell.tsx"), /className="tabs/, "27/12: nada de faixa de abas no topo das telas");
   assert.match(ler("src/components/shell/AppShell.tsx"), /className="sb-subs"/);
   assert.match(ler("src/components/shell/AppShell.tsx"), /className="sb-subs2"/, "os grupos abrem dentro do item");
@@ -55,6 +56,7 @@ test("a área e a aba do endereço: as telas fora do menu acendem a área certa"
 test("nome no menu = título da página que ele abre", () => {
   const titulo: Record<string, [string, RegExp]> = {
     "Início": ["src/app/dashboards/page.tsx", /<PageHeader title="Início">/],
+    "Agenda": ["src/app/(equipe)/agenda/page.tsx", /<PageHeader title="Agenda">/],
     "Operações": ["src/app/(equipe)/operacoes/quadro/page.tsx", /<PageHeader title="Operações"/],
     "Clientes": ["src/app/(painel)/clientes/page.tsx", /<h1>Clientes<\/h1>|title="Clientes"/],
     "Aprovações": ["src/app/(equipe)/operacoes/aprovacoes/page.tsx", /<PageHeader title="Aprovações">/],

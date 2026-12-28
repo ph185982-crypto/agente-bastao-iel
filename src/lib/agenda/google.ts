@@ -6,7 +6,7 @@ import { randomUUID } from "node:crypto";
 import { rawQuery } from "@/lib/db/client";
 import { decrypt, encrypt } from "@/lib/crypto";
 import { appUrl, envOptional } from "@/lib/env";
-import { ESCOPOS, OFFSET, corpoDoEvento, paraEvento, type Evento, type Reuniao } from "./google-base";
+import { ESCOPOS, OFFSET, corpoDaEdicao, corpoDoEvento, paraEdicao, paraEvento, type Evento, type GEvento, type Reuniao, type ReuniaoAberta } from "./google-base";
 
 const AUTH = "https://accounts.google.com/o/oauth2/v2/auth";
 const TOKEN = "https://oauth2.googleapis.com/token";
@@ -147,11 +147,43 @@ export async function criarReuniao(userEmail: string, r: Reuniao): Promise<Event
   return ev;
 }
 
-/** Cancela (apaga) a reunião; com convidados, o Google avisa o cancelamento. */
-export async function cancelarReuniao(userEmail: string, eventoId: string): Promise<void> {
+async function abrirEvento(userEmail: string, eventoId: string): Promise<GEvento> {
   if (!/^[a-zA-Z0-9_-]{1,1024}$/.test(eventoId)) throw new Error("Evento inválido.");
-  await chamar(userEmail, (a) => `/calendars/${a}/events/${encodeURIComponent(eventoId)}?sendUpdates=all`, { method: "DELETE" });
-  await audit(userEmail, "reuniao_cancelada", null, { evento: eventoId });
+  return chamar<GEvento>(userEmail, (a) => `/calendars/${a}/events/${encodeURIComponent(eventoId)}`);
+}
+
+/** Uma reunião com os campos que a janela de edição usa. */
+export async function lerReuniao(userEmail: string, eventoId: string): Promise<ReuniaoAberta> {
+  const r = paraEdicao(await abrirEvento(userEmail, eventoId));
+  if (!r) throw new Error("Esse evento não existe mais no Google Agenda.");
+  return r;
+}
+
+/** Edita a reunião (na que se repete, só aquele dia). Com convidados, o Google avisa a mudança. */
+export async function editarReuniao(userEmail: string, eventoId: string, r: Reuniao, o: { diaInteiro: boolean }): Promise<Evento> {
+  const atual = await abrirEvento(userEmail, eventoId);
+  const antes = paraEvento(atual);
+  if (!antes) throw new Error("Esse evento não existe mais no Google Agenda.");
+  if (!antes.meu) throw new Error("Só quem criou a reunião pode mudar. Peça a quem convidou você.");
+  if (r.client_id && !(await rawQuery("select 1 from avanteza.clients where id = $1", [r.client_id])).length) throw new Error("Empresa não encontrada.");
+  const corpo = corpoDaEdicao(atual, r, { diaInteiro: o.diaInteiro, requestId: randomUUID() });
+  const q = new URLSearchParams({ sendUpdates: corpo.attendees ? "all" : "none", ...("conferenceData" in corpo && { conferenceDataVersion: "1" }) });
+  const ev = paraEvento(await chamar<GEvento>(userEmail, (a) => `/calendars/${a}/events/${encodeURIComponent(eventoId)}?${q}`, { method: "PATCH", body: JSON.stringify(corpo) }));
+  if (!ev) throw new Error("O Google não confirmou a mudança.");
+  await audit(userEmail, "reuniao_editada", r.client_id, { evento: ev.id, titulo: ev.titulo, dia: ev.dia, hora: ev.inicio, convidados: r.convidados.length });
+  return ev;
+}
+
+/**
+ * Cancela (apaga) a reunião; com convidados, o Google avisa o cancelamento. `serie`: todos os dias da que se repete.
+ * Reunião criada por outra pessoa só sai da agenda de quem pediu (ninguém é avisado).
+ */
+export async function cancelarReuniao(userEmail: string, eventoId: string, o: { serie?: boolean } = {}): Promise<void> {
+  const g = await abrirEvento(userEmail, eventoId);
+  const id = o.serie && g.recurringEventId ? g.recurringEventId : eventoId;
+  const minha = paraEvento(g)?.meu ?? true;
+  await chamar(userEmail, (a) => `/calendars/${a}/events/${encodeURIComponent(id)}?sendUpdates=${minha ? "all" : "none"}`, { method: "DELETE" });
+  await audit(userEmail, "reuniao_cancelada", null, { evento: id });
 }
 
 // ─── Operações cruas usadas pela agenda integrada (reuniões semanais, ligações da IA e livre/ocupado) ──────────────

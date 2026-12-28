@@ -16,13 +16,13 @@ export function abaDoCaminho(abas: AbaComercial[], pathname: string): AbaComerci
 
 /**
  * Comercial dentro da Central: a tela do Vendedor IA (mesmo endereço, /comercial/*) num quadro, sem sair do menu da
- * Central. Quem troca de tela é o menu lateral: ele avisa pelo EVENTO_MENU e o quadro muda sem recarregar a página. O Vendedor IA esconde o próprio menu quando está dentro do quadro.
+ * Central. `ir`: tela que abre primeiro (ex.: a oportunidade vinda da Agenda). Quem troca de tela é o menu lateral: ele avisa pelo EVENTO_MENU e o quadro muda sem recarregar a página. O Vendedor IA esconde o próprio menu quando está dentro do quadro.
  */
-export function ComercialEmbutido({ abas, inicial, children }: { abas: AbaComercial[]; inicial: string; children?: ReactNode }) {
+export function ComercialEmbutido({ abas, inicial, ir, children }: { abas: AbaComercial[]; inicial: string; ir?: string | null; children?: ReactNode }) {
   const nativa = abas.find((a) => a.id === inicial)?.nativa === true;
   const quadro = useRef<HTMLIFrameElement>(null);
   const [ativa, setAtiva] = useState(inicial);
-  const [src, setSrc] = useState(() => abas.find((a) => a.id === inicial && !a.nativa)?.caminho ?? abas.find((a) => !a.nativa)?.caminho ?? "");
+  const [src, setSrc] = useState(() => ir ?? abas.find((a) => a.id === inicial && !a.nativa)?.caminho ?? abas.find((a) => !a.nativa)?.caminho ?? "");
   const [carregando, setCarregando] = useState(true);
   const [atual, setAtual] = useState(src);
 
@@ -60,7 +60,7 @@ export function ComercialEmbutido({ abas, inicial, children }: { abas: AbaComerc
 
   useEffect(() => { setCarregando(true); }, [src]);
 
-  // Clique no menu lateral: entre telas do quadro troca aqui mesmo; Calendário (nativa) segue a navegação normal.
+  // Clique no menu lateral: entre telas do quadro troca aqui mesmo; Reunião comercial (nativa) segue a navegação normal.
   useEffect(() => {
     if (nativa) return;
     const aoEscolher = (e: Event) => {

@@ -2,6 +2,7 @@
 import type { ReactNode } from "react";
 import type { Session } from "@/lib/session";
 import { menuEquipe } from "@/lib/shell/menu";
+import { INICIO_OPERADOR } from "@/lib/operador";
 import { Foto } from "@/components/Foto";
 import { AppShell } from "./AppShell";
 import { SairButton } from "./SairButton";
@@ -20,8 +21,8 @@ export function EquipeShell({ sess, children, badges, tag, homeHref, banner }: {
 }) {
   // Páginas e ações rápidas da paleta saem do mesmo menu (mesmos papéis); o resto vem de /api/busca.
   const paginas = paginasDoMenu(sess);
-  // A marca leva ao primeiro item do menu (Início; para o operador, Hoje).
-  const inicio = homeHref ?? menuEquipe(sess)[0]?.items[0]?.href ?? "/central";
+  // A marca leva ao primeiro item do menu (Início; para o operador, o Quadro).
+  const inicio = homeHref ?? (sess.role === "operador" ? INICIO_OPERADOR : undefined) ?? menuEquipe(sess)[0]?.items[0]?.href ?? "/central";
   const rapidas = acoesRapidas(sess);
   return (
     <AppShell

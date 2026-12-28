@@ -40,9 +40,9 @@ test("isolamento: a regra da apresentação vem depois da geral no next.config",
   assert.match(ultima.headers[0].value, /^sandbox allow-scripts allow-popups; default-src 'none'/);
 });
 
-test("menu: Reunião comercial fica no Comercial, entre Calendário e Contratos", () => {
+test("menu: Reunião comercial fica no Comercial, entre Contatos e Contratos", () => {
   const abas = areasVisiveis(dono).find((a) => a.id === "comercial")!.abas;
-  assert.deepEqual(abas.slice(-3).map((a) => [a.label, a.href]), [["Calendário", "/comercial?aba=calendario"], ["Reunião comercial", "/comercial?aba=reuniao"], ["Contratos", "/comercial?aba=contratos"]]);
+  assert.deepEqual(abas.slice(-3).map((a) => [a.label, a.href]), [["Contatos", "/comercial?aba=contatos"], ["Reunião comercial", "/comercial?aba=reuniao"], ["Contratos", "/comercial?aba=contratos"]]);
 });
 
 test("acesso: ver é de quem usa o Comercial; trocar é do administrador; o link é preso ao propósito", async () => {
