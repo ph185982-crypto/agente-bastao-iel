@@ -16,7 +16,7 @@ export function abaDoCaminho(abas: AbaComercial[], pathname: string): AbaComerci
 
 /**
  * Comercial dentro da Central: a tela do Vendedor IA (mesmo endereço, /comercial/*) num quadro, sem sair do menu da
- * Central. `ir`: tela que abre primeiro (ex.: a oportunidade vinda da Agenda). Quem troca de tela é o menu lateral: ele avisa pelo EVENTO_MENU e o quadro muda sem recarregar a página. O Vendedor IA esconde o próprio menu quando está dentro do quadro.
+ * Central e sem moldura: ocupa a tela toda ao lado do menu (28/12/2026). `ir`: tela que abre primeiro (ex.: a oportunidade vinda da Agenda). Quem troca de tela é o menu lateral: ele avisa pelo EVENTO_MENU e o quadro muda sem recarregar a página. O Vendedor IA esconde o próprio menu quando está dentro do quadro.
  */
 export function ComercialEmbutido({ abas, inicial, ir, children }: { abas: AbaComercial[]; inicial: string; ir?: string | null; children?: ReactNode }) {
   const nativa = abas.find((a) => a.id === inicial)?.nativa === true;
@@ -24,7 +24,6 @@ export function ComercialEmbutido({ abas, inicial, ir, children }: { abas: AbaCo
   const [ativa, setAtiva] = useState(inicial);
   const [src, setSrc] = useState(() => ir ?? abas.find((a) => a.id === inicial && !a.nativa)?.caminho ?? abas.find((a) => !a.nativa)?.caminho ?? "");
   const [carregando, setCarregando] = useState(true);
-  const [atual, setAtual] = useState(src);
 
   const marcarNaUrl = useCallback((id: string) => {
     try { window.history.replaceState(null, "", `/comercial?aba=${encodeURIComponent(id)}`); } catch { /* sem histórico */ }
@@ -53,7 +52,6 @@ export function ComercialEmbutido({ abas, inicial, ir, children }: { abas: AbaCo
       window.location.assign(caminho + busca);
       return;
     }
-    setAtual(caminho + busca);
     const a = abaDoCaminho(abas, caminho);
     if (a && a.id !== ativa) { setAtiva(a.id); marcarNaUrl(a.id); }
   };
@@ -79,11 +77,8 @@ export function ComercialEmbutido({ abas, inicial, ir, children }: { abas: AbaCo
   const nome = abas.find((a) => a.id === ativa)?.nome ?? "Comercial";
   if (nativa) return <div className="com-embutido"><div className="com-nativa">{children}</div></div>;
   return (
-    <div className="com-embutido">
-      <div className="com-topo">
-        <h1>{nome}</h1>
-        <a className="icon-btn com-nova-aba" href={atual} target="_blank" rel="noopener" title="Abrir em nova aba" aria-label="Abrir em nova aba">↗</a>
-      </div>
+    <div className="com-embutido com-cheio">
+      <h1 className="sr-only">{nome}</h1>
       <div className="com-quadro" aria-busy={carregando}>
         {carregando && <div className="com-carregando muted small" role="status">Carregando…</div>}
         <iframe
