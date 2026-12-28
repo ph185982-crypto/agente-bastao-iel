@@ -4,6 +4,7 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import { DURACOES, diasEntre, isData, minutosEntre, somarDias, somarMinutos, type Evento, type ReuniaoAberta } from "@/lib/agenda/google-base";
 import type { ItemAgenda } from "@/lib/agenda/integrada-base";
 import { juntarConvidados, separarConvidados, type PessoaAgenda } from "@/lib/agenda/equipe-base";
+import { dataBr } from "@/lib/agenda/periodo-base";
 import { EquipeNaReuniao } from "./Equipe";
 import { api, frase } from "./api";
 
@@ -11,9 +12,8 @@ type Empresa = { id: string; nome: string; cor: number };
 
 export const rotuloDuracao = (m: number) => (m < 60 ? `${m} min` : m % 60 ? `${Math.floor(m / 60)}h${String(m % 60).padStart(2, "0")}` : `${m / 60} h`);
 const minutos = (h: string) => Number(h.slice(0, 2)) * 60 + Number(h.slice(3, 5));
-const dataBr = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
 
-function Janela({ titulo, fechar, onSubmit, children }: { titulo: string; fechar: () => void; onSubmit: (e: FormEvent) => void; children: ReactNode }) {
+export function Janela({ titulo, fechar, onSubmit, children }: { titulo: string; fechar: () => void; onSubmit: (e: FormEvent) => void; children: ReactNode }) {
   return (
     <div className="op-fundo" onMouseDown={(e) => { if (e.target === e.currentTarget) fechar(); }} onKeyDown={(e) => { if (e.key === "Escape") fechar(); }}>
       <form className="op-janela" role="dialog" aria-modal="true" aria-label={titulo} onSubmit={onSubmit}>
@@ -49,14 +49,14 @@ const rotuloPeriodo = (min: number) => {
 };
 
 /** Nova reunião no Google ou, com `editar`, mudar uma que já existe. */
-export function JanelaReuniao({ data, hoje, empresas, equipe, editar, fechar, salva }: {
-  data: string; hoje: string; empresas: Empresa[]; equipe: PessoaAgenda[]; editar?: ReuniaoAberta; fechar: () => void; salva: (e: Evento) => void;
+export function JanelaReuniao({ data, hora = "10:00", hoje, empresas, equipe, editar, fechar, salva }: {
+  data: string; hora?: string; hoje: string; empresas: Empresa[]; equipe: PessoaAgenda[]; editar?: ReuniaoAberta; fechar: () => void; salva: (e: Evento) => void;
 }) {
   const [antes] = useState(() => separarConvidados(editar?.convidados ?? [], equipe));
   const [colegas, setColegas] = useState(antes.ids);
   const [f, setF] = useState(editar
     ? { titulo: editar.titulo, client_id: editar.client_id ?? "", data: editar.data, hora: editar.hora || "10:00", ...fimDe(editar), diaInteiro: editar.dia_inteiro, convidados: antes.resto.join(", "), descricao: editar.descricao, meet: editar.meet }
-    : { titulo: "", client_id: "", data, hora: "10:00", fimData: data, fimHora: "10:30", diaInteiro: false, convidados: "", descricao: "", meet: true });
+    : { titulo: "", client_id: "", data, hora, fimData: data, fimHora: somarMinutos(data, hora, 30).hora, diaInteiro: false, convidados: "", descricao: "", meet: true });
   const [erro, setErro] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((x) => ({ ...x, [k]: v }));
@@ -153,8 +153,8 @@ export function JanelaReuniao({ data, hoje, empresas, equipe, editar, fechar, sa
   );
 }
 
-const semPrefixo = (id: string) => id.replace(/^ligacao-/, "");
-const GOOGLE_DEPOIS = " O Google recebe a mudança na próxima sincronização.";
+export const semPrefixo = (id: string) => id.replace(/^ligacao-/, "");
+export const GOOGLE_DEPOIS = " O Google recebe a mudança na próxima sincronização.";
 
 /** Consultoria (ou ligação) que a IA marcou: nome do cliente e horário. */
 export function JanelaConsultoria({ item, fechar, salva }: { item: ItemAgenda; fechar: () => void; salva: (aviso: string) => void }) {

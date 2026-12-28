@@ -1,22 +1,14 @@
 "use client";
-// Agenda integrada (/agenda): a semana com Google Agenda, reuniões semanais dos clientes
-// e consultorias da IA, com editar e excluir em todos os itens (janelas em components/agenda/JanelasAgenda.tsx), e a janela
-// "Reunião semanal" (configuração por cliente).
+// Agenda: conexão com o Google (sincronizar, desconectar) e a reunião semanal de cada cliente (janela da Agenda e ficha do
+// cliente). O quadro da agenda está em components/agenda/Quadro.tsx.
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
-import type { Evento, ReuniaoAberta } from "@/lib/agenda/google-base";
-import type { ItemAgenda } from "@/lib/agenda/integrada-base";
-import { Icon } from "@/components/shell/Icons";
-import { api, frase } from "@/components/agenda/api";
+import { api } from "@/components/agenda/api";
 import { EquipeNaReuniao } from "@/components/agenda/Equipe";
 import type { PessoaAgenda } from "@/lib/agenda/equipe-base";
-import { JanelaConsultoria, JanelaExcluir, JanelaReuniao, rotuloDuracao } from "@/components/agenda/JanelasAgenda";
+import { rotuloDuracao } from "@/components/agenda/JanelasAgenda";
 
-type Empresa = { id: string; nome: string; cor: number };
-const DIA = ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"];
-
-const rotuloDia = (d: string, i: number) => `${DIA[i]} ${d.slice(8, 10)}/${d.slice(5, 7)}`;
+export type Empresa = { id: string; nome: string; cor: number };
 
 export function BotaoDesconectar() {
   const router = useRouter();
@@ -30,7 +22,7 @@ export function BotaoDesconectar() {
   );
 }
 
-type Semanal = { id: string; client_id: string; cliente: string; dia_semana: number; hora: string; duracao: number; ativo: boolean; convidar_cliente: boolean; contato_email: string | null; erro: string | null; equipe?: string[] };
+export type Semanal = { id: string; client_id: string; cliente: string; dia_semana: number; hora: string; duracao: number; ativo: boolean; convidar_cliente: boolean; contato_email: string | null; erro: string | null; equipe?: string[] };
 
 /** "Sincronizar agora": reuniões semanais e ligações da IA → Google (idempotente). */
 export function BotaoSincronizar() {
@@ -56,110 +48,6 @@ export function BotaoSincronizar() {
 }
 
 const DIAS_LONGOS = ["segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo"];
-const dm = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
-/** "10:00–12:00", "Dia inteiro" ou, quando passa de um dia, "30/12 10:00 até 31/12 18:00". */
-const rotuloHora = (e: ItemAgenda) => e.ate
-  ? (e.inicio ? `${dm(e.dia)} ${e.inicio} até ${dm(e.ate)}${e.fim ? ` ${e.fim}` : ""}` : `Dia inteiro, até ${dm(e.ate)}`)
-  : e.inicio ? `${e.inicio}${e.fim ? `–${e.fim}` : ""}` : "Dia inteiro";
-const rotuloFonte = (e: ItemAgenda) => (e.fonte === "google" ? "Google Agenda" : e.fonte === "cliente" ? "Reunião semanal" : e.tipo === "consultoria" ? "Consultoria" : "Ligação da IA");
-
-export function Agenda({ dias, hoje, itens, empresas, leitura, podeCriar, semanais, equipe }: {
-  dias: string[]; hoje: string; itens: ItemAgenda[]; empresas: Empresa[]; leitura: boolean; podeCriar: boolean; semanais: Semanal[]; equipe: PessoaAgenda[];
-}) {
-  const router = useRouter();
-  const [nova, setNova] = useState<string | null>(null); // data pré-escolhida da nova reunião
-  const [criada, setCriada] = useState<Evento | null>(null);
-  const [semanal, setSemanal] = useState<{ client_id: string } | null>(null);
-  const [editando, setEditando] = useState<ReuniaoAberta | null>(null);
-  const [consultoria, setConsultoria] = useState<ItemAgenda | null>(null);
-  const [excluindo, setExcluindo] = useState<ItemAgenda | null>(null);
-  const [abrindo, setAbrindo] = useState<string | null>(null);
-  const [aviso, setAviso] = useState<{ txt: string; erro?: boolean } | null>(null);
-  const colegas = equipe.filter((p) => !p.eu);
-  const cor = new Map(empresas.map((e) => [e.id, e]));
-  const porDia = Object.fromEntries(dias.map((d) => [d, itens.filter((e) => e.dia <= d && d <= (e.ate ?? e.dia)).sort((a, b) => (a.inicio ?? "").localeCompare(b.inicio ?? ""))]));
-
-  const pronto = (txt: string) => { setEditando(null); setConsultoria(null); setExcluindo(null); setCriada(null); setAviso({ txt }); router.refresh(); };
-
-  async function editar(e: ItemAgenda) {
-    setAviso(null);
-    if (e.fonte === "cliente") { setSemanal({ client_id: e.client_id! }); return; }
-    if (e.fonte === "ligacao") { setConsultoria(e); return; }
-    setAbrindo(e.id);
-    try { setEditando((await api(`/api/agenda/eventos/${encodeURIComponent(e.id)}`)).reuniao as ReuniaoAberta); }
-    catch (err) { setAviso({ txt: frase(err, "Não foi possível abrir a reunião."), erro: true }); }
-    setAbrindo(null);
-  }
-
-  return (
-    <>
-      {!leitura && (
-        <div className="ag-botoes">
-          {podeCriar && <button type="button" className="btn btn-orange" onClick={() => setNova(dias.includes(hoje) ? hoje : dias[0])}>+ Nova reunião</button>}
-          <button type="button" className="btn btn-ghost" onClick={() => setSemanal({ client_id: "" })}>+ Reunião semanal de cliente</button>
-        </div>
-      )}
-      {criada && (
-        <div className="notice ok" role="status" style={{ marginTop: 12, display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-          <span>Reunião criada no seu Google Agenda: <b>{criada.titulo}</b>{criada.convidados ? ` · convite enviado a ${criada.convidados} pessoa(s)` : ""}.</span>
-          {criada.meet && <>
-            <a className="btn btn-sm" href={criada.meet} target="_blank" rel="noreferrer noopener">Abrir o Meet</a>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => navigator.clipboard?.writeText(criada.meet!)}>Copiar link do Meet</button>
-          </>}
-        </div>
-      )}
-      {aviso && <div className={aviso.erro ? "notice" : "notice ok"} role={aviso.erro ? "alert" : "status"} style={{ marginTop: 12 }}>{aviso.txt}</div>}
-      <div className="ag-semana" role="list" aria-label="Semana">
-        {dias.map((d, i) => (
-          <section key={d} role="listitem" className={`ag-dia${d === hoje ? " hoje" : ""}${d < hoje ? " passado" : ""}`} aria-label={rotuloDia(d, i)}>
-            <header>
-              <span>{rotuloDia(d, i)}</span>
-              {!leitura && podeCriar && d >= hoje && <button type="button" className="ag-mais" aria-label={`Nova reunião em ${rotuloDia(d, i)}`} onClick={() => setNova(d)}>+</button>}
-            </header>
-            {porDia[d].length === 0 && <p className="small muted vazio">Livre</p>}
-            {porDia[d].map((e) => {
-              const emp = e.client_id ? cor.get(e.client_id) : undefined;
-              const deOutra = e.fonte === "google" && !!e.donos && !e.donos.includes("Você"); // só consulta
-              return (
-                <article key={e.id} className={`ag-ev f-${e.fonte}${emp && !deOutra ? " com-cor" : ""}${deOutra ? " de-outra" : ""}`} style={emp ? ({ "--cor": emp.cor } as React.CSSProperties) : undefined}>
-                  <div className="hora">{rotuloHora(e)}<span className="fonte">{rotuloFonte(e)}</span></div>
-                  {emp && e.fonte !== "cliente" && <div className="cli">{emp.nome}</div>}
-                  <div className="tit">{e.titulo}</div>
-                  {e.donos && <div className="donos">{e.donos.join(" e ")}</div>}
-                  {e.local && <div className="small muted">{e.local}</div>}
-                  {e.telefone && <div className="small muted">{e.telefone}</div>}
-                  <div className="acoes">
-                    {e.meet && <a className="btn btn-sm" href={e.meet} target="_blank" rel="noreferrer noopener">Meet</a>}
-                    {e.fonte === "cliente" && e.client_id && <a className="btn btn-ghost btn-sm" href={`/clientes/${e.client_id}?aba=reunioes`}>Ficha e pauta</a>}
-                    {e.fonte === "ligacao" && e.oportunidade && <Link className="btn btn-ghost btn-sm" href={e.oportunidade} prefetch={false}>Oportunidade</Link>}
-                    {e.link && <a className="btn btn-ghost btn-sm" href={e.link} target="_blank" rel="noreferrer noopener">Google</a>}
-                    {!leitura && !deOutra && (
-                      <span className="mexer">
-                        {(e.fonte !== "google" || e.meu) && <button type="button" className="icon-btn" title="Editar" aria-label={`Editar ${e.titulo}`} disabled={abrindo === e.id} onClick={() => void editar(e)}><Icon name="pen" /></button>}
-                        <button type="button" className="icon-btn" title="Excluir" aria-label={`Excluir ${e.titulo}`} onClick={() => { setAviso(null); setExcluindo(e); }}><Icon name="trash" /></button>
-                      </span>
-                    )}
-                  </div>
-                </article>
-              );
-            })}
-          </section>
-        ))}
-      </div>
-      {nova && <JanelaReuniao data={nova} hoje={hoje} empresas={empresas} equipe={colegas} fechar={() => setNova(null)} salva={(e) => { setNova(null); setAviso(null); setCriada(e); router.refresh(); }} />}
-      {editando && <JanelaReuniao key={editando.id} editar={editando} data={editando.data} hoje={hoje} empresas={empresas} equipe={colegas} fechar={() => setEditando(null)} salva={(e) => pronto(`${e.titulo} foi atualizada no Google Agenda.`)} />}
-      {consultoria && <JanelaConsultoria key={consultoria.id} item={consultoria} fechar={() => setConsultoria(null)} salva={pronto} />}
-      {excluindo && <JanelaExcluir key={excluindo.id} item={excluindo} fechar={() => setExcluindo(null)} feita={pronto} />}
-      {semanal && (
-        <EditorSemanal
-          empresas={empresas} equipe={equipe} atual={semanais.find((s) => s.client_id === semanal.client_id) ?? null} clientId={semanal.client_id || null}
-          fechar={() => setSemanal(null)} salvo={() => { setSemanal(null); router.refresh(); }}
-        />
-      )}
-    </>
-  );
-}
-
 /** Configuração da reunião semanal de um cliente (Agenda e ficha do cliente). Salvar já leva para o Google. */
 export function EditorSemanal({ empresas, equipe = [], atual, clientId, fechar, salvo, embutido }: {
   empresas: Empresa[]; equipe?: PessoaAgenda[]; atual: Semanal | null; clientId: string | null; fechar?: () => void; salvo: () => void; embutido?: boolean;
