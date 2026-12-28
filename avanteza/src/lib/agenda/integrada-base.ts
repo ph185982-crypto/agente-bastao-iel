@@ -20,6 +20,8 @@ export interface ItemAgenda extends Evento {
   tipo?: "consultoria" | "ligacao";
   /** Já está no Google (evento sincronizado): a cópia do Google não aparece de novo. */
   google_id?: string | null;
+  /** De quem é, quando não é só de quem está vendo. */
+  donos?: string[];
 }
 
 export const DIAS_SEMANA = ["segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo"] as const;
@@ -45,9 +47,16 @@ export interface ReuniaoSemanal {
   erro: string | null;
   /** Dias (AAAA-MM-DD) em que a reunião não acontece. */
   puladas?: string[];
+  /** Pessoas da equipe na reunião (e-mail do login) e o e-mail do convite de cada uma, sem o responsável. */
+  equipe?: string[];
+  equipe_convites?: string[];
 }
 
-export interface DadosSemanal { client_id: string; dia_semana: number; hora: string; duracao: number; ativo: boolean; convidar_cliente: boolean }
+/** Quem o Google convida: o cliente (se ligado e com e-mail) e a equipe. */
+export const convidadosDaSemanal = (s: Pick<ReuniaoSemanal, "convidar_cliente" | "contato_email" | "equipe_convites">): string[] =>
+  [...(s.convidar_cliente && s.contato_email ? [s.contato_email] : []), ...(s.equipe_convites ?? [])];
+
+export interface DadosSemanal { client_id: string; dia_semana: number; hora: string; duracao: number; ativo: boolean; convidar_cliente: boolean; equipe?: string[] }
 
 export function validarSemanal(d: Record<string, unknown>): { ok: true; dados: DadosSemanal } | { ok: false; erro: string } {
   const client_id = String(d.client_id ?? "");
@@ -58,7 +67,9 @@ export function validarSemanal(d: Record<string, unknown>): { ok: true; dados: D
   if (!HORA.test(hora)) return { ok: false, erro: "Escolha o horário." };
   const duracao = Number(d.duracao ?? 45);
   if (!Number.isInteger(duracao) || duracao < 15 || duracao > 240) return { ok: false, erro: "Duração entre 15 min e 4 h." };
-  return { ok: true, dados: { client_id, dia_semana: dia, hora, duracao, ativo: d.ativo !== false, convidar_cliente: d.convidar_cliente === true } };
+  if (d.equipe !== undefined && (!Array.isArray(d.equipe) || d.equipe.length > 20 || d.equipe.some((e) => typeof e !== "string"))) return { ok: false, erro: "Equipe inválida." };
+  const equipe = (d.equipe as string[] | undefined)?.map((e) => e.trim().toLowerCase());
+  return { ok: true, dados: { client_id, dia_semana: dia, hora, duracao, ativo: d.ativo !== false, convidar_cliente: d.convidar_cliente === true, ...(equipe && { equipe }) } };
 }
 
 /** Dia (AAAA-MM-DD) da semana que começa em `segunda` para o dia ISO 1..7. */
@@ -72,7 +83,7 @@ export function ocorrenciasDaSemana(semanais: ReuniaoSemanal[], segunda: string)
     const fim = somarMinutos(dia, s.hora, s.duracao);
     return {
       id: `semanal-${s.id}-${dia}`, titulo: `Reunião semanal — ${s.cliente}`, dia, inicio: s.hora, fim: fim.data === dia ? fim.hora : "23:59",
-      meet: null, link: null, local: null, convidados: s.convidar_cliente && s.contato_email ? 1 : 0, client_id: s.client_id, meu: false,
+      meet: null, link: null, local: null, convidados: convidadosDaSemanal(s).length, client_id: s.client_id, meu: false,
       fonte: "cliente", semanal_id: s.id, google_id: s.google_evento_id,
     };
   });
@@ -87,8 +98,8 @@ export function proximaData(hoje: string, diaIso: number): string {
 }
 
 /** Assinatura do que vai para o Google: muda → o evento é atualizado; igual → nada a fazer (idempotente). */
-export function hashSemanal(s: Pick<ReuniaoSemanal, "dia_semana" | "hora" | "duracao" | "cliente" | "convidar_cliente" | "contato_email">): string {
-  return [s.dia_semana, s.hora, s.duracao, s.cliente, s.convidar_cliente ? (s.contato_email ?? "") : ""].join("|");
+export function hashSemanal(s: Pick<ReuniaoSemanal, "dia_semana" | "hora" | "duracao" | "cliente" | "convidar_cliente" | "contato_email" | "equipe_convites">): string {
+  return [s.dia_semana, s.hora, s.duracao, s.cliente, s.convidar_cliente ? (s.contato_email ?? "") : "", ...(s.equipe_convites ?? [])].join("|");
 }
 
 /** Evento recorrente semanal no Google (com Meet; convidado só se "convidar o cliente" estiver ligado e houver e-mail). */
@@ -105,7 +116,8 @@ export function corpoSemanal(s: ReuniaoSemanal, hoje: string, requestId: string)
     conferenceData: { createRequest: { requestId, conferenceSolutionKey: { type: "hangoutsMeet" } } },
     extendedProperties: { private: { avz_client_id: s.client_id, avz_semanal_id: s.id } },
   };
-  if (s.convidar_cliente && s.contato_email) corpo.attendees = [{ email: s.contato_email }];
+  const conv = convidadosDaSemanal(s);
+  if (conv.length) corpo.attendees = conv.map((email) => ({ email }));
   return corpo;
 }
 
@@ -258,7 +270,7 @@ export function ocupadosDeEventos(itens: GOcup[]): Intervalo[] {
  * Junta as fontes da semana. Evento do Google que é cópia de uma reunião semanal/ligação sincronizada aparece uma vez só
  * (como item da fonte de origem, herdando o link do Meet e o "abrir no Google" da cópia).
  */
-export function juntarFontes(google: Evento[], semanais: ItemAgenda[], ligacoes: ItemAgenda[], idsSincronizados: Set<string>): ItemAgenda[] {
+export function juntarFontes(google: (Evento & { donos?: string[] })[], semanais: ItemAgenda[], ligacoes: ItemAgenda[], idsSincronizados: Set<string>): ItemAgenda[] {
   const base = (id: string) => id.split("_")[0];
   const copias = new Map<string, Evento>();
   for (const e of google) if (idsSincronizados.has(base(e.id))) copias.set(`${base(e.id)}|${e.dia}`, e);

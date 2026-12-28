@@ -1,5 +1,5 @@
 // Agenda integrada: reunião semanal de um cliente (dia, hora, duração, ativa, convidar o cliente).
-// PUT { client_id, dia_semana 1..7, hora "HH:MM", duracao, ativo, convidar_cliente } → salva e sincroniza esse cliente.
+// PUT { client_id, dia_semana 1..7, hora "HH:MM", duracao, ativo, convidar_cliente, equipe? [e-mails do login] } → salva e sincroniza esse cliente.
 // DELETE { client_id, dia? } → exclui só a reunião do dia (AAAA-MM-DD) ou para a reunião semanal.
 import { excluirSemanal, salvarSemanal } from "@/lib/agenda/integrada";
 import { isData } from "@/lib/agenda/google-base";

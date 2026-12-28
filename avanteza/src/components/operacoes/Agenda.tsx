@@ -9,6 +9,8 @@ import type { Evento, ReuniaoAberta } from "@/lib/agenda/google-base";
 import type { ItemAgenda } from "@/lib/agenda/integrada-base";
 import { Icon } from "@/components/shell/Icons";
 import { api, frase } from "@/components/agenda/api";
+import { EquipeNaReuniao } from "@/components/agenda/Equipe";
+import type { PessoaAgenda } from "@/lib/agenda/equipe-base";
 import { JanelaConsultoria, JanelaExcluir, JanelaReuniao, rotuloDuracao } from "@/components/agenda/JanelasAgenda";
 
 type Empresa = { id: string; nome: string; cor: number };
@@ -28,7 +30,7 @@ export function BotaoDesconectar() {
   );
 }
 
-type Semanal = { id: string; client_id: string; cliente: string; dia_semana: number; hora: string; duracao: number; ativo: boolean; convidar_cliente: boolean; contato_email: string | null; erro: string | null };
+type Semanal = { id: string; client_id: string; cliente: string; dia_semana: number; hora: string; duracao: number; ativo: boolean; convidar_cliente: boolean; contato_email: string | null; erro: string | null; equipe?: string[] };
 
 /** "Sincronizar agora": reuniões semanais e ligações da IA → Google (idempotente). */
 export function BotaoSincronizar() {
@@ -56,8 +58,8 @@ export function BotaoSincronizar() {
 const DIAS_LONGOS = ["segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo"];
 const rotuloFonte = (e: ItemAgenda) => (e.fonte === "google" ? "Google Agenda" : e.fonte === "cliente" ? "Reunião semanal" : e.tipo === "consultoria" ? "Consultoria" : "Ligação da IA");
 
-export function Agenda({ dias, hoje, itens, empresas, leitura, podeCriar, semanais }: {
-  dias: string[]; hoje: string; itens: ItemAgenda[]; empresas: Empresa[]; leitura: boolean; podeCriar: boolean; semanais: Semanal[];
+export function Agenda({ dias, hoje, itens, empresas, leitura, podeCriar, semanais, equipe }: {
+  dias: string[]; hoje: string; itens: ItemAgenda[]; empresas: Empresa[]; leitura: boolean; podeCriar: boolean; semanais: Semanal[]; equipe: PessoaAgenda[];
 }) {
   const router = useRouter();
   const [nova, setNova] = useState<string | null>(null); // data pré-escolhida da nova reunião
@@ -68,6 +70,7 @@ export function Agenda({ dias, hoje, itens, empresas, leitura, podeCriar, semana
   const [excluindo, setExcluindo] = useState<ItemAgenda | null>(null);
   const [abrindo, setAbrindo] = useState<string | null>(null);
   const [aviso, setAviso] = useState<{ txt: string; erro?: boolean } | null>(null);
+  const colegas = equipe.filter((p) => !p.eu);
   const cor = new Map(empresas.map((e) => [e.id, e]));
   const porDia = Object.fromEntries(dias.map((d) => [d, itens.filter((e) => e.dia === d).sort((a, b) => (a.inicio ?? "").localeCompare(b.inicio ?? ""))]));
 
@@ -111,11 +114,13 @@ export function Agenda({ dias, hoje, itens, empresas, leitura, podeCriar, semana
             {porDia[d].length === 0 && <p className="small muted vazio">Livre</p>}
             {porDia[d].map((e) => {
               const emp = e.client_id ? cor.get(e.client_id) : undefined;
+              const deOutra = e.fonte === "google" && !!e.donos && !e.donos.includes("Você"); // só consulta
               return (
-                <article key={e.id} className={`ag-ev f-${e.fonte}${emp ? " com-cor" : ""}`} style={emp ? ({ "--cor": emp.cor } as React.CSSProperties) : undefined}>
+                <article key={e.id} className={`ag-ev f-${e.fonte}${emp && !deOutra ? " com-cor" : ""}${deOutra ? " de-outra" : ""}`} style={emp ? ({ "--cor": emp.cor } as React.CSSProperties) : undefined}>
                   <div className="hora">{e.inicio ? `${e.inicio}${e.fim ? `–${e.fim}` : ""}` : "Dia inteiro"}<span className="fonte">{rotuloFonte(e)}</span></div>
                   {emp && e.fonte !== "cliente" && <div className="cli">{emp.nome}</div>}
                   <div className="tit">{e.titulo}</div>
+                  {e.donos && <div className="donos">{e.donos.join(" e ")}</div>}
                   {e.local && <div className="small muted">{e.local}</div>}
                   {e.telefone && <div className="small muted">{e.telefone}</div>}
                   <div className="acoes">
@@ -123,7 +128,7 @@ export function Agenda({ dias, hoje, itens, empresas, leitura, podeCriar, semana
                     {e.fonte === "cliente" && e.client_id && <a className="btn btn-ghost btn-sm" href={`/clientes/${e.client_id}?aba=reunioes`}>Ficha e pauta</a>}
                     {e.fonte === "ligacao" && e.oportunidade && <Link className="btn btn-ghost btn-sm" href={e.oportunidade} prefetch={false}>Oportunidade</Link>}
                     {e.link && <a className="btn btn-ghost btn-sm" href={e.link} target="_blank" rel="noreferrer noopener">Google</a>}
-                    {!leitura && (
+                    {!leitura && !deOutra && (
                       <span className="mexer">
                         {(e.fonte !== "google" || e.meu) && <button type="button" className="icon-btn" title="Editar" aria-label={`Editar ${e.titulo}`} disabled={abrindo === e.id} onClick={() => void editar(e)}><Icon name="pen" /></button>}
                         <button type="button" className="icon-btn" title="Excluir" aria-label={`Excluir ${e.titulo}`} onClick={() => { setAviso(null); setExcluindo(e); }}><Icon name="trash" /></button>
@@ -136,13 +141,13 @@ export function Agenda({ dias, hoje, itens, empresas, leitura, podeCriar, semana
           </section>
         ))}
       </div>
-      {nova && <JanelaReuniao data={nova} hoje={hoje} empresas={empresas} fechar={() => setNova(null)} salva={(e) => { setNova(null); setAviso(null); setCriada(e); router.refresh(); }} />}
-      {editando && <JanelaReuniao key={editando.id} editar={editando} data={editando.data} hoje={hoje} empresas={empresas} fechar={() => setEditando(null)} salva={(e) => pronto(`${e.titulo} foi atualizada no Google Agenda.`)} />}
+      {nova && <JanelaReuniao data={nova} hoje={hoje} empresas={empresas} equipe={colegas} fechar={() => setNova(null)} salva={(e) => { setNova(null); setAviso(null); setCriada(e); router.refresh(); }} />}
+      {editando && <JanelaReuniao key={editando.id} editar={editando} data={editando.data} hoje={hoje} empresas={empresas} equipe={colegas} fechar={() => setEditando(null)} salva={(e) => pronto(`${e.titulo} foi atualizada no Google Agenda.`)} />}
       {consultoria && <JanelaConsultoria key={consultoria.id} item={consultoria} fechar={() => setConsultoria(null)} salva={pronto} />}
       {excluindo && <JanelaExcluir key={excluindo.id} item={excluindo} fechar={() => setExcluindo(null)} feita={pronto} />}
       {semanal && (
         <EditorSemanal
-          empresas={empresas} atual={semanais.find((s) => s.client_id === semanal.client_id) ?? null} clientId={semanal.client_id || null}
+          empresas={empresas} equipe={equipe} atual={semanais.find((s) => s.client_id === semanal.client_id) ?? null} clientId={semanal.client_id || null}
           fechar={() => setSemanal(null)} salvo={() => { setSemanal(null); router.refresh(); }}
         />
       )}
@@ -151,13 +156,14 @@ export function Agenda({ dias, hoje, itens, empresas, leitura, podeCriar, semana
 }
 
 /** Configuração da reunião semanal de um cliente (Agenda e ficha do cliente). Salvar já leva para o Google. */
-export function EditorSemanal({ empresas, atual, clientId, fechar, salvo, embutido }: {
-  empresas: Empresa[]; atual: Semanal | null; clientId: string | null; fechar?: () => void; salvo: () => void; embutido?: boolean;
+export function EditorSemanal({ empresas, equipe = [], atual, clientId, fechar, salvo, embutido }: {
+  empresas: Empresa[]; equipe?: PessoaAgenda[]; atual: Semanal | null; clientId: string | null; fechar?: () => void; salvo: () => void; embutido?: boolean;
 }) {
   const [f, setF] = useState({
     client_id: clientId ?? atual?.client_id ?? "", dia_semana: atual?.dia_semana ?? 2, hora: atual?.hora ?? "10:00", duracao: atual?.duracao ?? 45,
     ativo: atual?.ativo ?? true, convidar_cliente: atual?.convidar_cliente ?? false,
   });
+  const [pessoas, setPessoas] = useState(() => equipe.filter((p) => atual?.equipe?.includes(p.email)).map((p) => p.id));
   const [erro, setErro] = useState<string | null>(null);
   const [ok, setOk] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
@@ -168,7 +174,7 @@ export function EditorSemanal({ empresas, atual, clientId, fechar, salvo, embuti
     ev.preventDefault();
     setErro(null); setOk(null); setSalvando(true);
     try {
-      const j = await api("/api/agenda/reunioes-semanais", { method: "PUT", body: JSON.stringify(f) });
+      const j = await api("/api/agenda/reunioes-semanais", { method: "PUT", body: JSON.stringify({ ...f, ...(equipe.length && { equipe: equipe.filter((p) => pessoas.includes(p.id)).map((p) => p.email) }) }) });
       const sync = j.sync as string;
       const txt = sync === "erro" ? `Salvo. O Google não recebeu ainda: ${j.semanal?.erro ?? "tente Sincronizar agora."}` : sync === "sem_google" ? "Salvo (o Google não está configurado na Central)." : "Salvo e sincronizado com o Google.";
       setOk(txt); setSalvando(false);
@@ -205,6 +211,9 @@ export function EditorSemanal({ empresas, atual, clientId, fechar, salvo, embuti
           </select>
         </div>
       </div>
+      <EquipeNaReuniao equipe={equipe} ids={pessoas} mudar={setPessoas}>
+        <span className="small muted">Quem for marcado recebe o convite do Google. O responsável pelo cliente já participa.</span>
+      </EquipeNaReuniao>
       <label className="small op-check" style={{ display: "flex", gap: 8, alignItems: "center", minHeight: "var(--avz-tap)" }}>
         <input type="checkbox" style={{ width: 20, height: 20, flex: "none", margin: 0 }} checked={f.ativo} onChange={(e) => set("ativo", e.target.checked)} /> Reunião semanal ativa (desligar cancela o evento no Google)
       </label>
@@ -233,7 +242,7 @@ export function EditorSemanal({ empresas, atual, clientId, fechar, salvo, embuti
           <h2>Reunião semanal{nome ? ` — ${nome}` : ""}</h2>
           <button type="button" className="op-x" aria-label="Fechar" onClick={fechar}>✕</button>
         </div>
-        <p className="small muted" style={{ margin: 0 }}>Vira um evento que se repete toda semana no Google Agenda do responsável, com link do Meet. Sem convidados, salvo se você marcar.</p>
+        <p className="small muted" style={{ margin: 0 }}>Vira um evento que se repete toda semana no Google Agenda do responsável, com link do Meet. Só recebe convite quem você marcar.</p>
         {campos}
         <div className="op-rodape">
           <button type="submit" className="btn btn-orange" disabled={salvando}>{salvando ? "Salvando…" : "Salvar"}</button>
