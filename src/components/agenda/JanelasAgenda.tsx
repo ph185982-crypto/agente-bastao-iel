@@ -3,6 +3,8 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import { DURACOES, type Evento, type ReuniaoAberta } from "@/lib/agenda/google-base";
 import type { ItemAgenda } from "@/lib/agenda/integrada-base";
+import { juntarConvidados, separarConvidados, type PessoaAgenda } from "@/lib/agenda/equipe-base";
+import { EquipeNaReuniao } from "./Equipe";
 import { api, frase } from "./api";
 
 type Empresa = { id: string; nome: string; cor: number };
@@ -36,11 +38,13 @@ function Duracao({ id, valor, mudar }: { id: string; valor: number; mudar: (m: n
 }
 
 /** Nova reunião no Google ou, com `editar`, mudar uma que já existe. */
-export function JanelaReuniao({ data, hoje, empresas, editar, fechar, salva }: {
-  data: string; hoje: string; empresas: Empresa[]; editar?: ReuniaoAberta; fechar: () => void; salva: (e: Evento) => void;
+export function JanelaReuniao({ data, hoje, empresas, equipe, editar, fechar, salva }: {
+  data: string; hoje: string; empresas: Empresa[]; equipe: PessoaAgenda[]; editar?: ReuniaoAberta; fechar: () => void; salva: (e: Evento) => void;
 }) {
+  const [antes] = useState(() => separarConvidados(editar?.convidados ?? [], equipe));
+  const [colegas, setColegas] = useState(antes.ids);
   const [f, setF] = useState(editar
-    ? { titulo: editar.titulo, client_id: editar.client_id ?? "", data: editar.data, hora: editar.hora, duracao: editar.duracao, convidados: editar.convidados.join(", "), descricao: editar.descricao, meet: editar.meet }
+    ? { titulo: editar.titulo, client_id: editar.client_id ?? "", data: editar.data, hora: editar.hora, duracao: editar.duracao, convidados: antes.resto.join(", "), descricao: editar.descricao, meet: editar.meet }
     : { titulo: "", client_id: "", data, hora: "10:00", duracao: 30, convidados: "", descricao: "", meet: true });
   const [erro, setErro] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
@@ -50,7 +54,7 @@ export function JanelaReuniao({ data, hoje, empresas, editar, fechar, salva }: {
   async function salvar(ev: FormEvent) {
     ev.preventDefault();
     setErro(null); setSalvando(true);
-    const corpo = JSON.stringify({ ...f, client_id: f.client_id || null, ...(diaInteiro && { dia_inteiro: true }) });
+    const corpo = JSON.stringify({ ...f, convidados: juntarConvidados(f.convidados, colegas, equipe, editar?.convidados), client_id: f.client_id || null, ...(diaInteiro && { dia_inteiro: true }) });
     try {
       const j = editar ? await api(`/api/agenda/eventos/${encodeURIComponent(editar.id)}`, { method: "PATCH", body: corpo }) : await api("/api/agenda/eventos", { method: "POST", body: corpo });
       salva(j.evento as Evento);
@@ -84,9 +88,12 @@ export function JanelaReuniao({ data, hoje, empresas, editar, fechar, salva }: {
           <Duracao id="ag-dur" valor={f.duracao} mudar={(m) => set("duracao", m)} />
         </>}
       </div>
+      <EquipeNaReuniao equipe={equipe} ids={colegas} mudar={setColegas}>
+        {colegas.length > 0 && <span className="small muted">Entra na agenda e recebe o convite em {equipe.filter((p) => colegas.includes(p.id)).map((p) => p.convite).join(", ")}.</span>}
+      </EquipeNaReuniao>
       <div className="field">
-        <label htmlFor="ag-conv">Convidados (e-mails)</label>
-        <input id="ag-conv" value={f.convidados} onChange={(e) => set("convidados", e.target.value)} placeholder="cliente@empresa.com.br, aline@avanteza.com.br" inputMode="email" />
+        <label htmlFor="ag-conv">Outros convidados (e-mails)</label>
+        <input id="ag-conv" value={f.convidados} onChange={(e) => set("convidados", e.target.value)} placeholder="cliente@empresa.com.br" inputMode="email" />
         <span className="small muted">{editar ? "Ao salvar, o Google avisa a mudança para cada convidado." : "O Google envia o convite para cada e-mail."}</span>
       </div>
       <div className="field">
@@ -161,7 +168,7 @@ export function opcoesDeExcluir(e: ItemAgenda): { texto: string; opcoes: Opcao[]
     opcoes: [{ rotulo: "Excluir", url: `/api/agenda/consultorias/${encodeURIComponent(semPrefixo(e.id))}`, feito: `${e.titulo} excluída. O cliente não foi avisado.` }],
   };
   if (e.fonte === "cliente") return {
-    texto: `Excluir só a do dia ${dia} ou parar a reunião toda semana?${e.convidados ? " O Google avisa o cliente convidado." : ""}`,
+    texto: `Excluir só a do dia ${dia} ou parar a reunião toda semana?${e.convidados ? " O Google avisa quem foi convidado." : ""}`,
     opcoes: [
       { rotulo: `Só a do dia ${dia}`, url: "/api/agenda/reunioes-semanais", corpo: { client_id: e.client_id, dia: e.dia }, feito: `${e.titulo}: a do dia ${dia} foi excluída.` },
       { rotulo: "Todas as semanas", url: "/api/agenda/reunioes-semanais", corpo: { client_id: e.client_id }, feito: `${e.titulo} parou de se repetir.` },

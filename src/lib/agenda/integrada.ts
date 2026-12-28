@@ -13,7 +13,7 @@ import { appUrl } from "@/lib/env";
 import { segundaDa } from "./google-base";
 import { apagarEventoBruto, atualizarEventoBruto, criarEventoBruto, eventosBrutos, googleConfigurado } from "./google";
 import {
-  comMeet, caminhoDoComercial, corpoLigacao, corpoSemanal, diaDaSemana, hashLigacao, hashSemanal, idDaOcorrencia, ocupadosDeEventos, planoLigacoes, planoSemanal,
+  comMeet, caminhoDoComercial, convidadosDaSemanal, corpoLigacao, corpoSemanal, diaDaSemana, hashLigacao, hashSemanal, idDaOcorrencia, ocupadosDeEventos, planoLigacoes, planoSemanal,
   type DadosSemanal, type Intervalo, type LigacaoGuardada, type LigacaoIA, type ReuniaoSemanal,
 } from "./integrada-base";
 
@@ -24,7 +24,9 @@ async function audit(actor: string, event: string, clientId: string | null, deta
 const SELECT_SEMANAL = `
   select r.id, r.client_id, c.name as cliente, r.dia_semana, r.hora, r.duracao, r.ativo, r.convidar_cliente,
          c.contact_email as contato_email, r.responsavel_email, r.google_evento_id, r.google_email,
-         to_char(r.sincronizado_em at time zone 'America/Sao_Paulo', 'YYYY-MM-DD"T"HH24:MI') as sincronizado_em, r.sincronizado_hash, r.puladas, r.erro
+         to_char(r.sincronizado_em at time zone 'America/Sao_Paulo', 'YYYY-MM-DD"T"HH24:MI') as sincronizado_em, r.sincronizado_hash, r.puladas, r.equipe,
+         array(select coalesce(lower(g.google_email), lower(a.email)) from avanteza.admins a left join avanteza.google_agenda g on g.user_email = lower(a.email)
+                where a.active and a.role <> 'client' and lower(a.email) = any(r.equipe) and lower(a.email) is distinct from r.responsavel_email order by 1) as equipe_convites, r.erro
     from avanteza.reuniao_semanal r join avanteza.clients c on c.id = r.client_id`;
 
 /** Reuniões semanais dos clientes ativos (para a semana e para a sincronização). */
@@ -67,14 +69,19 @@ export async function salvarSemanal(ator: string, d: DadosSemanal): Promise<{ se
     `select c.id, lower(a.email) as gestor from avanteza.clients c left join avanteza.admins a on a.id = c.manager_id where c.id = $1`, [d.client_id],
   );
   if (!c.length) throw new Error("Cliente não encontrado.");
+  if (d.equipe?.length) {
+    const [{ n }] = await rawQuery<{ n: number }>("select count(*)::int n from avanteza.admins where active and role in ('admin','member','operador') and lower(email) = any($1::text[])", [d.equipe]);
+    if (n !== new Set(d.equipe).size) throw new Error("Pessoa da equipe não encontrada.");
+  }
   const con = await conectados();
   const responsavel = c[0].gestor && con.has(c[0].gestor) ? c[0].gestor : ator.toLowerCase();
   await rawQuery(
-    `insert into avanteza.reuniao_semanal (client_id, dia_semana, hora, duracao, ativo, convidar_cliente, responsavel_email)
-     values ($1,$2,$3,$4,$5,$6,$7)
+    `insert into avanteza.reuniao_semanal (client_id, dia_semana, hora, duracao, ativo, convidar_cliente, responsavel_email, equipe)
+     values ($1,$2,$3,$4,$5,$6,$7,coalesce($8::text[], '{}'))
      on conflict (client_id) do update set dia_semana = excluded.dia_semana, hora = excluded.hora, duracao = excluded.duracao,
-       ativo = excluded.ativo, convidar_cliente = excluded.convidar_cliente, responsavel_email = excluded.responsavel_email, atualizado_em = now()`,
-    [d.client_id, d.dia_semana, d.hora, d.duracao, d.ativo, d.convidar_cliente, responsavel],
+       ativo = excluded.ativo, convidar_cliente = excluded.convidar_cliente, responsavel_email = excluded.responsavel_email,
+       equipe = coalesce($8::text[], reuniao_semanal.equipe), atualizado_em = now()`,
+    [d.client_id, d.dia_semana, d.hora, d.duracao, d.ativo, d.convidar_cliente, responsavel, d.equipe ?? null],
   );
   await audit(ator, "reuniao_semanal_salva", d.client_id, { dia: d.dia_semana, hora: d.hora, duracao: d.duracao, ativo: d.ativo, convidar: d.convidar_cliente });
   const s = (await semanalDoCliente(d.client_id))!;
@@ -92,7 +99,7 @@ export async function excluirSemanal(ator: string, clientId: string, dia?: strin
   await audit(ator, "reuniao_semanal_pulada", clientId, { dia });
   if (!s.google_evento_id || !s.google_email) return { sync: "nada" };
   if (!googleConfigurado() || !(await conectados()).has(s.google_email)) return { sync: "sem_google" };
-  if (await pularNoGoogle(s.google_email, s.google_evento_id, { ...s, puladas: [dia] }, "", s.convidar_cliente && Boolean(s.contato_email))) return { sync: "apagado" };
+  if (await pularNoGoogle(s.google_email, s.google_evento_id, { ...s, puladas: [dia] }, "", convidadosDaSemanal(s).length > 0)) return { sync: "apagado" };
   await rawQuery("update avanteza.reuniao_semanal set sincronizado_hash = null where id = $1", [s.id]); // a próxima sincronização tenta de novo
   return { sync: "erro" };
 }
@@ -132,7 +139,7 @@ export async function sincronizarSemanal(s: ReuniaoSemanal, con?: Set<string>, h
       await marcar({ erro: "O responsável ainda não conectou o Google Agenda na Central." });
       return "erro";
     }
-    const avisar = s.convidar_cliente && Boolean(s.contato_email);
+    const avisar = convidadosDaSemanal(s).length > 0;
     if (p.acao === "apagar") {
       await apagarEventoBruto(dono, p.googleId, { avisar });
       await marcar({ google_evento_id: null, google_email: null, hash: null, erro: null });
@@ -216,11 +223,15 @@ export async function ligacoesDoVendedor(
   }
 }
 
-/** Ids dos eventos do Google que são cópias feitas aqui (não aparecem duas vezes na semana). */
-export async function idsSincronizados(): Promise<Set<string>> {
+/**
+ * Ids dos eventos do Google que são cópias feitas aqui (não aparecem duas vezes na semana). Quem não tem o Comercial não vê as
+ * consultorias como item próprio (`comLigacoes` false): na agenda de quem atende, elas aparecem pela cópia do Google.
+ */
+export async function idsSincronizados(comLigacoes = true): Promise<Set<string>> {
   const r = await rawQuery<{ id: string }>(
     `select google_evento_id as id from avanteza.reuniao_semanal where google_evento_id is not null
-     union select google_evento_id from avanteza.agenda_ligacao where google_evento_id is not null and not cancelada`,
+     union select google_evento_id from avanteza.agenda_ligacao where google_evento_id is not null and not cancelada and $1`,
+    [comLigacoes],
   );
   return new Set(r.map((x) => x.id));
 }
