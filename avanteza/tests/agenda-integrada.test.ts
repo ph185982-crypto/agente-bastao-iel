@@ -7,9 +7,10 @@ import { readFileSync } from "node:fs";
 import { HAS_DB, resetSchema, closeDb, mkClient } from "./_mapa-fixtures";
 import { rawQuery } from "../src/lib/db/client";
 import {
-  comMeet, corpoLigacao, corpoSemanal, diaDaSemana, hashLigacao, itemDaLigacao, juntarFontes, ocorrenciasDaSemana, ocupadosDeEventos,
-  planoLigacoes, planoSemanal, proximaData, tituloLigacao, validarSemanal, type LigacaoIA, type ReuniaoSemanal,
+  caminhoDoComercial, comMeet, corpoLigacao, corpoSemanal, diaDaSemana, enderecoDaAgenda, hashLigacao, idDaOcorrencia, itemDaLigacao, juntarFontes, ocorrenciasDaSemana, ocupadosDeEventos,
+  planoLigacoes, planoSemanal, proximaData, tituloLigacao, validarSemanal, type ItemAgenda, type LigacaoIA, type ReuniaoSemanal,
 } from "../src/lib/agenda/integrada-base";
+import { opcoesDeExcluir } from "../src/components/agenda/JanelasAgenda";
 
 const skip = !HAS_DB && "defina TEST_DATABASE_URL (Postgres local de teste)";
 process.env.ENCRYPTION_KEY ??= Buffer.alloc(32, 7).toString("base64");
@@ -119,21 +120,43 @@ test("livre/ocupado: ignora cancelado e 'Livre'; dia inteiro ocupa o dia; junta 
   assert.equal(j[1].meet, "https://meet.google.com/aaa", "a ocorrência herda o Meet da cópia do Google");
 });
 
-test("Comercial → Calendário é a Agenda integrada nativa (no menu lateral); a rota antiga do Vendedor IA continua no menu da zona", async () => {
-  const page = readFileSync(new URL("../src/app/(equipe)/comercial/page.tsx", import.meta.url), "utf8");
-  assert.match(page, /<AgendaIntegrada sess=\{sess\} base=\{CAMINHO_CALENDARIO\}/);
-  assert.match(readFileSync(new URL("../src/lib/comercial/abas.ts", import.meta.url), "utf8"), /nativa: true/);
-  const emb = readFileSync(new URL("../src/components/comercial/ComercialEmbutido.tsx", import.meta.url), "utf8");
-  assert.match(emb, /if \(nativa\) return .*<div className="com-nativa">\{children\}<\/div>/);
-  const op = readFileSync(new URL("../src/app/(equipe)/operacoes/agenda/page.tsx", import.meta.url), "utf8");
-  assert.match(op, /<AgendaIntegrada sess=\{sess\} base="\/operacoes\/agenda"/, "a mesma tela nas duas entradas");
+test("Agenda no menu principal: tela única em /agenda; os endereços antigos levam para lá com a semana", async () => {
+  const ler = (f: string) => readFileSync(new URL(`../src/app/(equipe)/${f}/page.tsx`, import.meta.url), "utf8");
+  assert.match(ler("agenda"), /<AgendaIntegrada sess=\{sess\} base="\/agenda"/);
+  assert.match(ler("operacoes/agenda"), /redirect\(enderecoDaAgenda/);
+  assert.match(ler("comercial"), /aba === ABA_CALENDARIO\) redirect\(enderecoDaAgenda/);
+  assert.equal(enderecoDaAgenda({}), "/agenda");
+  assert.equal(enderecoDaAgenda({ semana: "2026-12-28", google: "ok" }), "/agenda?semana=2026-12-28&google=ok");
   const { MODULOS_ZONA } = await import("../src/lib/comercial/zona");
   assert.equal(MODULOS_ZONA.find((m) => m.id === "com-calendario")?.caminho, "/comercial/agenda", "a tela antiga segue acessível pelo endereço");
+});
+
+test("consultoria abre a oportunidade do cliente dentro do Comercial; só caminho do Comercial é aceito", () => {
+  const op = "/comercial/oportunidades?funil=f1&abrir=o1";
+  const ir = (l: LigacaoIA) => new URL(itemDaLigacao(l, "https://app.avanteza.com.br")!.oportunidade!, "https://x").searchParams.get("ir");
+  assert.equal(ir(ligacao({ tipo: "consultoria", oportunidade: op })), op);
+  assert.equal(ir(ligacao({ oportunidade: null })), ligacao().card, "sem oportunidade ainda: o card dele no funil");
+  assert.equal(itemDaLigacao(ligacao({ oportunidade: null, card: null }), "")!.oportunidade, null);
+  assert.equal(caminhoDoComercial(op), op);
+  for (const ruim of ["https://evil.com/comercial/funil?a=1", "//evil.com", "/comercial/../financeiro?x=1", "/financeiro?x=1", "javascript:alert(1)", undefined, ["x"]]) assert.equal(caminhoDoComercial(ruim), null, String(ruim));
+});
+
+test("excluir: cada item diz o que acontece; o que se repete oferece um dia ou todos", () => {
+  const i = (o: Partial<ItemAgenda>): ItemAgenda => ({ id: "x", titulo: "T", dia: "2026-12-30", inicio: "14:00", fim: "14:45", meet: null, link: null, local: null, convidados: 0, client_id: null, meu: true, fonte: "google", ...o });
+  assert.match(opcoesDeExcluir(i({ fonte: "ligacao", id: "ligacao-cal_1" })).texto, /não recebe mensagem/);
+  assert.equal(opcoesDeExcluir(i({ fonte: "ligacao", id: "ligacao-cal_1" })).opcoes[0].url, "/api/agenda/consultorias/cal_1");
+  assert.deepEqual(opcoesDeExcluir(i({ fonte: "cliente", client_id: CLI })).opcoes.map((o) => [o.rotulo, o.corpo]), [["Só a do dia 30/12", { client_id: CLI, dia: "2026-12-30" }], ["Todas as semanas", { client_id: CLI }]]);
+  assert.deepEqual(opcoesDeExcluir(i({ serie: "s" })).opcoes.map((o) => o.url), ["/api/agenda/eventos/x", "/api/agenda/eventos/x?serie=1"]);
+  assert.equal(opcoesDeExcluir(i({ meu: false })).opcoes[0].rotulo, "Tirar da minha agenda");
+  assert.equal(opcoesDeExcluir(i({})).opcoes.length, 1);
 });
 
 test("rotas novas: sessão de trabalho + origem nas escritas; livre/ocupado só com chave de serviço e liberado no middleware; cron 'agenda'", () => {
   const ler = (f: string) => readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8");
   for (const f of ["app/api/agenda/sincronizar/route.ts", "app/api/agenda/reunioes-semanais/route.ts"]) assert.match(ler(f), /sessaoDeTrabalho\(req, \{ escrita: true \}\)/, f);
+  const con = ler("app/api/agenda/consultorias/[id]/route.ts");
+  assert.match(con, /sessaoDeTrabalho\(req, \{ escrita: true \}\)/);
+  assert.match(con, /canUseApp\(s\.sess, "vendas"\)/);
   assert.match(ler("app/api/agenda/ocupado/route.ts"), /autorizarServico\(req, "AVANTEZA_CAPTURE_KEY"\)/);
   assert.match(ler("middleware.ts"), /\/\^\\\/api\\\/agenda\\\/ocupado\\\/\?\$\//);
   assert.match(ler("app/api/cron/[job]/route.ts"), /agenda: \(\) => sincronizarAgenda\("cron"\)/);
@@ -146,6 +169,7 @@ type Chamada = { url: string; metodo: string; corpo: Record<string, any> | null 
 let chamadas: Chamada[] = [];
 let ligacoesVia: LigacaoIA[] = [];
 let ocupadoGoogle: unknown[] = [];
+let erroVia: string | null = null;
 let n = 0;
 function simular() {
   chamadas = [];
@@ -155,7 +179,7 @@ function simular() {
     chamadas.push({ url: u, metodo, corpo });
     const resp = (body: unknown, status = 200) => new Response(status === 204 ? null : JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
     if (u.includes("oauth2.googleapis.com/token")) return resp({ access_token: "ya29.teste", expires_in: 3600 });
-    if (u.includes("/api/integracoes/avanteza/agenda")) return resp({ ligacoes: ligacoesVia });
+    if (u.includes("/api/integracoes/avanteza/agenda")) return metodo === "GET" ? resp({ ligacoes: ligacoesVia }) : erroVia ? resp({ erro: erroVia }, 409) : resp({ ligacao: ligacoesVia[0] });
     if (u.includes("googleapis.com/calendar")) {
       if (metodo === "POST") return resp({ id: `gev${++n}`, hangoutLink: "https://meet.google.com/xyz-abcd-efg" });
       if (metodo === "PATCH") return resp({ id: "ok" });
@@ -254,6 +278,60 @@ test("banco: ligações da IA → Google do dono: cria sem convidados; repetir n
   assert.ok(st.ultima_em, "status da última sincronização guardado");
   const aud = JSON.stringify(await rawQuery("select details from avanteza.audit_log where event like 'agenda%' or event like 'reuniao_semanal%'"));
   assert.doesNotMatch(aud, /ya29|refresh|k-teste/, "auditoria sem token nem chave");
+});
+
+test("banco: reunião semanal excluída em uma semana some só naquele dia, também depois de mudar o horário; excluir todas para a série", { skip }, async () => {
+  const ig = await import("../src/lib/agenda/integrada");
+  assert.equal(idDaOcorrencia("s1", "2026-12-30", "10:00"), "s1_20261230T130000Z");
+  const eu = "pedro@avanteza.com.br", dia = proximaData(new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10), 3);
+  simular();
+  const base = { client_id: A, dia_semana: 3, hora: "10:00", duracao: 45, ativo: true, convidar_cliente: false };
+  const serie = (await ig.salvarSemanal(eu, base)).semanal.google_evento_id!;
+  await assert.rejects(ig.excluirSemanal(eu, A, "2026-12-31"), /não acontece/);
+  simular();
+  assert.equal((await ig.excluirSemanal(eu, A, dia)).sync, "apagado");
+  await ig.excluirSemanal(eu, A, dia);
+  assert.match(google().find((c) => c.metodo === "DELETE")!.url, new RegExp(`events/${idDaOcorrencia(serie, dia, "10:00")}\\?sendUpdates=none`));
+  const s = (await ig.semanalDoCliente(A))!;
+  assert.deepEqual(s.puladas, [dia], "uma vez só");
+  assert.equal(s.google_evento_id, serie, "a série continua");
+  const seg = new Date(Date.parse(`${dia}T12:00:00Z`) - 2 * 86_400_000).toISOString().slice(0, 10);
+  assert.equal(ocorrenciasDaSemana([s], seg).length, 0);
+  assert.equal(ocorrenciasDaSemana([s], new Date(Date.parse(`${seg}T12:00:00Z`) + 7 * 86_400_000).toISOString().slice(0, 10)).length, 1);
+  simular();
+  await ig.salvarSemanal(eu, { ...base, hora: "11:00" });
+  assert.match(google().find((c) => c.metodo === "DELETE")!.url, new RegExp(idDaOcorrencia(serie, dia, "11:00")), "mudar a série não traz de volta a semana excluída");
+  simular();
+  assert.equal((await ig.excluirSemanal(eu, A)).sync, "apagado");
+  assert.match(google().find((c) => c.metodo === "DELETE")!.url, new RegExp(`events/${serie}\\?`));
+  assert.equal((await ig.semanalDoCliente(A))!.ativo, false);
+});
+
+test("banco: editar e excluir a consultoria muda no Vendedor IA e no Google (avisa só quem tem convite); recusa vem com a frase dele", { skip }, async () => {
+  const ig = await import("../src/lib/agenda/integrada");
+  const env = { AVANTEZA_CRM_KEY: "k-teste", VENDEDORIA_URL: "https://via.teste" }, agora = new Date("2026-12-09T12:00:00Z");
+  const c = ligacao({ id: "cal_ed", tipo: "consultoria" });
+  ligacoesVia = [c]; simular();
+  await ig.sincronizarAgenda("teste", { env, agora });
+  ligacoesVia = [{ ...c, nome: "Marcos Lima", inicio: "2026-12-11T17:00:00.000Z", fim: "2026-12-11T17:45:00.000Z" }]; simular();
+  assert.deepEqual(await ig.mudarConsultoria("pedro@avanteza.com.br", "cal_ed", { nome: "Marcos Lima", inicio: "2026-12-11T17:00:00.000Z", duracao: 45 }, { env, agora }), { google: true });
+  const via = chamadas.find((x) => x.url === "https://via.teste/api/integracoes/avanteza/agenda")!;
+  assert.deepEqual([via.metodo, via.corpo], ["PATCH", { id: "cal_ed", nome: "Marcos Lima", inicio: "2026-12-11T17:00:00.000Z", duracao: 45 }]);
+  const p = google().filter((x) => x.metodo !== "GET");
+  assert.deepEqual(p.map((x) => x.metodo), ["PATCH"], "o mesmo evento, sem criar outro");
+  assert.match(p[0].url, /sendUpdates=all/);
+  assert.match(p[0].corpo!.summary, /Marcos Lima/);
+
+  erroVia = "A IA está respondendo este cliente agora"; simular();
+  await assert.rejects(ig.mudarConsultoria("pedro@avanteza.com.br", "cal_ed", "excluir", { env, agora }), (e: any) => e.status === 409 && /respondendo este cliente agora\.$/.test(e.message));
+  assert.equal(google().length, 0, "recusado lá: o Google não muda");
+  erroVia = null;
+
+  ligacoesVia = [{ ...c, status: "CANCELLED" }]; simular();
+  assert.deepEqual(await ig.mudarConsultoria("pedro@avanteza.com.br", "cal_ed", "excluir", { env, agora }), { google: true });
+  assert.equal(chamadas.find((x) => x.url.startsWith("https://via.teste"))!.metodo, "DELETE");
+  assert.equal(google().filter((x) => x.metodo === "DELETE").length, 1);
+  ligacoesVia = [];
 });
 
 test("banco: Vendedor IA sem chave ou fora do ar → aviso na tela, nada quebra", { skip }, async () => {

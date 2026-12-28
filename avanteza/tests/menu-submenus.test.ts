@@ -37,7 +37,7 @@ test("Início: só os dashboards de resultado, sem telas embaixo nem 'Todas as f
 test("cada ferramenta na área em que é usada: Conteúdo e Site no Marketing, telas do Vendedor IA no Comercial", async () => {
   const grupos = [...new Set(menuEquipe(dono).flatMap((g) => g.items).find((i) => i.label === "Marketing")!.match!.map((a) => a.grupo ?? a.label))];
   assert.deepEqual(grupos, ["Campanhas", "Conteúdo", "Blog", "E-mails", "Site"]);
-  assert.deepEqual(telas(dono, "Comercial"), ["Conversas", "Funil", "Contatos", "Calendário", "Reunião comercial", "Contratos"]);
+  assert.deepEqual(telas(dono, "Comercial"), ["Conversas", "Funil", "Contatos", "Reunião comercial", "Contratos"]);
   const m = await menu("/marketing/blog/1");
   assert.deepEqual(m.aceso, ["Blog"]);
   assert.equal(m.itens.find((i) => i.nome === "Conteúdo")!.href, "/marketing/conteudo?aba=central", "dentro da Central, sem sair para outro aplicativo");
@@ -47,7 +47,7 @@ test("cada ferramenta na área em que é usada: Conteúdo e Site no Marketing, t
 
 test("as telas aparecem embaixo da área aberta; grupo abre só quando está em uso; nada no topo do conteúdo", async () => {
   const op = await menu("/alertas");
-  assert.deepEqual(op.nomes, ["Quadro", "Agenda", "E-mail", "Clientes", "Acessos", "Metodologia", "Ferramentas"], "27/12: só o que a equipe usa");
+  assert.deepEqual(op.nomes, ["Quadro", "E-mail", "Clientes", "Acessos", "Metodologia", "Ferramentas"], "27/12: só o que a equipe usa");
   assert.deepEqual(op.aceso, ["Clientes"], "tela fora do menu acende o item onde ela foi parar");
   const est = await menu("/marketing/conteudo", "aba=radar");
   assert.deepEqual(est.aceso, ["Radar"]);

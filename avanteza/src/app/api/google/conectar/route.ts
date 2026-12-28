@@ -12,7 +12,7 @@ const COOKIE_ESTADO = "avz_google_state";
 
 export async function GET(req: Request) {
   const email = new URL(req.url).searchParams.get("para") === "email";
-  const tela = email ? "/operacoes/email" : "/operacoes/agenda";
+  const tela = email ? "/operacoes/email" : "/agenda";
   const volta = (q: string) => NextResponse.redirect(new URL(`${tela}?google=${q}`, req.url));
   const sess = await currentSession();
   if (!sess) return NextResponse.redirect(new URL(`/login?next=${tela}`, req.url));

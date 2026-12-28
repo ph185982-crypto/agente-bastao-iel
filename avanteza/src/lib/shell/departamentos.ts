@@ -46,7 +46,7 @@ export function departamentos(): Departamento[] {
       descricao: "As atividades da equipe, os clientes com as contas e acessos de cada um, a agenda e o treinamento.",
       modulos: [
         { id: "quadro", nome: "Quadro", icon: "grid", href: "/operacoes/quadro", descricao: "As atividades da equipe por etapa: a fazer, em andamento, bloqueado e concluído.", requer: "motor" },
-        { id: "agenda", nome: "Agenda", icon: "calendar", href: "/operacoes/agenda", descricao: "Sua agenda do Google: reuniões da semana e nova reunião com Meet e convites.", requer: "motor" },
+        { id: "agenda", nome: "Agenda", icon: "calendar", href: "/agenda", descricao: "Sua agenda do Google, as reuniões semanais dos clientes e as consultorias que a IA marcou.", requer: "motor" },
         { id: "clientes", nome: "Clientes", icon: "users", href: "/operacoes/carteira", descricao: "Cada cliente em uma página: progresso, marketplaces, canais e acessos.", requer: "motor" },
         { id: "metodo", nome: "Metodologia", icon: "flag", href: "/operacoes/metodo", descricao: "Trilha de integração da equipe: aulas com slides, apresentação e o que já foi concluído.", requer: "metodo" },
       ],
@@ -60,10 +60,9 @@ export function departamentos(): Departamento[] {
         ? [
           // Telas do Vendedor IA sob /comercial (reescrita): navegação "dura" (outro aplicativo). Sem sessão lá, o
           // próprio Vendedor IA manda para /sso/authorize?app=vendas&return=<tela>.
-          // Calendário (09/12/2026): é a Agenda integrada desta Central (aba nativa em /comercial), não mais a tela do Vendedor IA.
-          ...MODULOS_ZONA.map((m): Modulo => (m.id === "com-calendario"
-            ? { id: m.id, nome: m.nome, icon: m.icon, descricao: "Sua agenda do Google, as reuniões semanais dos clientes e as ligações que a IA marcou.", href: "/comercial?aba=calendario", requer: { app: "vendas" } }
-            : { id: m.id, nome: m.nome, icon: m.icon, descricao: m.descricao, href: m.caminho, externo: m.caminho.startsWith("/comercial/"), requer: { app: "vendas" } })),
+          // O Calendário saiu daqui em 28/12/2026: a Agenda fica no menu principal (/agenda).
+          ...MODULOS_ZONA.filter((m) => m.id !== "com-calendario").map((m): Modulo => (
+            { id: m.id, nome: m.nome, icon: m.icon, descricao: m.descricao, href: m.caminho, externo: m.caminho.startsWith("/comercial/"), requer: { app: "vendas" } })),
         ]
         : [
           appModulo("vendas", "Vendedor IA", "chat", "Atendimento e prospecção no WhatsApp com IA."),

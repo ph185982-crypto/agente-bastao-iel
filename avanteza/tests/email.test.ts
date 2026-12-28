@@ -210,11 +210,11 @@ test("rotas: sessão em todas, escrita com mesma origem, caixa sempre da sessão
   for (const c of ["CaixaEmail", "Leitura", "Escrever", "ConectarGmail"]) assert.doesNotMatch(readFileSync(new URL(`../src/components/email/${c}.tsx`, import.meta.url), "utf8"), /dangerouslySetInnerHTML/);
 });
 
-test("menu: E-mail logo depois de Agenda para a equipe; revisor e cliente não veem", () => {
+test("menu: E-mail logo depois do Quadro para a equipe; revisor e cliente não veem", () => {
   process.env.ADMIN_EMAILS = "dono@avanteza.com.br";
   const s = (role: Session["role"], email = "p@avanteza.com.br"): Session => ({ email, role, apps: [], name: "P" });
   const op = (x: Session) => areasVisiveis(x).find((a) => a.label === "Operações")?.abas.map((a) => a.label) ?? [];
-  for (const x of [s("admin", "dono@avanteza.com.br"), s("member"), s("operador")]) assert.equal(op(x)[op(x).indexOf("Agenda") + 1], "E-mail", x.role);
+  for (const x of [s("admin", "dono@avanteza.com.br"), s("member"), s("operador")]) assert.equal(op(x)[op(x).indexOf("Quadro") + 1], "E-mail", x.role);
   assert.ok(!op(s("reviewer")).includes("E-mail")); assert.ok(!op(s("client")).includes("E-mail"));
 });
 

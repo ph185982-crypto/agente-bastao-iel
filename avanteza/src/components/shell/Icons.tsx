@@ -31,6 +31,7 @@ const P: Record<string, React.ReactNode> = {
   doc: <><path d="M7 3.5h7l4 4v13H7z" /><path d="M14 3.5v4h4M9.5 12h5M9.5 15.5h5" /></>,
   mail: <><rect x="3.5" y="5.5" width="17" height="13" rx="2.5" /><path d="m4.5 7.5 7.5 6 7.5-6" /></>,
   pen: <><path d="M4 20l1-4L16.5 4.5a2 2 0 0 1 3 3L8 19z" /><path d="m14.5 6.5 3 3" /></>,
+  trash: <><path d="M4.5 7h15M9.5 7V4.5h5V7" /><path d="m6.5 7 .8 12.5h9.4L17.5 7M10.2 10.5v5.5M13.8 10.5v5.5" /></>,
   list: <><path d="M8.5 6.5H20M8.5 12H20M8.5 17.5H20" /><circle cx="4.8" cy="6.5" r="1" /><circle cx="4.8" cy="12" r="1" /><circle cx="4.8" cy="17.5" r="1" /></>,
   lock: <><rect x="5" y="10.5" width="14" height="10" rx="3" /><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" /></>,
   close: <><path d="M6 6l12 12M18 6 6 18" /></>,

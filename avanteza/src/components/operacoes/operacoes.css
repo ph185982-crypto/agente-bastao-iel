@@ -170,11 +170,16 @@ body:has(.op-tela) .ag-dia { background: color-mix(in srgb, var(--heading) 4%, v
 .ag-ev .cli { font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: hsl(var(--cor) 70% 76%); }
 :root[data-theme="light"] .ag-ev .cli { color: hsl(var(--cor) 65% 30%); }
 .ag-ev .tit { font-size: 14px; font-weight: 700; line-height: 1.35; overflow-wrap: break-word; hyphens: auto; }
-.ag-ev .acoes { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+.ag-ev .acoes { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; min-width: 0; }
 .ag-ev .acoes .btn { height: 32px; min-height: 0; padding: 0 12px; font-size: 12px; }
+.ag-ev .mexer { display: flex; gap: 4px; margin-left: auto; }
+.ag-ev .mexer .icon-btn { width: 32px; height: 32px; background: transparent; }
+.ag-ev .mexer .icon-btn svg { width: 17px; height: 17px; }
+.ag-check { display: flex; gap: 8px; align-items: center; min-height: var(--avz-tap); }
+.ag-check input { width: 20px; height: 20px; flex: none; margin: 0; }
 @media (max-width: 1699px) { .ag-semana { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 @media (max-width: 1099px) { .ag-semana { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 599px) { .ag-semana { grid-template-columns: 1fr; } .ag-dia { min-height: 0; } .ag-ev .acoes .btn { height: var(--avz-tap); } }
+@media (max-width: 599px) { .ag-semana { grid-template-columns: 1fr; } .ag-dia { min-height: 0; } .ag-ev .acoes .btn { height: var(--avz-tap); } .ag-ev .mexer .icon-btn { width: var(--avz-tap); height: var(--avz-tap); } }
 
 /* Operações → Acessos: todos os acessos agrupados por empresa, busca e "Importar lista". */
 .ac-barra { flex-wrap: wrap; margin-top: 14px; }

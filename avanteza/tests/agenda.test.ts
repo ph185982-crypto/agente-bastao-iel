@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { HAS_DB, resetSchema, closeDb, mkClient } from "./_mapa-fixtures";
 import { rawQuery } from "../src/lib/db/client";
-import { corpoDoEvento, diasDaSemana, lerConvidados, paraEvento, porDia, segundaDa, somarMinutos, validarReuniao } from "../src/lib/agenda/google-base";
+import { corpoDaEdicao, corpoDoEvento, diasDaSemana, lerConvidados, paraEdicao, paraEvento, porDia, segundaDa, somarMinutos, validarReuniao } from "../src/lib/agenda/google-base";
 
 const skip = !HAS_DB && "defina TEST_DATABASE_URL (Postgres local de teste)";
 process.env.ENCRYPTION_KEY ??= Buffer.alloc(32, 7).toString("base64");
@@ -45,6 +45,24 @@ test("corpo do evento: horário de SP, fim pela duração (vira o dia), Meet, co
   assert.equal(semMeet.attendees, undefined);
 });
 
+test("editar reunião: quem já respondeu continua com a resposta, o Meet fica, dia inteiro mantém os dias", () => {
+  const g = { id: "e1", summary: "Kickoff", description: "Pauta", start: { dateTime: "2026-12-10T13:00:00Z" }, end: { dateTime: "2026-12-10T13:50:00Z" }, hangoutLink: "https://meet.google.com/aaa", recurringEventId: "serie1",
+    organizer: { self: true }, attendees: [{ email: "eu@x.com", self: true, organizer: true }, { email: "Ana@x.com", responseStatus: "accepted" }, { email: "bia@x.com" }] };
+  const e = paraEdicao(g)!;
+  assert.deepEqual([e.titulo, e.data, e.hora, e.duracao, e.convidados, e.meet, e.repete, e.descricao, e.meu], ["Kickoff", "2026-12-10", "10:00", 50, ["ana@x.com", "bia@x.com"], true, true, "Pauta", true]);
+  const r = { titulo: "Kickoff 2", data: "2026-12-11", hora: "09:00", duracao: 50, descricao: null, convidados: ["ana@x.com", "novo@x.com"], meet: true, client_id: null };
+  const c = corpoDaEdicao(g, r, { diaInteiro: false, requestId: "x" }) as Record<string, any>;
+  assert.deepEqual(c.attendees, [g.attendees[0], g.attendees[1], { email: "novo@x.com" }]);
+  assert.equal(c.conferenceData, undefined, "o Meet que existe não é recriado");
+  assert.equal(c.start.dateTime, "2026-12-11T09:00:00");
+  assert.equal(c.end.dateTime, "2026-12-11T09:50:00");
+  assert.equal((corpoDaEdicao(g, { ...r, meet: false }, { diaInteiro: false, requestId: "x" }) as any).conferenceData, null);
+  const dias = { id: "d", start: { date: "2026-12-10" }, end: { date: "2026-12-13" } };
+  assert.equal(paraEdicao(dias)!.dia_inteiro, true);
+  const d = corpoDaEdicao(dias, { ...r, convidados: [], meet: false, data: "2026-12-31" }, { diaInteiro: true, requestId: "x" }) as Record<string, any>;
+  assert.deepEqual([d.start.date, d.end.date, d.attendees], ["2026-12-31", "2027-01-03", undefined]);
+});
+
 test("eventos do Google → tela: fuso de SP, dia inteiro, Meet, cancelados fora; semana de segunda a domingo", () => {
   const e = paraEvento({ id: "abc123", summary: "Kickoff", start: { dateTime: "2026-12-10T13:00:00Z" }, end: { dateTime: "2026-12-10T14:00:00Z" }, hangoutLink: "https://meet.google.com/aaa-bbbb-ccc", attendees: [{}, {}], organizer: { self: true } });
   assert.deepEqual({ dia: e!.dia, inicio: e!.inicio, fim: e!.fim, meet: e!.meet, convidados: e!.convidados, meu: e!.meu }, { dia: "2026-12-10", inicio: "10:00", fim: "11:00", meet: "https://meet.google.com/aaa-bbbb-ccc", convidados: 2, meu: true });
@@ -64,7 +82,7 @@ test("rotas da Agenda: sessão de trabalho em todas; escrita confere a origem; C
   const ler = (f: string) => readFileSync(new URL(`../src/app/${f}`, import.meta.url), "utf8");
   for (const f of ["api/agenda/eventos/route.ts", "api/agenda/eventos/[id]/route.ts", "api/google/desconectar/route.ts"]) {
     const src = ler(f);
-    const handlers = [...src.matchAll(/export async function (GET|POST|DELETE)/g)].map((m) => m[1]);
+    const handlers = [...src.matchAll(/export async function (GET|POST|PATCH|DELETE)/g)].map((m) => m[1]);
     assert.equal((src.match(/sessaoDeTrabalho\(/g) ?? []).length, handlers.length, f);
     for (const h of handlers.filter((x) => x !== "GET")) assert.match(src, new RegExp(`function ${h}[\\s\\S]*?escrita: true`), `${h} em ${f}`);
   }

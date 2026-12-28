@@ -87,20 +87,20 @@ test("acesso: empresa para admin/revisor/membro com app; escrita só admin; Pess
   assert.equal(recusaDeEscrita(dono, "empresa", "lancamento.reclassificar"), null, "o dono reclassifica");
 });
 
-test("menu da equipe (07/12): Início, Marketing, Comercial, Operações, Financeiro e Ajustes; cada papel vê só o que pode; Pessoal só o dono", () => {
+test("menu da equipe (07/12): Início, Agenda, Marketing, Comercial, Operações, Financeiro e Ajustes; cada papel vê só o que pode; Pessoal só o dono", () => {
   process.env.SSO_APPS = "vendas,crm";
   const rotulos = (s: Session) => menuEquipe(s).flatMap((g) => g.items.map((i) => i.label));
   const abas = (s: Session, l: string) => menuEquipe(s).flatMap((g) => g.items).find((i) => i.label === l)?.match?.map((a) => a.label);
-  assert.deepEqual(rotulos(dono), ["Início", "Marketing", "Comercial", "Operações", "Financeiro", "Ajustes"]);
-  assert.ok(rotulos(dono).length <= 6, "menu resumido por departamento (07/12)");
-  assert.deepEqual(menuEquipe(dono).map((g) => g.items.length), [1, 4, 1], "Início, os quatro departamentos e Ajustes");
+  assert.deepEqual(rotulos(dono), ["Início", "Agenda", "Marketing", "Comercial", "Operações", "Financeiro", "Ajustes"]);
+  assert.ok(rotulos(dono).length <= 7, "menu resumido por departamento (07/12)");
+  assert.deepEqual(menuEquipe(dono).map((g) => g.items.length), [2, 4, 1], "Início e Agenda, os quatro departamentos e Ajustes");
   const empresa = ["Visão geral", "Lançamentos", "Contas a pagar", "A receber", "Projeção", "Contratos de receita", "Contratos de despesa", "DRE", "Metas", "Categorias", "Histórico"];
   assert.deepEqual(abas(dono, "Financeiro")!.slice(0, 11), empresa, "as telas do Financeiro ficam no menu (27/12)");
   const pessoal = menuEquipe(dono).flatMap((g) => g.items).find((i) => i.label === "Financeiro")!.match!.filter((a) => a.grupo === "Pessoal");
   assert.equal(pessoal.length, 13);
   assert.ok(pessoal.every((a) => a.href.startsWith("/financeiro/pessoal")));
   const grupo = (s: Session, g: string) => menuEquipe(s).flatMap((x) => x.items).find((i) => i.label === "Operações")?.match?.filter((a) => a.grupo === g).map((a) => a.label);
-  const operacoes = ["Quadro", "Agenda", "E-mail", "Clientes", "Acessos", "Metodologia", "Ferramentas"];
+  const operacoes = ["Quadro", "E-mail", "Clientes", "Acessos", "Metodologia", "Ferramentas"];
   assert.deepEqual(abas(dono, "Operações"), operacoes);
   assert.deepEqual(abas(dono, "Ajustes"), ["Ajustes", "Usuários e acessos", "Simular contrato"]);
   assert.equal(menuEquipe(dono)[0].items[0].href, "/dashboards", "Início é o primeiro item");
@@ -109,12 +109,12 @@ test("menu da equipe (07/12): Início, Marketing, Comercial, Operações, Financ
   assert.equal(com.href, "/comercial");
   assert.ok(!JSON.stringify(menuEquipe(dono)).includes("CRM antigo"));
   // Revisor: sem Comercial, sem Pessoal e sem Usuários/Simular
-  assert.deepEqual(rotulos(revisor), ["Início", "Marketing", "Operações", "Financeiro", "Ajustes"]);
+  assert.deepEqual(rotulos(revisor), ["Início", "Agenda", "Marketing", "Operações", "Financeiro", "Ajustes"]);
   assert.deepEqual(abas(revisor, "Financeiro"), empresa);
   assert.deepEqual(abas(revisor, "Ajustes"), ["Ajustes"]);
   assert.ok(!JSON.stringify(menuEquipe(revisor)).includes("/financeiro/pessoal"));
   // Membro só com o app financeiro: Operações (Motor, com Aprovações e Relatórios do cliente e Rotinas), Financeiro (sem Pessoal)
-  assert.deepEqual(rotulos(membroFin), ["Início", "Operações", "Financeiro"]);
+  assert.deepEqual(rotulos(membroFin), ["Início", "Agenda", "Operações", "Financeiro"]);
   assert.equal(menuEquipe(membroFin)[0].items[0].href, "/central", "sem Dashboards, Início é a Central");
   assert.deepEqual(abas(membroFin, "Operações"), operacoes);
   assert.ok(!JSON.stringify(menuEquipe(membroFin)).includes("/dashboards"));
