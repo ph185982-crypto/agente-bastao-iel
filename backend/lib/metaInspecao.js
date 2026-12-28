@@ -16,18 +16,21 @@ async function inspecionarToken({ meta = require('./meta'), igEsperado = require
 
   const out = { esperado: { instagram_id: igEsperado, pagina_id: c.pageId || PAGINA_PEDRO }, somente_leitura: true };
 
-  // 1) token: app, usuário, permissões e alvos (debug_token usa a credencial do app)
+  // 1) token: app, usuário, permissões e alvos. Com a credencial do app no servidor, usa ela; sem, o próprio token se consulta.
   let t = null;
-  if (c.appId && c.appSecret) {
-    const r = await ler('debug_token', { input_token: c.token, access_token: `${c.appId}|${c.appSecret}` }, { semProof: true });
+  {
+    const cred = c.appId && c.appSecret ? `${c.appId}|${c.appSecret}` : c.token;
+    const r = await ler('debug_token', { input_token: c.token, access_token: cred }, { semProof: true });
     t = r.ok ? r.d?.data || {} : null;
     out.token = r.ok ? {
-      valido: !!t.is_valid, tipo: t.type || null, app: { id: t.app_id || null, nome: t.application || null, e_o_app_do_estudio: String(t.app_id) === String(c.appId) },
+      valido: !!t.is_valid, tipo: t.type || null, app: { id: t.app_id || null, nome: t.application || null, e_o_app_do_estudio: c.appId ? String(t.app_id) === String(c.appId) : 'META_APP_ID não cadastrado' },
       usuario_id: t.user_id || null, pagina_do_token: t.profile_id || null, emitido_em: dia(t.issued_at), expira_em: t.expires_at ? dia(t.expires_at) : 'sem expiração', acesso_a_dados_ate: dia(t.data_access_expires_at),
       permissoes: t.scopes || [], faltam: PERMISSOES.filter((p) => !(t.scopes || []).includes(p)),
       alvos: (t.granular_scopes || []).map((g) => ({ permissao: g.scope, ids: g.target_ids || 'todos' })), ...(t.error ? { erro: limpa(t.error.message) } : {}),
     } : { valido: null, erro: r.erro };
-  } else out.token = { valido: null, erro: 'Falta META_APP_ID ou META_APP_SECRET.' };
+  }
+  const app = await ler('app', { fields: 'id,name' });
+  out.app = app.ok ? { id: app.d.id, nome: app.d.name } : app;
 
   // 2) a Página e o Instagram ligado a ela, com o token do Estúdio
   const eu = await ler('me', { fields: 'id,name' });
@@ -40,6 +43,12 @@ async function inspecionarToken({ meta = require('./meta'), igEsperado = require
     campo(pagina, 'is_published'), campo(pagina, 'business{id,name}'), campo(pagina, 'connected_instagram_account{id,username}'), ler(`${pagina}/roles`, { fields: 'id,name,tasks' }),
   ]);
   Object.assign(out.pagina, { publicada, portfolio, instagram_conectado: conectado });
+
+  // quem tem acesso à Página pelo portfólio (pessoas e usuários do sistema)
+  if (portfolio.ok && portfolio.valor?.id) {
+    const q = await ler(`${pagina}/assigned_users`, { business: String(portfolio.valor.id), fields: 'id,name,tasks', limit: 50 });
+    out.pagina.usuarios_do_portfolio = q.ok ? (q.d?.data || []).map((x) => ({ id: x.id, nome: x.name, tarefas: x.tasks || [] })) : q;
+  }
 
   // 3) o usuário do token na Página
   const lista = papeis.ok ? papeis.d?.data || [] : null;

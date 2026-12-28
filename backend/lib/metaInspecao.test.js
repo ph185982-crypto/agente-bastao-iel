@@ -33,6 +33,15 @@ test('inspeção: tudo certo, só GET, nunca pede nem devolve o token', async ()
   assert.ok(!JSON.stringify(r).includes(TOKEN) && !JSON.stringify(r).includes(SEGREDO));
 });
 
+test('inspeção: sem META_APP_ID/SECRET, o próprio token responde app e usuário', async () => {
+  const meta = metaFalsa({ app: { id: '111', name: 'Estúdio' }, [`${PAG}/assigned_users`]: { data: [{ id: '999', name: 'Fulano', tasks: ['MANAGE'] }] } });
+  meta.config = () => ({ token: TOKEN, appId: '', appSecret: '', igId: IG, pageId: PAG });
+  const r = await inspecionarToken({ meta });
+  assert.equal(r.token.usuario_id, '999'); assert.deepEqual(r.app, { id: '111', nome: 'Estúdio' }); assert.equal(r.token.app.e_o_app_do_estudio, 'META_APP_ID não cadastrado');
+  assert.deepEqual(r.pagina.usuarios_do_portfolio, [{ id: '999', nome: 'Fulano', tarefas: ['MANAGE'] }]);
+  assert.ok(meta.chamadas.every((c) => c.metodo === 'GET')); assert.ok(!JSON.stringify(r).includes(TOKEN));
+});
+
 test('inspeção: Página sem Instagram, permissão faltando e erro da Meta aparecem; segredo no erro é apagado', async () => {
   const falha = Object.assign(new Error('x'), { meta: { code: 10, subcode: null, mensagem_original: `sem permissão ${TOKEN} ${SEGREDO}` } });
   const meta = metaFalsa({ [`${PAG}|id,name,instagram_business_account{id,username}`]: { id: PAG, name: 'P' }, [`${PAG}/roles`]: falha, debug_token: { data: { is_valid: true, app_id: '222', user_id: '999', scopes: ['instagram_basic'] } } });
