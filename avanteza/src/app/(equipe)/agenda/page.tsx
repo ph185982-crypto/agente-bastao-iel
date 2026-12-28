@@ -19,10 +19,10 @@ export default async function AgendaPage({ searchParams }: { searchParams: Promi
     <div className="op-tela">
       <PageHeader title="Agenda">
         <p className="muted" style={{ marginTop: 6 }}>
-          Sua agenda do Google{canUseApp(sess, "vendas") ? ", as reuniões semanais dos clientes e as consultorias marcadas pela IA" : " e as reuniões semanais dos clientes"}, numa semana só.
+          Sua agenda do Google{canUseApp(sess, "vendas") ? ", as reuniões semanais dos clientes e as consultorias marcadas pela IA" : " e as reuniões semanais dos clientes"}, num lugar só.
         </p>
       </PageHeader>
-      <AgendaIntegrada sess={sess} base="/agenda" semana={sp.semana} google={sp.google} />
+      <AgendaIntegrada sess={sess} base="/agenda" ver={sp.ver} dia={sp.dia ?? sp.semana} google={sp.google} />
     </div>
   );
 }

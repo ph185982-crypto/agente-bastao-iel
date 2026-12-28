@@ -11,6 +11,8 @@ export interface PessoaAgenda {
   convite: string; // para onde vai o convite: a conta do Google conectada ou, sem ela, o e-mail do login
   conectado: boolean;
   eu: boolean;
+  /** Versão da foto; null = sem foto (iniciais). */
+  foto?: string | null;
 }
 
 export const COOKIE_AGENDAS = "avz_agendas";

@@ -129,7 +129,7 @@ async function chamar<T>(userEmail: string, caminho: (agenda: string) => string,
 /** Eventos entre dois dias (inclusive), já no formato da tela. */
 export async function listarEventos(userEmail: string, de: string, ate: string): Promise<Evento[]> {
   const fimExclusivo = new Date(new Date(`${ate}T12:00:00Z`).getTime() + 86_400_000).toISOString().slice(0, 10);
-  const q = new URLSearchParams({ timeMin: `${de}T00:00:00${OFFSET}`, timeMax: `${fimExclusivo}T00:00:00${OFFSET}`, singleEvents: "true", orderBy: "startTime", maxResults: "250", timeZone: "America/Sao_Paulo" });
+  const q = new URLSearchParams({ timeMin: `${de}T00:00:00${OFFSET}`, timeMax: `${fimExclusivo}T00:00:00${OFFSET}`, singleEvents: "true", orderBy: "startTime", maxResults: "2500", timeZone: "America/Sao_Paulo" });
   const j = await chamar<{ items?: unknown[] }>(userEmail, (a) => `/calendars/${a}/events?${q}`);
   return (j.items ?? []).map((g) => paraEvento(g as never)).filter((e): e is Evento => e !== null);
 }
