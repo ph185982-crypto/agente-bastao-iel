@@ -43,6 +43,7 @@ function interpretarErro(e) {
   if (code === 190 || e?.response?.status === 401) { tipo = 'token'; amigavel = 'O acesso ao Instagram expirou ou foi revogado. Reconecte o Instagram.'; }
   else if ([4, 17, 32, 613].includes(code) || sub === 2207051) { tipo = 'limite'; amigavel = 'A Meta limitou as chamadas ou as publicações por agora. Espere e tente de novo.'; }
   else if (code === 10 || code === 200 || sub === 2207050) { tipo = 'permissao'; amigavel = 'Falta permissão para publicar neste perfil (instagram_content_publish) ou a conta não é Business.'; }
+  else if (sub === 2207085) { tipo = 'pagina'; amigavel = 'O Instagram recusou o vídeo (carrossel costuma passar). Confira na Meta Business Suite se a Página do Facebook está publicada e ligada a este Instagram, e tente de novo.'; }
   else if (sub === 2207026 || sub === 2207023) { tipo = 'midia'; amigavel = 'A Meta não aceitou o formato do arquivo. Imagens precisam ser JPEG; vídeos, MP4 (H.264 + AAC).'; }
   else if (sub === 2207003 || sub === 2207020 || /timeout|ECONNABORTED/i.test(original)) { tipo = 'download'; amigavel = 'A Meta não conseguiu baixar a mídia a tempo. Tente de novo.'; }
   else if (sub === 36003 || sub === 2207009) { tipo = 'proporcao'; amigavel = 'A proporção da imagem não é aceita pela Meta (use entre 4:5 e 1,91:1).'; }
