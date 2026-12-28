@@ -3,6 +3,8 @@
 import { useState } from "react";
 import Link from "next/link";
 import { Foto } from "@/components/Foto";
+import { BotaoCancelarCliente, ListaCancelados } from "@/components/operacoes/CancelarCliente";
+import type { ClienteCancelado } from "@/lib/operacoes/cancelar-cliente";
 import { corDaEmpresa } from "@/lib/operacoes/quadro-base";
 import { urlMarca } from "@/lib/marcas";
 import { ROTULO_NIVEL, type Nivel } from "@/lib/motor/saude";
@@ -22,13 +24,16 @@ export function Canais({ canais }: { canais: CanalDoCliente[] }) {
   ))}</>;
 }
 
-export function ListaClientes({ itens }: { itens: ClienteLista[] }) {
+/** `cancelados` só vem para o administrador. */
+export function ListaClientes({ itens, admin = false, cancelados = [] }: { itens: ClienteLista[]; admin?: boolean; cancelados?: ClienteCancelado[] }) {
+  const [verCancelados, setVerCancelados] = useState(false);
   const [busca, setBusca] = useState("");
   const [nivel, setNivel] = useState<Nivel | "">("");
+  const mostrar = verCancelados && cancelados.length > 0;
   const conta = (n: Nivel) => itens.filter((c) => c.saude.nivel === n).length;
   const lista = itens.filter((c) => (!nivel || c.saude.nivel === nivel) && (!busca.trim() || sem(c.nome).includes(sem(busca.trim()))));
   const chip = (n: Nivel | "", rotulo: string, qtd: number) => (
-    <button key={rotulo} type="button" className="chip" aria-pressed={nivel === n} aria-current={nivel === n ? "true" : undefined} onClick={() => setNivel(n)}>{rotulo} {qtd}</button>
+    <button key={rotulo} type="button" className="chip" aria-pressed={!mostrar && nivel === n} aria-current={!mostrar && nivel === n ? "true" : undefined} onClick={() => { setNivel(n); setVerCancelados(false); }}>{rotulo} {qtd}</button>
   );
   return (
     <>
@@ -37,15 +42,18 @@ export function ListaClientes({ itens }: { itens: ClienteLista[] }) {
         <div className="chips" style={{ margin: 0 }}>
           {chip("", "Todos", itens.length)}
           {(["vermelho", "amarelo", "verde"] as Nivel[]).filter((n) => conta(n) > 0).map((n) => chip(n, ROTULO_NIVEL[n], conta(n)))}
+          {cancelados.length > 0 && <button type="button" className="chip" aria-pressed={mostrar} aria-current={mostrar ? "true" : undefined} onClick={() => setVerCancelados(true)}>Cancelados {cancelados.length}</button>}
         </div>
       </div>
-      {lista.length === 0 && <div className="empty" style={{ marginTop: 16 }}>{itens.length ? "Nenhum cliente com esse filtro." : "Nenhum cliente ativo."}</div>}
-      <div className="cl-grade">
+      {mostrar && <ListaCancelados itens={cancelados.filter((c) => !busca.trim() || sem(c.nome).includes(sem(busca.trim())))} />}
+      {!mostrar && lista.length === 0 && <div className="empty" style={{ marginTop: 16 }}>{itens.length ? "Nenhum cliente com esse filtro." : "Nenhum cliente ativo."}</div>}
+      {!mostrar && <div className="cl-grade">
         {lista.map((c) => {
           const m = c.saude.metricas, abertas = m.total - m.concluidas;
           const dif = c.vendas && c.vendas.anterior > 0 ? Math.round(((c.vendas.atual - c.vendas.anterior) / c.vendas.anterior) * 100) : null;
           return (
-            <Link key={c.id} href={`/operacoes/carteira/${c.id}`} className="cl-cartao" style={{ ["--cor" as string]: corDaEmpresa(c.id, c.cor) } as React.CSSProperties}>
+            <div key={c.id} className={admin ? "cl-item com-x" : "cl-item"}>
+            <Link href={`/operacoes/carteira/${c.id}`} className="cl-cartao" style={{ ["--cor" as string]: corDaEmpresa(c.id, c.cor) } as React.CSSProperties}>
               <div className="cl-cab">
                 <Foto tipo="cliente" id={c.id} nome={c.nome} v={c.logo} tamanho={64} cor={corDaEmpresa(c.id, c.cor)} />
                 <h3>{c.nome}</h3>
@@ -62,9 +70,11 @@ export function ListaClientes({ itens }: { itens: ClienteLista[] }) {
                 <div className="progress thin" role="progressbar" aria-valuenow={m.pctPlano} aria-valuemin={0} aria-valuemax={100} aria-label="Atividades concluídas"><span style={{ width: `${m.pctPlano}%` }} /></div>
               </div>
             </Link>
+            {admin && <BotaoCancelarCliente id={c.id} nome={c.nome} compacto />}
+            </div>
           );
         })}
-      </div>
+      </div>}
     </>
   );
 }

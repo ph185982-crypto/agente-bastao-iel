@@ -5,6 +5,7 @@ import { faltaAtualizarBanco, AVISO_BANCO } from "@/lib/operacoes/banco";
 import { podeAdministrarMetodo, podeEstudarMetodo, podeVerMetodo } from "./acesso";
 import { enviarProva, ErroMetodo, iniciarProva, lerGabarito, marcarConclusao, salvarProgresso, salvarRespostas, slidesDaAula, type MudancaProgresso } from "./aluno";
 import { importarAula, publicarAula, simularImportacao } from "./aulas";
+import { gravarPedido } from "./gravacoes";
 import { conferirLinkImportacao } from "./link";
 
 const json = (o: unknown, status = 200) => Response.json(o, { status, headers: { "cache-control": "no-store" } });
@@ -141,7 +142,7 @@ export async function rotaGabarito(sess: Session | null, _req: Request, aulaId: 
 }
 
 /** POST do arquivo da aula (o JSON cru, como está no arquivo) com "Authorization: Bearer <link do conector>".
- *  ?simular=1 só valida. Sem cookie: quem autoriza é o link (30 min) + o cadastro de administrador ativo, conferido agora. */
+ *  ?simular=1 só valida. ?gravacao=1 guarda uma reunião gravada: { id?, titulo, dia, video, anotacoes }. Sem cookie: quem autoriza é o link (30 min) + o cadastro de administrador ativo, conferido agora. */
 export async function rotaImportarPorLink(req: Request, quem: (email: string) => Promise<Session | null>): Promise<Response> {
   const bearer = (req.headers.get("authorization") ?? "").match(/^Bearer\s+(\S+)$/i)?.[1];
   const email = conferirLinkImportacao(bearer);
@@ -155,6 +156,7 @@ export async function rotaImportarPorLink(req: Request, quem: (email: string) =>
   let aula: unknown;
   try { aula = JSON.parse(texto); } catch { return json({ error: "O arquivo não é um JSON válido." }, 400); }
   try {
+    if (new URL(req.url).searchParams.get("gravacao") === "1") return await gravarPedido(sess.email, aula as Record<string, unknown> | null);
     if (new URL(req.url).searchParams.get("simular") === "1") {
       const r = await simularImportacao(aula);
       return r.ok ? json({ ok: true, resumo: r.resumo }) : json({ ok: false, erros: r.erros }, 422);

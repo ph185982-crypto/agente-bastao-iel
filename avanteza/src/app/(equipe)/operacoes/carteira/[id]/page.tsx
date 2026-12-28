@@ -25,6 +25,7 @@ import { Foto } from "@/components/Foto";
 import { TrocarFoto } from "@/components/TrocarFoto";
 import { Semaforo } from "@/components/motor/Semaforo";
 import { Acessos } from "@/components/operacoes/Acessos";
+import { BotaoCancelarCliente } from "@/components/operacoes/CancelarCliente";
 import { CorEmpresa } from "@/components/operacoes/CorEmpresa";
 import { Canais } from "@/components/operacoes/ListaClientes";
 import { PainelAnuncios, PainelInstagram } from "@/components/canais/Paineis";
@@ -84,6 +85,7 @@ export default async function ClientePagina({ params, searchParams }: { params: 
         <div className="acoes">
           {pastas.map((p, i) => <a key={p} className="btn btn-sm" href={`https://drive.google.com/drive/folders/${encodeURIComponent(p)}`} target="_blank" rel="noreferrer noopener">Drive{pastas.length > 1 ? ` ${i + 1}` : ""} ↗</a>)}
           {sess.role === "admin" && <Link className="btn btn-sm btn-ghost" href={`/clientes/${id}`}>Cadastro</Link>}
+          {sess.role === "admin" && <BotaoCancelarCliente id={id} nome={cli.name} />}
         </div>
       </div>
       <nav className="tabs abas wrap cl-abas" aria-label="Página do cliente">

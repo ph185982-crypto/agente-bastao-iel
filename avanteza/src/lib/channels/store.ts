@@ -61,7 +61,7 @@ export async function obterCanal(clientId: string): Promise<CanalRow | null> {
 export async function listarCanaisParaColeta(incluirSemToken: boolean): Promise<CanalRow[]> {
   const fontes = "((ads_source in ('meta','windsor') and ad_account_id is not null) or (ig_source = 'meta' and ig_user_id is not null) or ig_source = 'windsor')";
   const cred = incluirSemToken ? "true" : "(token_enc is not null or use_platform_token or ig_source = 'windsor' or ads_source = 'windsor')";
-  const rows = await rawQuery(`select ${COLUNAS} from avanteza.client_channels where status <> 'desconectado' and ${fontes} and ${cred} order by least(coalesce(last_sync_at, 'epoch'), coalesce(ig_last_sync_at, 'epoch')) asc`);
+  const rows = await rawQuery(`select ${COLUNAS} from avanteza.client_channels where status <> 'desconectado' and client_id in (select id from avanteza.clients where active) and ${fontes} and ${cred} order by least(coalesce(last_sync_at, 'epoch'), coalesce(ig_last_sync_at, 'epoch')) asc`);
   return rows.map(mapa);
 }
 

@@ -7,6 +7,7 @@ import { spDate } from "@/lib/dates";
 import { PageHeader } from "@/components/shell/GlassCard";
 import { ListaClientes } from "@/components/operacoes/ListaClientes";
 import { podeVerMotor } from "@/lib/motor/acesso";
+import { listarCancelados } from "@/lib/operacoes/cancelar-cliente";
 import { listarClientes } from "@/lib/operacoes/clientes";
 import "@/components/motor/motor.css";
 import "@/components/operacoes/operacoes.css";
@@ -18,11 +19,12 @@ export const metadata: Metadata = { title: "Clientes — Operações — Avantez
 export default async function Clientes() {
   const sess = await requireUser();
   if (!podeVerMotor(sess)) redirect("/central");
-  const itens = await listarClientes(spDate());
+  const admin = sess.role === "admin";
+  const [itens, cancelados] = await Promise.all([listarClientes(spDate()), admin ? listarCancelados() : []]);
   return (
     <div className="op-tela">
-      <PageHeader title="Clientes" actions={sess.role === "admin" ? <Link className="btn btn-orange" href="/clientes#novo">+ Novo cliente</Link> : undefined} />
-      <ListaClientes itens={itens} />
+      <PageHeader title="Clientes" actions={admin ? <Link className="btn btn-orange" href="/clientes#novo">+ Novo cliente</Link> : undefined} />
+      <ListaClientes itens={itens} admin={admin} cancelados={cancelados} />
     </div>
   );
 }
