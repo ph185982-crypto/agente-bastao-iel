@@ -298,6 +298,10 @@ export async function collectBatch(budgetMs = 45_000, accountId?: string): Promi
   const db = adminDb();
   let q = db.from("marketplace_accounts").select("*").eq("status", "active");
   if (accountId) q = q.eq("id", accountId);
+  else { // cliente cancelado não é mais coletado
+    const { data: ativos } = await db.from("clients").select("id").eq("active", true);
+    q = q.in("client_id", (ativos ?? []).map((c: any) => c.id as string));
+  }
   const { data, error } = await q.order("last_collected_at", { ascending: true, nullsFirst: true }).limit(20);
   if (error) throw new Error(error.message);
   const results: CollectResult[] = [];

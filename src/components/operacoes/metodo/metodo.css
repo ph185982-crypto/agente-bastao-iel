@@ -52,6 +52,22 @@
   .mt-lado { justify-content: space-between; gap: 8px; } .mt-lado .btn { min-width: 88px; }
 }
 
+/* Reuniões gravadas */
+.mt-grav { margin-top: 14px; padding: 18px 24px; background: var(--solid); border: 1px solid var(--hairline); border-radius: var(--radius); }
+.mt-grav-topo { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.mt-grav-topo h2 { margin: 0; font-size: 16px; }
+.mt-grav > p { margin: 6px 0 0; }
+.mt-grav ul { list-style: none; margin: 8px 0 0; padding: 0; }
+.mt-grav li { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 0; border-top: 1px solid var(--hairline); }
+.mt-grav-nome { flex: 1 1 200px; min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
+.mt-grav-acoes { display: flex; flex-wrap: wrap; gap: 8px; }
+.mt-grav-rot { margin: 0 0 6px; font-size: 12px; font-weight: 700; }
+.mt-grav-sug { display: flex; flex-wrap: wrap; gap: 8px; }
+.mt-grav-sug .chip { cursor: pointer; text-align: left; white-space: normal; }
+.op-janela.mt-video { width: min(1040px, 100%); }
+.mt-video iframe { width: 100%; aspect-ratio: 16 / 9; border: 0; border-radius: 14px; background: var(--hairline); }
+@media (max-width: 760px) { .mt-grav { padding: 16px; } }
+
 /* Aula: seções à esquerda, slide à direita */
 .main:has(.mt-pagina) { max-width: 1480px; }
 .mt-topo { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
