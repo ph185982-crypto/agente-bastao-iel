@@ -174,6 +174,27 @@ async function lerArquivo(a = armazem()) {
   try { return a?.radar ? ((await a.radar.obter(conta(), ARQ_TIPO, 'todos'))?.doc?.posts || []) : []; } catch { return []; }
 }
 
+// Desde 21/12/2026 a Meta devolve alcance 0 para TODOS os posts, até os que já tinham milhares, quando a Página do Facebook
+// perde a ligação com o Instagram (no mesmo dia os Reels passaram a ser recusados, 2207085). Zero em tudo não é resultado:
+// é falta de leitura. Só vale com pelo menos 5 posts maduros, para um perfil novo não cair aqui.
+const semLeitura = (posts = []) => { const m = posts.filter((p) => p.maduro); return m.length >= 5 && m.every((p) => !p.alcance); };
+// Volta para cada post a última leitura real guardada no arquivo; o que nunca teve leitura fica vazio (null), nunca 0.
+const CAMPOS_LIDOS = ['alcance', 'visualizacoes', 'salvamentos', 'compartilhamentos', 'seguidores_ganhos', 'visitas_ao_perfil', 'tempo_medio_s'];
+function comUltimaLeitura(posts, arquivo) {
+  const por = new Map(arquivo.map((p) => [String(p.id), p]));
+  return posts.map((p) => { const v = por.get(String(p.id)); return { ...p, interacoes: null, assistido_pct: null, ...Object.fromEntries(CAMPOS_LIDOS.map((k) => [k, v?.[k] ?? null])) }; });
+}
+const AVISO_SEM_LEITURA = 'O Instagram parou de mandar os números (veio zero em todos os posts). Mostro a última leitura boa. Confira no Meta Business Suite se a Página do Facebook está ativa e ligada ao Instagram.';
+// Um aviso no celular quando os números param e outro quando voltam (nunca repete enquanto o estado não muda).
+async function avisarLigacao(parou, a, deps) {
+  try {
+    const antes = (await a.config.obter(conta())).instagram_sem_leitura === true;
+    if (antes === parou) return;
+    await a.config.salvar(conta(), { instagram_sem_leitura: parou });
+    await (deps.notificar || ((o) => require('./push').notificar(o)))({ corpo: parou ? AVISO_SEM_LEITURA : 'O Instagram voltou a mandar os números. A ligação com a Página voltou: já dá para testar um vídeo.', tag: 'instagram-ligacao', url: '/' });
+  } catch { /* aviso nunca derruba a coleta */ }
+}
+
 // Lê os insights, guarda a foto, a série e o placar. Usada pelo botão "Atualizar" e pela coleta diária do piloto.
 async function coletar({ agora = Date.now(), orcamentoMs = 45000, deps = {} } = {}) {
   const a = deps.armazem || armazem();
@@ -188,17 +209,23 @@ async function coletar({ agora = Date.now(), orcamentoMs = 45000, deps = {} } = 
   }
   const snapshot = await (deps.atualizar || MI.atualizar)({ daFerramenta, duracoes, agora, orcamentoMs });
   let placar = null; let pontos = 0;
+  const parou = !snapshot.parcial && semLeitura(snapshot.posts);
+  if (parou) { snapshot.avisos = [AVISO_SEM_LEITURA, ...(snapshot.avisos || [])]; snapshot.sem_leitura = true; }
   if (a?.duravel) {
+    if (parou) snapshot.posts = comUltimaLeitura(snapshot.posts, await lerArquivo(a));
+    if (!snapshot.parcial) await avisarLigacao(parou, a, deps);
     const fichas = await fichasDosPosts(snapshot.posts, a);
     placar = { ...calcular(snapshot.posts, fichas), gerado_em: snapshot.gerado_em, parcial: !!snapshot.parcial };
     // Ciclo dos 3 motores: julga as peças com 48 h+, fila de variações, pesos e o relatório de segunda (falha não derruba a coleta).
-    if (!snapshot.parcial && !deps.semMotores) {
+    if (!snapshot.parcial && !parou && !deps.semMotores) {
       try { await (deps.aposColeta || ((ps, o) => require('./motores').aposColeta(ps, o)))(snapshot.posts.map((p) => ({ ...p, ficha: p.content_id ? fichas.get(p.content_id) || null : null })), { agora }); } catch { /* o ciclo dos motores é um extra da coleta */ }
     }
     // Leitura parcial (tempo esgotado) não substitui um placar completo de hoje.
     await a.config.salvar(conta(), { meu_instagram: snapshot, ...(snapshot.parcial ? {} : { meu_placar: placar }) });
-    pontos = await guardarSerie(snapshot.posts, a, agora);
-    await arquivarPosts(snapshot.posts, a);
+    if (!parou) { // leitura repetida não vira ponto novo na curva nem registro novo no arquivo
+      pontos = await guardarSerie(snapshot.posts, a, agora);
+      await arquivarPosts(snapshot.posts, a);
+    }
   }
   return { snapshot, placar, pontos_gravados: pontos };
 }
@@ -208,4 +235,4 @@ async function ler() {
   return (await a.config.obter(conta())).meu_placar || null;
 }
 
-module.exports = { arquivarPosts, lerArquivo, fichaDe, calcular, calibrar, pesos, sortear, coletar, ler, spearman, guardarSerie, TIPO_SERIE, MIN_GRUPO, MIN_CALIBRAR, EXPLORACAO };
+module.exports = { semLeitura, comUltimaLeitura, arquivarPosts, lerArquivo, fichaDe, calcular, calibrar, pesos, sortear, coletar, ler, spearman, guardarSerie, TIPO_SERIE, MIN_GRUPO, MIN_CALIBRAR, EXPLORACAO };
