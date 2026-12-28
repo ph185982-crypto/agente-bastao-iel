@@ -155,33 +155,8 @@ body:has(.op-tela) .op-acesso, body:has(.op-tela) .card { border-color: var(--ha
 .op-cli-card:hover, .op-cli-card:focus-visible { border-color: var(--glass-border); box-shadow: var(--shadow-sm); }
 .op-cli-card h3 { margin: 0; font-size: 16px; }
 
-/* Agenda (Google Agenda da pessoa logada): 7 dias lado a lado no computador, um embaixo do outro no celular. */
-.ag-semana { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 10px; margin-top: 14px; align-items: start; }
-.ag-dia { background: var(--solid); border: 1px solid var(--hairline); border-radius: var(--radius); padding: 10px; min-height: 160px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-body:has(.op-tela) .ag-dia { background: color-mix(in srgb, var(--heading) 4%, var(--solid)); }
-.ag-dia.hoje { outline: 2px solid var(--accent-text); outline-offset: -2px; }
-.ag-dia.passado { opacity: 0.75; }
-.ag-dia > header { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 0 2px 6px; border-bottom: 1px solid var(--hairline); font-size: 14px; font-weight: 800; text-transform: capitalize; }
-.ag-dia .vazio { margin: 4px 2px; }
-.ag-mais { all: unset; cursor: pointer; color: var(--muted); font-size: 20px; line-height: 1; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 8px; }
-.ag-mais:hover, .ag-mais:focus-visible { background: rgb(var(--tint) / 0.06); color: var(--text); }
-.ag-ev { --cor: 212; background: var(--solid); border: 1px solid var(--hairline); border-left: 4px solid var(--muted); border-radius: 10px; padding: 8px 10px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.ag-ev.com-cor { background: hsl(var(--cor) 38% 22%); border-color: hsl(var(--cor) 40% 32%); border-left-color: hsl(var(--cor) 60% 58%); }
-:root[data-theme="light"] .ag-ev.com-cor { background: hsl(var(--cor) 85% 96%); border-color: hsl(var(--cor) 50% 86%); border-left-color: hsl(var(--cor) 62% 46%); }
-.ag-ev .hora { font-size: 12px; font-weight: 800; color: var(--muted); }
-.ag-ev .cli { font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: hsl(var(--cor) 70% 76%); }
-:root[data-theme="light"] .ag-ev .cli { color: hsl(var(--cor) 65% 30%); }
-.ag-ev .tit { font-size: 14px; font-weight: 700; line-height: 1.35; overflow-wrap: break-word; hyphens: auto; }
-.ag-ev .acoes { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; min-width: 0; }
-.ag-ev .acoes .btn { height: 32px; min-height: 0; padding: 0 12px; font-size: 12px; }
-.ag-ev .mexer { display: flex; gap: 4px; margin-left: auto; }
-.ag-ev .mexer .icon-btn { width: 32px; height: 32px; background: transparent; }
-.ag-ev .mexer .icon-btn svg { width: 17px; height: 17px; }
 .ag-check { display: flex; gap: 8px; align-items: center; min-height: var(--avz-tap); }
 .ag-check input { width: 20px; height: 20px; flex: none; margin: 0; }
-@media (max-width: 1699px) { .ag-semana { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-@media (max-width: 1099px) { .ag-semana { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 599px) { .ag-semana { grid-template-columns: 1fr; } .ag-dia { min-height: 0; } .ag-ev .acoes .btn { height: var(--avz-tap); } .ag-ev .mexer .icon-btn { width: var(--avz-tap); height: var(--avz-tap); } }
 
 /* Operações → Acessos: todos os acessos agrupados por empresa, busca e "Importar lista". */
 .ac-barra { flex-wrap: wrap; margin-top: 14px; }
@@ -199,26 +174,12 @@ body:has(.op-tela) .ag-dia { background: color-mix(in srgb, var(--heading) 4%, v
 .imp-pe { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 @media (max-width: 699px) { .imp-grade { grid-template-columns: 1fr; } .imp-grade .larga { grid-column: auto; } }
 
-/* Agenda integrada (09/12/2026): três fontes, cada uma com sua cor (borda à esquerda + rótulo), e a barra de sincronização. */
+/* Agenda: aviso de conectar, legenda e equipe na reunião (o quadro está em components/agenda/agenda.css). */
 .ag-conectar { margin-top: 16px; max-width: 640px; }
-.ag-barra { align-items: center; flex-wrap: wrap; gap: 10px; }
-.ag-barra .chips { display: flex; gap: 8px; flex-wrap: wrap; }
-.ag-sync { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-left: auto; }
-.ag-conta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.ag-botoes { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
 .ag-legenda { list-style: none; display: flex; gap: 14px; flex-wrap: wrap; padding: 0; margin: 12px 0 0; font-size: 12px; font-weight: 700; color: var(--muted); }
 .ag-legenda li { display: flex; align-items: center; gap: 6px; }
 .ag-legenda li::before { content: ""; width: 12px; height: 12px; border-radius: 4px; background: var(--fonte); }
-.ag-legenda .f-google, .ag-ev.f-google { --fonte: var(--blue); }
-.ag-legenda .f-cliente, .ag-ev.f-cliente { --fonte: var(--ok); }
-.ag-legenda .f-ligacao, .ag-ev.f-ligacao { --fonte: var(--orange); }
-.ag-ev.f-google:not(.com-cor), .ag-ev.f-cliente, .ag-ev.f-ligacao { border-left-color: var(--fonte); }
-.ag-ev.f-cliente.com-cor, .ag-ev.f-ligacao { background: color-mix(in srgb, var(--fonte) 10%, var(--solid)); border-color: color-mix(in srgb, var(--fonte) 30%, var(--hairline)); border-left-color: var(--fonte); }
-:root[data-theme="light"] .ag-ev.f-cliente.com-cor { background: color-mix(in srgb, var(--fonte) 8%, var(--solid)); border-left-color: var(--fonte); }
-.ag-ev .hora { display: flex; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
-.ag-ev .fonte { font-weight: 700; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
-@media (max-width: 599px) { .ag-sync { margin-left: 0; } }
-/* Agendas da equipe: escolher de quem ver e quem entra na reunião */
+/* Quem da equipe entra na reunião */
 .ag-quem { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
 .ag-quem.dentro { margin-top: 0; }
 .ag-rotulo { display: block; margin-bottom: 6px; font-size: 12px; font-weight: 700; }
@@ -228,6 +189,4 @@ body:has(.op-tela) .ag-dia { background: color-mix(in srgb, var(--heading) 4%, v
 .ag-pessoa[aria-pressed="true"] { border-color: var(--fonte); background: color-mix(in srgb, var(--fonte) 14%, var(--solid)); }
 .ag-pessoa[aria-pressed="true"] .marca { background: var(--fonte); }
 .ag-pessoa[aria-pressed="true"] .marca::after { content: ""; width: 5px; height: 9px; margin-top: -2px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); }
-.ag-pessoa.outra, .ag-legenda .de-outra, .ag-ev.de-outra { --fonte: hsl(282 52% 52%); }
-.ag-ev.de-outra { background: color-mix(in srgb, var(--fonte) 9%, var(--solid)); border-color: color-mix(in srgb, var(--fonte) 28%, var(--hairline)); border-left-color: var(--fonte); }
-.ag-ev .donos { font-size: 12px; font-weight: 700; color: var(--muted); }
+.ag-pessoa.outra { --fonte: hsl(282 52% 52%); }
