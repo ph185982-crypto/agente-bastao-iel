@@ -22,6 +22,27 @@ function lembrarMenu(v: SidebarState) {
 export type NavAba = { href: string; label: string; exact?: boolean; grupo?: string; icon?: string; ext?: boolean; nova?: boolean; manter?: string; tambem?: string[] };
 export type NavItem = { href: string; label: string; icon: string; badge?: number; exact?: boolean; ext?: boolean; match?: NavAba[] };
 
+/**
+ * iPhone: com o teclado aberto, a janela não encolhe — a página inteira sobe. Aqui a altura realmente visível vai para
+ * --alto-visivel e data-teclado marca o teclado aberto (o CSS some com a barra de baixo e encolhe a tela cheia do Comercial).
+ */
+function useAlturaVisivel() {
+  useEffect(() => {
+    const v = window.visualViewport;
+    if (!v) return;
+    const d = document.documentElement;
+    const medir = () => {
+      const teclado = v.scale < 1.05 && window.innerHeight - v.height > 140;
+      d.toggleAttribute("data-teclado", teclado);
+      if (teclado) d.style.setProperty("--alto-visivel", `${Math.round(v.height)}px`);
+      else d.style.removeProperty("--alto-visivel");
+      if (teclado && document.querySelector(".com-cheio")) window.scrollTo(0, 0);
+    };
+    v.addEventListener("resize", medir);
+    return () => { v.removeEventListener("resize", medir); d.removeAttribute("data-teclado"); d.style.removeProperty("--alto-visivel"); };
+  }, []);
+}
+
 /** Avisa a tela aberta sobre o clique no menu; `true` = ela mesma tratou (ex.: o Comercial troca o quadro sem recarregar). */
 function telaTratou(href: string): boolean {
   return !window.dispatchEvent(new CustomEvent(EVENTO_MENU, { detail: href, cancelable: true }));
@@ -77,9 +98,12 @@ export function AppShell({
   banner,
   acoesSidebar,
   acoesBarra,
+  barra = [],
   children,
 }: {
   groups: NavGroup[];
+  /** Atalhos da barra de baixo do celular (src/lib/shell/barra.ts). Vazio: só a barra de cima, com o botão do menu. */
+  barra?: NavItem[];
   /** Etiqueta ao lado da marca (ex.: "Mapa"). */
   tag?: string;
   homeHref?: string;
@@ -116,16 +140,22 @@ export function AppShell({
   // Na gaveta do celular, tocar numa área mostra as telas dela sem sair da página; no computador, abre a área.
   const [aberta, setAberta] = useState<string | null | undefined>(undefined);
   const areaAberta = open && aberta !== undefined ? aberta : best;
+  // Celular: as telas da área atual numa folha que sobe de baixo (toque no nome da área ou, de novo, no atalho dela).
+  const [folha, setFolha] = useState(false);
+  const fecharFolha = () => setFolha(false);
+  const naBarra = barra.map((i) => ({ i, n: nota(i) })).filter((x) => x.n > 0).sort((a, b) => b.n - a.n)[0]?.i.href;
+  const temFolha = Boolean(ativo && temTelas(ativo));
+  useAlturaVisivel();
 
-  useEffect(() => { setOpen(false); }, [path]);
+  useEffect(() => { setOpen(false); setFolha(false); }, [path]);
   useEffect(() => { if (!open) setAberta(undefined); }, [open]);
   // O menu por departamentos é comprido: deixa o item da página atual à vista dentro da lista rolável.
   useEffect(() => {
     document.querySelector<HTMLElement>('.sb-nav [aria-current="page"]')?.scrollIntoView({ block: "nearest" });
   }, [path]);
   useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    if (!open && !folha) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { setOpen(false); setFolha(false); } };
     document.addEventListener("keydown", onKey);
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -133,10 +163,10 @@ export function AppShell({
       document.removeEventListener("keydown", onKey);
       document.body.style.overflow = prev;
     };
-  }, [open]);
+  }, [open, folha]);
 
   return (
-    <div className={`shell${open ? " open" : ""}`}>
+    <div className={`shell${open ? " open" : ""}${barra.length ? " com-barra" : ""}`}>
       <button type="button" className="scrim" aria-label="Fechar menu" tabIndex={-1} onClick={() => setOpen(false)} />
       <aside className="sidebar" id="menu-lateral" aria-label="Menu lateral">
         <div className="sb-brand">
@@ -213,15 +243,19 @@ export function AppShell({
       <div className="shell-body">
         <header className="mobilebar">
           <div className="mb-left">
-            <button type="button" className="icon-btn" aria-label="Abrir menu" aria-expanded={open} aria-controls="menu-lateral" onClick={() => setOpen(true)}>
-              <Icon name="menu" />
-            </button>
-            <Link href={homeHref} style={{ textDecoration: "none" }} aria-label="Início"><Logo size={20} /></Link>
+            {barra.length === 0 && (
+              <button type="button" className="icon-btn" aria-label="Abrir menu" aria-expanded={open} aria-controls="menu-lateral" onClick={() => setOpen(true)}>
+                <Icon name="menu" />
+              </button>
+            )}
+            {temFolha
+              ? <button type="button" className="mb-area" aria-expanded={folha} aria-haspopup="dialog" onClick={() => setFolha(true)}><span>{ativo!.label}</span><Icon name="chevron-down" /></button>
+              : <Link href={homeHref} style={{ textDecoration: "none" }} aria-label="Início"><Logo size={20} /></Link>}
           </div>
           <div className="mb-left">
             {tag && <span className="pill pill-orange">{tag}</span>}
             {acoesBarra}
-            <ThemeToggle />
+            {barra.length === 0 && <ThemeToggle />}
           </div>
         </header>
         {banner}
@@ -229,6 +263,35 @@ export function AppShell({
           {children}
         </main>
       </div>
+      {barra.length > 0 && (
+        <nav className="barra-cel" aria-label="Atalhos">
+          {barra.map((i) => (
+            <Link
+              key={i.href}
+              href={i.href}
+              aria-current={i.href === naBarra ? "page" : undefined}
+              onClick={(e) => {
+                if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+                if (i.href === naBarra && i.href === best && temFolha) { e.preventDefault(); setFolha((v) => !v); return; }
+                fecharFolha();
+                if (telaTratou(i.href)) e.preventDefault();
+              }}
+            ><Icon name={i.icon} /><span>{i.label}</span></Link>
+          ))}
+          <button type="button" aria-expanded={open} aria-controls="menu-lateral" aria-current={naBarra ? undefined : "true"} onClick={() => { fecharFolha(); setOpen(true); }}><Icon name="menu" /><span>Menu</span></button>
+        </nav>
+      )}
+      {folha && ativo && (
+        <div className="folha">
+          <button type="button" className="folha-fundo" aria-label="Fechar" tabIndex={-1} onClick={fecharFolha} />
+          <div className="folha-painel" role="dialog" aria-modal="true" aria-label={`Telas de ${ativo.label}`}>
+            <div className="folha-topo"><strong>{ativo.label}</strong><button type="button" className="icon-btn" aria-label="Fechar" onClick={fecharFolha}><Icon name="close" /></button></div>
+            <Suspense fallback={<ListaSubmenu item={ativo} path={path} params="" recolhido={false} aoEscolher={fecharFolha} />}>
+              <Submenu item={ativo} path={path} recolhido={false} aoEscolher={fecharFolha} />
+            </Suspense>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

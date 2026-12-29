@@ -40,6 +40,7 @@ export function ComercialEmbutido({ abas, inicial, ir, children }: { abas: AbaCo
 
   const aoCarregar = () => {
     setCarregando(false);
+    document.documentElement.removeAttribute("data-tela-inteira"); // a tela nova pede de novo, se precisar
     let caminho = "";
     let busca = "";
     try {
@@ -57,6 +58,17 @@ export function ComercialEmbutido({ abas, inicial, ir, children }: { abas: AbaCo
   };
 
   useEffect(() => { setCarregando(true); }, [src]);
+
+  // Celular: com uma conversa aberta, o Vendedor IA pede a tela inteira (somem a barra de cima e a de baixo, como no WhatsApp).
+  useEffect(() => {
+    const d = document.documentElement;
+    const aoReceber = (e: MessageEvent) => {
+      if (e.origin !== window.location.origin || e.source !== quadro.current?.contentWindow || e.data?.tipo !== "comercial:tela-inteira") return;
+      d.toggleAttribute("data-tela-inteira", e.data.ligada === true);
+    };
+    window.addEventListener("message", aoReceber);
+    return () => { window.removeEventListener("message", aoReceber); d.removeAttribute("data-tela-inteira"); };
+  }, []);
 
   // Clique no menu lateral: entre telas do quadro troca aqui mesmo; Reunião comercial (nativa) segue a navegação normal.
   useEffect(() => {

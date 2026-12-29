@@ -83,7 +83,7 @@ export function Quadro({ inicial, equipe, empresas, euId, filtroResp, filtroCli,
       {aviso && <div className="notice" role="status" style={{ marginTop: 12 }}>{aviso} <button className="btn btn-sm btn-ghost" onClick={() => setAviso(null)}>Fechar</button></div>}
       <div className="op-barra" style={{ marginTop: 10 }}>
         <div className="acoes" style={{ marginLeft: 0 }}>
-          {!leitura && <button className="btn btn-orange" onClick={() => setAberta(novo())}>+ Nova atividade</button>}
+          {!leitura && <button className="btn btn-orange cel-flutua" onClick={() => setAberta(novo())}>+ Nova atividade</button>}
         </div>
       </div>
       <div className="op-quadro" aria-label="Quadro de atividades">

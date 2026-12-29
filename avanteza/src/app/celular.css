@@ -1,0 +1,117 @@
+/* A Central no celular (29/12/2026): barra de baixo, folha com as telas da área e tudo mais compacto. Só tokens do kit. */
+:root { --topo-cel: calc(52px + env(safe-area-inset-top)); --base-cel: 0px; }
+.barra-cel, .folha { display: none; }
+
+@media (max-width: 899px) {
+  :root:has(.com-barra) { --base-cel: calc(58px + env(safe-area-inset-bottom)); }
+  :root[data-teclado] { --base-cel: 0px; }
+  html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  .com-barra .main:not(:has(.com-cheio)) { padding-bottom: calc(var(--base-cel) + 24px); }
+
+  .mb-area { all: unset; box-sizing: border-box; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; min-height: var(--avz-tap); min-width: 0; font-size: 20px; font-weight: 800; letter-spacing: -0.02em; color: var(--text); }
+  .mb-area:focus-visible { outline: 2px solid var(--orange-2); outline-offset: 2px; border-radius: 8px; }
+  .mb-area span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mb-area svg { width: 20px; height: 20px; flex: none; stroke: var(--muted); fill: none; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+  .mobilebar .icon-btn { width: var(--avz-tap); height: var(--avz-tap); border-color: transparent; background: transparent; }
+  .mobilebar .icon-btn svg { width: 22px; height: 22px; }
+  .mobilebar .mb-left + .mb-left { gap: 0; }
+  .mobilebar .sino-n { top: 2px; right: 0; }
+
+  .barra-cel {
+    position: fixed; z-index: 30; left: 0; right: 0; bottom: 0; display: flex; height: var(--base-cel); padding: 0 4px env(safe-area-inset-bottom);
+    background: var(--solid); border-top: 1px solid var(--hairline);
+  }
+  :root[data-teclado] .barra-cel { display: none; }
+  .barra-cel > * {
+    all: unset; box-sizing: border-box; cursor: pointer; flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    font-size: var(--avz-fs-12); font-weight: 600; line-height: 1; color: var(--muted); -webkit-tap-highlight-color: transparent;
+  }
+  .barra-cel > * > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.2; }
+  .barra-cel svg { box-sizing: content-box; width: 22px; height: 22px; padding: 3px 14px; border-radius: var(--radius-pill); stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .barra-cel > [aria-current] { color: var(--text); font-weight: 800; }
+  .barra-cel > [aria-current] svg { background: var(--orange); color: var(--navy); stroke-width: 2.1; }
+  .barra-cel > *:focus-visible { outline: 2px solid var(--orange-2); outline-offset: -3px; border-radius: var(--radius-md); }
+
+  .folha { display: block; position: fixed; inset: 0; z-index: 45; }
+  .folha-fundo { position: absolute; inset: 0; border: 0; padding: 0; background: rgb(var(--shade) / 0.55); animation: folha-fundo 0.18s ease both; }
+  .folha-painel {
+    position: absolute; left: 0; right: 0; bottom: 0; max-height: 80dvh; overflow-y: auto; overscroll-behavior: contain; padding: 10px 14px calc(16px + env(safe-area-inset-bottom));
+    background: var(--solid); border-radius: var(--radius) var(--radius) 0 0; box-shadow: var(--shadow); animation: folha-sobe 0.22s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+  .folha-topo { display: flex; align-items: center; justify-content: space-between; padding: 0 0 6px 8px; font-size: 20px; letter-spacing: -0.02em; }
+  .folha-topo .icon-btn { border-color: transparent; background: transparent; }
+  .folha .sb-subs { margin: 0; padding: 0; border: 0; gap: 2px; }
+  .folha .sb-sub { font-size: 16px; padding: 10px 12px; gap: 14px; }
+  .folha .sb-sub svg { display: block; width: 21px; height: 21px; }
+  .folha .sb-subs2 { margin-left: 22px; }
+  .folha .sb-sub[aria-current="page"] { background: var(--orange); color: var(--navy); }
+
+  .sidebar .sb-link { font-size: 16px; }
+  .sidebar .sb-sub { font-size: 14px; }
+  .sb-brand .sb-theme { width: 40px; height: 40px; }
+
+  /* Mais conteúdo na primeira tela: a explicação de cada página fica só no computador (a que tem link ou número continua). */
+  .page-head h1 ~ p.muted:not(.small):not(:has(a, button)) { display: none; }
+  .btn-row .btn { padding-inline: 14px; }
+
+  /* As regras abaixo levam .main na frente porque o CSS de cada tela carrega depois deste. */
+  /* Filtros numa linha só, que desliza com o dedo até a borda da tela */
+  .main .op-barra > .chips, .main .cl-topo > .chips, .main .cl-abas.tabs {
+    flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: -16px !important; padding-inline: 16px; overscroll-behavior-x: contain;
+  }
+  .main .op-barra > .chips, .main .cl-topo > .chips { flex: 0 0 calc(100% + 32px); max-width: none; padding-block: 2px; }
+  .main .op-barra > .chips::-webkit-scrollbar, .main .cl-topo > .chips::-webkit-scrollbar, .main .cl-abas.tabs::-webkit-scrollbar { display: none; }
+  .main .op-barra > .chips > *, .main .cl-topo > .chips > *, .main .cl-abas.tabs > * { flex: none; white-space: nowrap; }
+  .main .cl-abas.tabs { max-width: none; width: calc(100% + 32px); margin-top: 12px; border: 0; background: none; border-radius: 0; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+
+  /* Botão principal do Quadro e da Agenda: flutua em cima da barra, sempre ao alcance do polegar */
+  .cel-flutua { position: fixed !important; z-index: 25; right: 16px; bottom: calc(var(--base-cel) + 14px); box-shadow: var(--shadow) !important; }
+  :root[data-teclado] .cel-flutua { display: none; }
+  .main:has(.cel-flutua) { padding-bottom: calc(var(--base-cel) + 84px) !important; }
+  .main .op-barra:has(> .acoes .cel-flutua) { display: contents; }
+
+  .main .op-barra { margin-top: 8px; }
+  .main .op-filtro { width: 100%; }
+  .main .op-quadro { margin: 12px -16px 0; padding: 0 16px 8px; scroll-padding-inline: 16px; scrollbar-width: none; }
+  .main .op-quadro::-webkit-scrollbar { display: none; }
+  .main .op-mover { height: var(--avz-tap); }
+  .main .op-x { width: var(--avz-tap); height: var(--avz-tap); }
+
+  .main .cl-topo { margin-top: 8px; }
+  .main .cl-busca { flex-basis: 100%; max-width: none; }
+  .main .cl-grade { gap: 12px; margin-top: 12px; }
+  .main .cl-cartao { padding: 14px 16px; gap: 10px; }
+  .main .cl-cartao::before { height: 56px; }
+  .main .cl-cab { padding-top: 0; }
+  .main .cl-item > .cl-x { top: 6px; }
+  .main .cl-heroi { padding: 16px; gap: 12px 14px; }
+  .main .cl-heroi .txt { flex-basis: 180px; }
+  .main .cl-heroi h1 { font-size: 20px; }
+  .main .cl-heroi .acoes { width: 100%; }
+  .main .cl-heroi .acoes > * { flex: 1; }
+  .main .cl-heroi .acoes .btn { width: 100%; }
+
+  .main .agn-pessoas { margin-top: 8px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: -16px; padding: 2px 16px; }
+  .main .agn-pessoas::-webkit-scrollbar { display: none; }
+  .main .agn-pessoa { flex: none; }
+  .main .agn-barra { margin-top: 10px; padding: 0; border: 0; background: none; gap: 8px; }
+  .main .agn-barra .linha { gap: 8px; }
+  .main .agn-barra .linha + .linha { padding-top: 0; border-top: 0; }
+  .main .agn-barra .linha h2 { flex: 1 1 0; min-width: 0; order: -1; font-size: 16px; }
+  .main .agn-vistas { flex-basis: 100%; }
+  .main .agn-acoes { width: auto; flex: 1; }
+  .main .agn-acoes .btn-ghost { flex: 1; }
+  .main .mk-custom { display: flex; flex-wrap: nowrap; align-items: flex-end; gap: 8px; width: 100%; }
+  .main .mk-custom .field { flex: 1 1 0; min-width: 0; margin: 0; }
+  .main .mk-custom .field input { width: 100%; min-width: 0; padding-inline: 8px; }
+
+  /* O iPhone dá zoom sozinho em campo com letra menor que 16px. */
+  input, select, textarea { font-size: 16px; }
+}
+@keyframes folha-sobe { from { transform: translateY(100%); } to { transform: none; } }
+@keyframes folha-fundo { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .folha-fundo, .folha-painel { animation: none; } }
+
+.instalar { padding: 0 8px; }
+.instalar > summary { min-height: var(--avz-tap); display: flex; align-items: center; gap: 4px; }
+.instalar p { margin: 0 0 8px; }
