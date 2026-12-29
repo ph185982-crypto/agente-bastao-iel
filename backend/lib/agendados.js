@@ -159,14 +159,15 @@ function validarCalendario(calendario) {
     if (FORA.test(arquivo) || FORA.test(String(l.titulo || ''))) problemas.push(`${n}: cortes do Matheus Fedato ficam fora desta fila.`);
     if (ordens.has(ordem)) problemas.push(`${n}: ordem ${ordem} repetida.`); ordens.add(ordem);
     if (datas.has(data)) problemas.push(`${n}: data ${data} repetida (é um post por dia).`); datas.add(data);
-    // LinkedIn e TikTok são opcionais por linha: sem o horário, a linha não entra naquela rede.
-    const horaLi = String(l.horario_linkedin || '').trim(); const horaTk = String(l.horario_tiktok || '').trim();
-    const ig = paraUtc(data, String(l.horario_instagram || '').trim()); const li = horaLi ? paraUtc(data, horaLi) : null; const tk = horaTk ? paraUtc(data, horaTk) : null;
-    if (!ig || (horaLi && !li) || (horaTk && !tk)) problemas.push(`${n}: data ou horário inválido.`);
+    // Cada rede é opcional por linha: sem o horário, a linha não entra naquela rede (mas precisa de pelo menos uma).
+    const horaIg = String(l.horario_instagram || '').trim(); const horaLi = String(l.horario_linkedin || '').trim(); const horaTk = String(l.horario_tiktok || '').trim();
+    const ig = horaIg ? paraUtc(data, horaIg) : null; const li = horaLi ? paraUtc(data, horaLi) : null; const tk = horaTk ? paraUtc(data, horaTk) : null;
+    if (!paraUtc(data, '12:00') || (horaIg && !ig) || (horaLi && !li) || (horaTk && !tk)) problemas.push(`${n}: data ou horário inválido.`);
     const legIg = String(l.legenda_instagram || ''); const legLi = String(l.legenda_linkedin || '');
     // @avanteza.oficial é opcional por linha: com horário, precisa de legenda (a própria ou, se não houver, a do Instagram).
     const horaAv = String(l.horario_avanteza || l.horario_instagram_avanteza || '').trim();
     const av = horaAv ? paraUtc(data, horaAv) : null;
+    if (!horaIg && !horaLi && !horaAv && !horaTk) problemas.push(`${n}: data ou horário inválido (nenhuma rede com horário).`);
     if (horaAv && !av) problemas.push(`${n}: horário do @avanteza.oficial inválido.`);
     const legAv = horaAv ? String(l.legenda_avanteza || l.legenda_instagram_avanteza || legIg) : '';
     if (legAv.length > LIMITE_LEGENDA.instagram_avanteza) problemas.push(`${n}: legenda do @avanteza.oficial com ${legAv.length} caracteres (máximo 2200).`);
@@ -257,18 +258,29 @@ function ctxPadrao(deps = {}) {
 const idade = (r, ctx) => ctx.agora() - Date.parse(r.atualizado_em);
 
 // Contexto da conta de Instagram da linha: @avanteza.oficial usa token e id próprios (nunca o do @pedro_destrava).
-function ctxInstagram(ctx, rede, env = process.env) {
+// Sem as variáveis próprias, aceita o token do Estúdio SÓ se ele for da Página ligada ao @avanteza.oficial (confere o @ na Meta).
+const USUARIO_AVANTEZA = 'avanteza.oficial';
+async function contaAvanteza(d = {}, env = process.env) {
+  const propria = { token: env.META_AVANTEZA_PAGE_ACCESS_TOKEN || '', igId: env.META_AVANTEZA_IG_USER_ID || '', appSecret: env.META_AVANTEZA_APP_SECRET || env.META_APP_SECRET || '' };
+  if (propria.token && propria.igId) return { conta: propria, origem: 'variaveis' };
+  const meta = d.meta || require('./meta');
+  if (!meta.config().token) return null;
+  const ig = (await (d.graph || meta.graph)('GET', 'me', { fields: 'instagram_business_account{id,username}' }))?.instagram_business_account;
+  if (!ig?.id || String(ig.username || '').toLowerCase() !== USUARIO_AVANTEZA) return null;
+  return { conta: { igId: String(ig.id) }, origem: 'token_do_estudio' };
+}
+async function ctxInstagram(ctx, rede, env = process.env) {
   if (rede !== 'instagram_avanteza') return ctx;
   const d = ctx.deps || {};
   if (d.graphAvanteza) return { ...ctx, graph: d.graphAvanteza, igId: d.igIdAvanteza };
-  const conta = { token: env.META_AVANTEZA_PAGE_ACCESS_TOKEN || '', igId: env.META_AVANTEZA_IG_USER_ID || '', appSecret: env.META_AVANTEZA_APP_SECRET || env.META_APP_SECRET || '' };
-  if (!conta.token || !conta.igId) return { ...ctx, igId: '', faltaAvanteza: true };
-  const meta = d.meta || require('./meta');
-  return { ...ctx, igId: conta.igId, graph: (m, c, p, o = {}) => meta.graph(m, c, p, { ...o, conta }) };
+  const achada = await contaAvanteza(d, env);
+  if (!achada) return { ...ctx, igId: '', faltaAvanteza: true };
+  const { conta } = achada; const chamar = d.graph || (d.meta || require('./meta')).graph;
+  return { ...ctx, igId: conta.igId, graph: (m, c, p, o = {}) => chamar(m, c, p, { ...o, conta }) };
 }
 const naEtapa = (etapa) => (e) => { if (e && typeof e === 'object' && !e.etapa) e.etapa = etapa; throw e; };
 async function passoInstagram(db, r, ctx0, prazo) {
-  const ctx = ctxInstagram(ctx0, r.rede);
+  const ctx = await ctxInstagram(ctx0, r.rede);
   if (!ctx.igId) throw erro(r.rede === 'instagram_avanteza' ? `Falta ${ENV_AVANTEZA.join(' e ')} na Vercel.` : 'Falta META_IG_USER_ID na Vercel.', 503, 'CONFIG');
   if (!r.container_id) {
     const extra = { ...(r.teste ? { trial_params: JSON.stringify({ graduation_strategy: 'MANUAL' }) } : { share_to_feed: true }), ...(r.conteudo_ia ? { is_ai_generated: true } : {}) };
@@ -627,7 +639,7 @@ async function testar(rede, { deps = {} } = {}) {
 // Nunca chama media_publish (um contêiner não publicado expira sozinho em 24 h). Devolve tudo o que a Meta respondeu.
 async function diagnosticarInstagram(ordem, { deps = {}, rede = 'instagram' } = {}) {
   if (!ehInstagram(rede)) throw erro('Rede inválida.');
-  const a = deps.armazem || armazem(); const db = banco(a); const ctx = ctxInstagram(ctxPadrao(deps), rede);
+  const a = deps.armazem || armazem(); const db = banco(a); const ctx = await ctxInstagram(ctxPadrao(deps), rede);
   if (!ctx.igId) throw erro(`Falta configurar a conta ${NOME_REDE[rede]} na Vercel.`, 503, 'CONFIG');
   const r = (await db.q('select * from posts_agendados where rede = $2 and not teste and ordem = $1', [Number(ordem), rede]))[0];
   if (!r) throw erro('Ordem não encontrada no Instagram.', 404, 'VAZIO');
@@ -666,10 +678,11 @@ async function painel({ a = armazem(), env = process.env, deps = {} } = {}) {
   let tiktok = null;
   try { const t = await (deps.tiktok || require('./tiktok')).estado(); tiktok = { configurado: t.configurado, conectado: t.conectado, venceu: t.venceu, nome: t.nome, ultima_privacidade: t.privacidade, faltando: ['TIKTOK_CLIENT_KEY', 'TIKTOK_CLIENT_SECRET'].filter((k) => !env[k]) }; } catch { /* sem leitura */ }
   const meta = deps.meta || require('./meta');
+  let avz = null; try { avz = await contaAvanteza(deps, env); } catch { /* sem leitura agora */ }
   return {
     chave: chave(env, cfg), pausadas: pausadas(cfg), linkedin, tiktok,
     instagram: { configurado: !!(meta.config().token && meta.config().igId), faltando: ['META_PAGE_ACCESS_TOKEN', 'META_IG_USER_ID'].filter((k) => !env[k]) },
-    instagram_avanteza: { configurado: ENV_AVANTEZA.every((k) => !!env[k]), faltando: ENV_AVANTEZA.filter((k) => !env[k]) },
+    instagram_avanteza: { configurado: !!avz, origem: avz?.origem || null, faltando: avz ? [] : ENV_AVANTEZA.filter((k) => !env[k]) },
     redes: REDES.map((r) => ({ id: r, nome: NOME_REDE[r] })),
     email_alerta: !!env.RESEND_API_KEY, linhas,
   };

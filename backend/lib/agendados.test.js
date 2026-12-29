@@ -334,6 +334,36 @@ test('@avanteza.oficial: rede própria, com token e id próprios; sem as variáv
   await a.fechar();
 });
 
+test('@avanteza.oficial sem variáveis próprias: usa o token do Estúdio só se a Página dele for a da Avanteza', { skip: pular }, async () => {
+  const a = await novoBanco();
+  // Calendário só com @avanteza.oficial e TikTok (sem @pedro_destrava e sem LinkedIn).
+  const cal = calendario(1, '2027-01-06').map(({ horario_instagram, horario_linkedin, legenda_linkedin, ...l }) => ({ ...l, horario_avanteza: '12:00', horario_tiktok: '19:30' }));
+  const videos = Object.fromEntries(cal.map((l) => [l.arquivo, { url: VIDEO(l.ordem), bytes: 1000 }]));
+  assert.equal((await AG.importar({ calendario: cal, videos }, { a })).gravadas, 2);
+  assert.deepEqual((await AG.listar({ a })).map((l) => l.rede), ['instagram_avanteza', 'tiktok']);
+  const { horario_avanteza, horario_tiktok, ...semRede } = cal[0];
+  assert.throws(() => AG.validarCalendario([semRede]), /problema/);
+  await AG.definirAtivo(true, { a, env: {} });
+  const t = Date.parse('2027-01-06T15:00:30Z'); const f = fakes({ agora: () => t });
+  const meta = { config: () => ({ token: 'tk', igId: 'IG_PEDRO' }) }; let dono = { id: 'IG_PEDRO', username: 'pedro_destrava' };
+  const chamadas = []; const graph = async (m, c, p, o = {}) => { chamadas.push([m, c, o.conta?.igId]); return c === 'me' ? { instagram_business_account: dono } : f.deps.graph(m, c, p); };
+  const deps = { ...f.deps, armazem: a, env: {}, meta, graph };
+  // Token de outra Página: não publica em lugar nenhum.
+  let r = await AG.rodada({ deps });
+  assert.deepEqual(r.resultados.map((x) => [x.rede, x.resultado]), [['instagram_avanteza', 'nova_tentativa']]);
+  assert.equal(chamadas.filter(([, c]) => c !== 'me').length, 0);
+  assert.equal((await AG.painel({ a, env: {}, deps })).instagram_avanteza.configurado, false);
+  // Token da Página Avanteza: publica na conta dela, nunca na do Pedro.
+  dono = { id: 'AVZ9', username: 'avanteza.oficial' };
+  assert.deepEqual((await AG.painel({ a, env: {}, deps })).instagram_avanteza, { configurado: true, origem: 'token_do_estudio', faltando: [] });
+  await a.sql('update posts_agendados set tentar_apos = null');
+  r = await AG.rodada({ deps });
+  assert.deepEqual(r.resultados.map((x) => [x.rede, x.resultado]), [['instagram_avanteza', 'publicado']]);
+  assert.ok(chamadas.some(([m, c, id]) => m === 'POST' && c === 'AVZ9/media' && id === 'AVZ9'));
+  assert.equal(chamadas.filter(([, c]) => c.startsWith('IG_PEDRO')).length, 0);
+  await a.fechar();
+});
+
 // ── TikTok (29/12) ──────────────────────────────────────────────────────────
 function fakeTiktok({ agora, opcoes = ['PUBLIC_TO_EVERYONE', 'SELF_ONLY'], initErro = null, putCai = false, status = ['PUBLISH_COMPLETE'] } = {}) {
   const f = fakes({ agora }); const tk = []; const T = require('./tiktok'); let n = 0;
