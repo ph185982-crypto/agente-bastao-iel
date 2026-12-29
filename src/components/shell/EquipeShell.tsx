@@ -2,10 +2,13 @@
 import type { ReactNode } from "react";
 import type { Session } from "@/lib/session";
 import { menuEquipe } from "@/lib/shell/menu";
+import { areasVisiveis } from "@/lib/shell/areas";
+import { barraCelular } from "@/lib/shell/barra";
 import { INICIO_OPERADOR } from "@/lib/operador";
 import { Foto } from "@/components/Foto";
 import { AppShell } from "./AppShell";
 import { SairButton } from "./SairButton";
+import { InstalarApp } from "./InstalarApp";
 import { NotificacoesSino } from "./NotificacoesSino";
 import { BuscaGlobal } from "./BuscaGlobal";
 import { acoesRapidas, paginasDoMenu } from "@/lib/busca/paginas";
@@ -27,6 +30,7 @@ export function EquipeShell({ sess, children, badges, tag, homeHref, banner }: {
   return (
     <AppShell
       groups={menuEquipe(sess, badges)}
+      barra={barraCelular(areasVisiveis(sess))}
       tag={tag}
       homeHref={inicio}
       banner={banner}
@@ -36,6 +40,7 @@ export function EquipeShell({ sess, children, badges, tag, homeHref, banner }: {
         <>
           <div className="sb-eu"><Foto tipo="usuario" id="eu" nome={sess.name || sess.email} tamanho={34} /><div className="sb-who" title={sess.email}>{sess.name || sess.email}</div></div>
           <a href="/minha-senha" className="small muted sb-senha">Trocar minha senha</a>
+          <InstalarApp />
           <SairButton />
         </>
       }
