@@ -2,7 +2,7 @@
 (function () {
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const REDE = { instagram: 'Instagram @pedro_destrava', linkedin: 'LinkedIn', instagram_avanteza: 'Instagram @avanteza.oficial' };
+  const REDE = { instagram: 'Instagram @pedro_destrava', linkedin: 'LinkedIn', instagram_avanteza: 'Instagram @avanteza.oficial', tiktok: 'TikTok' };
   const STATUS = { pendente: 'Agendado', publicando: 'Publicando', publicado: 'Publicado', erro: 'Erro', cancelado: 'Cancelado' };
   let painel = null;
 
@@ -21,10 +21,16 @@
       : !L.configurado ? '<span class="ruim">app do LinkedIn não configurado</span>'
         : !L.conectado ? `<span class="ruim">${L.venceu ? 'acesso venceu' : 'não conectado'}</span> · <a href="/api/linkedin/conectar">Conectar</a>`
           : `<span class="ok">${esc(L.nome || 'conectado')}</span> · vence em ${esc(L.dias_para_vencer)} dia(s)${L.expira_em ? ` (${new Date(L.expira_em).toLocaleDateString('pt-BR')})` : ''} · <a href="/api/linkedin/conectar">Renovar</a>`;
+    const T = p.tiktok;
+    const tkTxt = !T ? '<span class="aviso">sem leitura</span>'
+      : !T.configurado ? `<span class="ruim">Falta ${esc(T.faltando.join(', '))}</span>`
+        : !T.conectado ? `<span class="ruim">${T.venceu ? 'acesso venceu' : 'não conectado'}</span> · <a href="/api/tiktok/conectar">Conectar</a>`
+          : `<span class="ok">${esc(T.nome || 'conectado')}</span>`;
     $('#estado').innerHTML = `
       <div class="item"><span class="rotulo">Publicação automática</span><span class="valor ${k.ativo ? 'ok' : 'aviso'}">${k.ativo ? 'Ligada' : 'Pausada'}</span><span class="detalhe">${k.origem === 'variavel' ? 'definida por POSTAGEM_ATIVA na Vercel' : 'definida nesta tela'}</span></div>
       <div class="item"><span class="rotulo">Instagram @pedro_destrava</span><span class="valor ${ig.configurado ? 'ok' : 'ruim'}">${ig.configurado ? 'Pronto' : `Falta ${esc(ig.faltando.join(', '))}`}</span></div>
       <div class="item"><span class="rotulo">Instagram @avanteza.oficial</span><span class="valor ${p.instagram_avanteza?.configurado ? 'ok' : 'aviso'}">${p.instagram_avanteza?.configurado ? 'Pronto' : `Falta ${esc((p.instagram_avanteza?.faltando || []).join(', '))}`}</span></div>
+      <div class="item"><span class="rotulo">TikTok</span><span class="valor">${tkTxt}</span></div>
       <div class="item"><span class="rotulo">LinkedIn pessoal</span><span class="valor">${liTxt}</span></div>
       <div class="item"><span class="rotulo">Aviso de erro</span><span class="valor">${p.email_alerta ? 'Celular e e-mail' : 'Celular (sem e-mail: falta RESEND_API_KEY)'}</span></div>`;
     // Pausa por rede: a chave geral continua mandando em tudo; aqui para uma rede só.
@@ -48,7 +54,7 @@
       <td>${esc(l.quando)}${l.teste ? ' <span class="pill">teste</span>' : ''}</td>
       <td>${REDE[l.rede] || esc(l.rede)}</td>
       <td>${esc(String(l.ordem).padStart(2, '0'))} · ${esc(l.titulo || l.arquivo)}${l.video_url ? '' : ' <span class="detalhe">(sem vídeo)</span>'}</td>
-      <td><span class="pill ${esc(l.status)}">${STATUS[l.status] || esc(l.status)}</span>${l.tentativas > 1 && l.status !== 'publicado' ? ` <span class="detalhe">${esc(l.tentativas)}ª tentativa</span>` : ''}${l.erro ? `<div class="detalhe">${esc(l.erro)}</div>` : ''}${l.erro_detalhe && l.status !== 'cancelado' ? `<details class="detalhe"><summary>Resposta da Meta</summary><pre>${esc(JSON.stringify(l.erro_detalhe, null, 1))}</pre></details>` : ''}${l.status === 'erro' && !l.teste ? ` <button type="button" data-repetir="${esc(l.id)}" style="min-height:32px;padding:0 12px;margin-top:4px">Repetir</button>` : ''}</td>
+      <td><span class="pill ${esc(l.status)}">${STATUS[l.status] || esc(l.status)}</span>${l.tentativas > 1 && l.status !== 'publicado' ? ` <span class="detalhe">${esc(l.tentativas)}ª tentativa</span>` : ''}${l.erro ? `<div class="detalhe">${esc(l.erro)}</div>` : ''}${l.erro_detalhe && l.status !== 'cancelado' ? `<details class="detalhe"><summary>Resposta da rede</summary><pre>${esc(JSON.stringify(l.erro_detalhe, null, 1))}</pre></details>` : ''}${l.status === 'erro' && !l.teste ? ` <button type="button" data-repetir="${esc(l.id)}" style="min-height:32px;padding:0 12px;margin-top:4px">Repetir</button>` : ''}</td>
       <td>${l.permalink ? `<a href="${esc(l.permalink)}" target="_blank" rel="noopener">Abrir</a>` : '—'}</td></tr>`).join('');
   }
 
@@ -149,7 +155,7 @@
     if (r) aviso(pausar ? `${REDE[rede]} pausado. O que vencer enquanto estiver pausado fica parado (use "Empurrar datas" depois).` : `${REDE[rede]} retomado.`);
   });
   $('#b-cancelar').addEventListener('click', async () => {
-    const rede = prompt('Cancelar posts de qual rede? (instagram = @pedro_destrava, instagram_avanteza = @avanteza.oficial, linkedin)', 'instagram'); if (!rede) return;
+    const rede = prompt('Cancelar posts de qual rede? (instagram = @pedro_destrava, instagram_avanteza = @avanteza.oficial, tiktok, linkedin)', 'instagram'); if (!rede) return;
     const faixa = prompt('Quais ordens? Ex.: 5-18 ou 5,6,7', ''); if (!faixa) return;
     const ordens = []; for (const parte of faixa.split(',')) { const [x, y] = parte.split('-').map((n) => Number(n.trim())); if (Number.isInteger(x)) for (let n = x; n <= (Number.isInteger(y) ? y : x); n++) ordens.push(n); }
     if (!confirm(`Cancelar ${REDE[rede.trim()] || rede} das ordens ${ordens.join(', ')}? Só o que ainda não saiu; nada é apagado.`)) return;
