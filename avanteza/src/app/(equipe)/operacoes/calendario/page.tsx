@@ -82,7 +82,7 @@ export default async function Calendario({ searchParams }: { searchParams: Promi
   return (
     <>
       <PageHeader title="Calendário">
-        <p className="muted" style={{ marginTop: 6 }}>{total} entrega(s) no período.</p>
+        <p className="muted small" style={{ marginTop: 6 }}>{total} entrega(s) no período.</p>
       </PageHeader>
       <nav className="tabs" aria-label="Visão">
         <Link href={href({ modo: "semana" })} aria-current={modo === "semana" ? "page" : undefined}>Semana</Link>

@@ -169,7 +169,7 @@ export function Quadro({ periodo, base, hoje, agora, itens, empresas, leitura, p
           {!leitura && (
             <div className="agn-acoes">
               <button type="button" className="btn btn-ghost" onClick={() => setSemanal({ client_id: "" })}>+ Semanal de cliente</button>
-              {podeCriar && <button type="button" className="btn btn-orange" onClick={() => setNova({ data: periodo.dias.includes(hoje) || periodo.dias[0] < hoje ? hoje : periodo.dias[0] })}>+ Nova reunião</button>}
+              {podeCriar && <button type="button" className="btn btn-orange cel-flutua" onClick={() => setNova({ data: periodo.dias.includes(hoje) || periodo.dias[0] < hoje ? hoje : periodo.dias[0] })}>+ Nova reunião</button>}
             </div>
           )}
         </div>

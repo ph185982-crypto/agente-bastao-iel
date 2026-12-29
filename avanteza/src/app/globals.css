@@ -27,7 +27,7 @@
 html, body { margin: 0; padding: 0; }
 html { background: var(--bg); }
 body {
-  min-height: 100vh;
+  min-height: 100vh; min-height: 100dvh;
   background: transparent; /* o marinho fica no html; as orbes (z-index -1) aparecem por cima dele */
   color: var(--text);
   font-family: var(--font);
@@ -81,7 +81,7 @@ code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-
 }
 
 /* ───── Estrutura: sidebar + conteúdo ───── */
-.shell { min-height: 100vh; }
+.shell { min-height: 100vh; min-height: 100dvh; }
 .sidebar {
   position: fixed; z-index: 40; top: 16px; bottom: 16px; left: 16px; width: var(--sidebar-w);
   border-radius: var(--radius); padding: 18px 12px 14px; display: flex; flex-direction: column; gap: 10px; overflow: hidden;
@@ -133,23 +133,24 @@ code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-
 .banner-row { display: flex; gap: 12px; align-items: center; justify-content: center; flex-wrap: wrap; }
 
 @media (max-width: 899px) {
+  /* Barras do celular (29/12/2026): em cima, rente à borda, a área e os avisos; embaixo, os atalhos (.barra-cel). */
   .mobilebar {
-    display: flex; align-items: center; justify-content: space-between; gap: 10px; position: sticky; top: 8px; z-index: 30;
-    margin: 8px 12px 0; padding: 8px 10px 8px 8px; border-radius: var(--radius-pill); --blur: 18px;
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; position: sticky; top: 0; z-index: 30;
+    height: var(--topo-cel); padding: env(safe-area-inset-top) 12px 0 16px; border-width: 0 0 1px; border-radius: 0; background: var(--solid); box-shadow: none;
   }
   .mb-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
   .shell-body { margin-left: 0; }
-  .main { padding: 20px 16px 56px; }
-  .banner { margin: 10px 12px 0; border-radius: var(--radius); }
+  .main { padding: 16px 16px 40px; }
+  .main > * { animation: none; } /* sem a entrada animada: ela prendia as janelas (position: fixed) embaixo das barras */
+  .banner { margin: 0; border-radius: 0; border-width: 0 0 1px; padding: 6px 14px; font-size: var(--avz-fs-12); }
   .sidebar {
     top: 0; bottom: 0; left: 0; width: min(300px, 86vw); border-radius: 0 28px 28px 0; transform: translateX(-104%);
     visibility: hidden; transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s linear 0.3s;
-    background: var(--drawer-bg);
+    background: var(--drawer-bg); padding-top: calc(12px + env(safe-area-inset-top)); padding-bottom: calc(12px + env(safe-area-inset-bottom));
   }
   .shell.open .sidebar { transform: none; visibility: visible; transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s; }
   .scrim { display: block; position: fixed; inset: 0; z-index: 35; background: rgba(3, 9, 20, 0.62); border: 0; opacity: 0; pointer-events: none; transition: opacity 0.25s ease; }
   .shell.open .scrim { opacity: 1; pointer-events: auto; }
-  h1 { font-size: 28px; }
 }
 .icon-btn { display: inline-grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--glass-border); background: var(--glass-strong); color: var(--text); cursor: pointer; padding: 0; }
 .icon-btn svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
@@ -160,7 +161,6 @@ code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-
 :root[data-theme="light"] .theme-toggle .i-sun { display: block; }
 .sb-theme { width: 38px; height: 38px; margin-left: auto; }
 .sb-theme svg { width: 19px; height: 19px; }
-@media (max-width: 899px) { .sb-theme { display: none; } }
 .theme-float { position: fixed; top: 14px; right: 14px; z-index: 50; }
 .sb-close { display: none; }
 @media (max-width: 899px) { .sb-close { display: inline-grid; width: 40px; height: 40px; } }
@@ -699,12 +699,20 @@ details.avancado[open] > summary { margin-bottom: 12px; }
 .com-cheio { height: 100dvh; gap: 0; }
 .com-cheio .com-quadro { border: 0; border-radius: 0; box-shadow: none; background: transparent; }
 .com-carregando { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); padding: 4px 14px; border-radius: var(--radius-pill); background: var(--glass); border: 1px solid var(--glass-border); }
-@media (max-width: 760px) {
-  .com-embutido { height: calc(100dvh - 120px); min-height: 420px; }
+/* Celular: a tela do Comercial fica presa entre as duas barras. A página não rola nem passa da altura visível (100vh no
+   iPhone é maior que a tela: a lista descia para baixo da barra e sobrava um vão embaixo). */
+@media (max-width: 899px) {
+  .com-embutido { height: calc(100dvh - var(--topo-cel) - var(--base-cel) - 32px); min-height: 420px; }
   .com-quadro { border-radius: var(--radius-md); }
   .com-cheio .com-quadro { border-radius: 0; }
+  .shell:has(.com-cheio) { position: fixed; top: 0; left: 0; right: 0; height: var(--alto-visivel, 100dvh); min-height: 0; padding-bottom: var(--base-cel); display: flex; flex-direction: column; overflow: hidden; }
+  .shell:has(.com-cheio) .shell-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .shell:has(.com-cheio) .main { flex: 1; min-height: 0; width: 100%; margin: 0; }
+  .com-cheio { height: 100%; min-height: 0; }
+  :root[data-tela-inteira] .shell:has(.com-cheio) .mobilebar, :root[data-tela-inteira] .shell:has(.com-cheio) .barra-cel { display: none; }
+  :root[data-tela-inteira] .shell:has(.com-cheio) { padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+  :root[data-teclado] .shell:has(.com-cheio) { padding-bottom: 0; }
 }
-@media (max-width: 899px) { .shell:has(.com-cheio) { display: flow-root; } .com-cheio { height: calc(100dvh - 78px); margin-top: 8px; } }
 
 /* Financeiro: escolha Empresa | Pessoal no topo */
 .tabs.fin-escopo { margin: 0; }
