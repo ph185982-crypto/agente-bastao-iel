@@ -333,3 +333,99 @@ test('@avanteza.oficial: rede própria, com token e id próprios; sem as variáv
   assert.equal(f.chamadas.filter((c) => c.rede === 'ig').length, 0, 'nada na conta do Pedro');
   await a.fechar();
 });
+
+// ── TikTok (29/12) ──────────────────────────────────────────────────────────
+function fakeTiktok({ agora, opcoes = ['PUBLIC_TO_EVERYONE', 'SELF_ONLY'], initErro = null, putCai = false, status = ['PUBLISH_COMPLETE'] } = {}) {
+  const f = fakes({ agora }); const tk = []; const T = require('./tiktok'); let n = 0;
+  const fetch = async (url, init = {}) => {
+    const u = String(url);
+    if (!u.includes('tiktok')) return f.deps.fetch(url, init);
+    tk.push({ url: u, metodo: init.method || 'GET', corpo: typeof init.body === 'string' ? JSON.parse(init.body) : null, bytes: Buffer.isBuffer(init.body) ? init.body.length : 0 });
+    if (u.includes('creator_info')) return resp(200, { data: { privacy_level_options: opcoes, comment_disabled: false, duet_disabled: true, stitch_disabled: false }, error: { code: 'ok' } });
+    if (u.includes('video/init')) return initErro ? resp(403, { error: { code: initErro, message: 'x' } }) : resp(200, { data: { publish_id: `v_pub~${++n}`, upload_url: `https://open-upload.tiktokapis.com/video/?id=${n}` }, error: { code: 'ok' } });
+    if (u.startsWith('https://open-upload.')) { if (putCai) throw new Error('fetch failed'); return resp(201, null); }
+    if (u.includes('status/fetch')) { const s = status.length > 1 ? status.shift() : status[0]; return resp(200, { data: { status: s, publicaly_available_post_id: s === 'PUBLISH_COMPLETE' ? [7412345678901234567n.toString()] : [], ...(s === 'FAILED' ? { fail_reason: 'video_pull_failed' } : {}) }, error: { code: 'ok' } }); }
+    return resp(404, {});
+  };
+  const tiktok = { ...T, tokenAtual: async () => ({ token: 'tk', cfg: {} }), estado: async () => ({ configurado: true, conectado: true, nome: 'Pedro' }) };
+  return { ...f, tk, deps: { ...f.deps, fetch, tiktok } };
+}
+const calTk = (n) => calendario(n, '2027-01-06').map((l) => ({ ...l, horario_linkedin: '', legenda_linkedin: '', horario_tiktok: '19:30', conteudo_ia: true }));
+async function filaTk(n = 2) {
+  const a = await novoBanco(); const cal = calTk(n);
+  await AG.importar({ calendario: cal, videos: Object.fromEntries(cal.map((l) => [l.arquivo, { url: VIDEO(l.ordem), bytes: 1000 }])) }, { a });
+  await AG.definirAtivo(true, { a, env: {} });
+  await a.sql("update posts_agendados set status = 'cancelado' where rede = 'instagram'"); // aqui o assunto é só o TikTok
+  return { a, cal };
+}
+const H_TK = Date.parse('2027-01-06T22:31:00Z'); // 19:31 de Brasília
+
+test('calendário: LinkedIn e TikTok são opcionais por linha; a legenda do TikTok é a do Instagram', () => {
+  const [l] = AG.validarCalendario(calTk(1));
+  assert.equal(l.li, null); assert.equal(l.tk.toISOString(), '2027-01-06T22:30:00.000Z'); assert.equal(l.legTk, calTk(1)[0].legenda_instagram);
+  const sem = calendario(1); assert.equal(AG.validarCalendario(sem)[0].tk, null);
+  assert.throws(() => AG.validarCalendario([{ ...calTk(1)[0], horario_tiktok: '7 da noite' }]), /horário inválido/);
+  assert.throws(() => AG.validarCalendario([{ ...calTk(1)[0], legenda_tiktok: 'x'.repeat(2201) }]), /TikTok com 2201/);
+});
+
+test('TikTok: publica público, com selo de IA e de conteúdo próprio, uma vez só por dia', { skip: pular }, async () => {
+  const { a, cal } = await filaTk(); let t = H_TK; const f = fakeTiktok({ agora: () => t }); const deps = { ...f.deps, armazem: a };
+  let r = await AG.rodada({ deps });
+  assert.deepEqual(r.resultados.map((x) => [x.rede, x.ordem, x.resultado]), [['tiktok', 1, 'publicado']]);
+  const init = f.tk.find((c) => c.url.includes('video/init')).corpo;
+  assert.equal(init.post_info.title, cal[0].legenda_instagram); assert.equal(init.post_info.privacy_level, 'PUBLIC_TO_EVERYONE');
+  assert.equal(init.post_info.is_aigc, true); assert.equal(init.post_info.brand_organic_toggle, true); assert.equal(init.post_info.disable_duet, true);
+  assert.equal(f.tk.find((c) => c.metodo === 'PUT').bytes, 1000);
+  r = await AG.rodada({ deps }); assert.equal(r.resultados.length, 0);
+  await assert.rejects(() => a.sql("update posts_agendados set publicar_em = publicar_em - interval '23 hours' where rede = 'tiktok' and ordem = 2"), /um_por_dia/, 'o banco barra dois no mesmo dia');
+  await a.sql("update posts_agendados set publicado_em = '2027-01-07T12:00:00Z' where rede = 'tiktok' and ordem = 1"); // 01 saiu atrasado, já no dia 7
+  t = Date.parse('2027-01-07T22:31:00Z'); r = await AG.rodada({ deps }); assert.equal(r.resultados.length, 0, 'trava: a rede já publicou nesse dia');
+  assert.equal(f.tk.filter((c) => c.url.includes('video/init')).length, 1);
+  await a.fechar();
+});
+
+test('TikTok: espera o processamento terminar antes de marcar como publicado', { skip: pular }, async () => {
+  const { a } = await filaTk(1); await a.sql("update posts_agendados set publicar_em = now() where rede = 'tiktok'");
+  const f = fakeTiktok({ agora: Date.now, status: ['PROCESSING_UPLOAD', 'PROCESSING_UPLOAD', 'PUBLISH_COMPLETE'] });
+  const r = await AG.rodada({ deps: { ...f.deps, armazem: a } });
+  assert.equal(r.resultados[0].resultado, 'publicado'); assert.equal(f.tk.filter((c) => c.url.includes('status/fetch')).length, 3);
+  await a.fechar();
+});
+
+test('TikTok: envio sem resposta não repete o post, confere o status do mesmo publish_id', { skip: pular }, async () => {
+  const { a } = await filaTk(1); let t = H_TK; const f = fakeTiktok({ agora: () => t, putCai: true }); const deps = { ...f.deps, armazem: a };
+  let r = await AG.rodada({ deps }); assert.equal(r.resultados[0].resultado, 'aguardando');
+  t += 15 * 60000; r = await AG.rodada({ deps });
+  assert.equal(r.resultados[0].resultado, 'publicado');
+  assert.equal(f.tk.filter((c) => c.url.includes('video/init')).length, 1);
+  await a.fechar();
+});
+
+test('TikTok: app sem auditoria ou conta sem post público vira erro claro na hora; nada sai como "Somente eu"', { skip: pular }, async () => {
+  for (const cfg of [{ initErro: 'unaudited_client_can_only_post_to_private_accounts' }, { opcoes: ['SELF_ONLY'] }]) {
+    const { a } = await filaTk(1); const f = fakeTiktok({ agora: () => H_TK, ...cfg });
+    const r = await AG.rodada({ deps: { ...f.deps, armazem: a } });
+    assert.equal(r.resultados[0].resultado, 'erro'); assert.match(r.resultados[0].motivo, /audit/);
+    assert.equal(f.tk.filter((c) => c.metodo === 'PUT').length, 0); assert.equal(f.avisos.length, 1);
+    await a.fechar();
+  }
+});
+
+test('TikTok: recusa do vídeo tenta de novo com outro envio, até 3 vezes', { skip: pular }, async () => {
+  const { a } = await filaTk(1); let t = H_TK; const f = fakeTiktok({ agora: () => t, status: ['FAILED'] }); const deps = { ...f.deps, armazem: a };
+  const res = []; for (let i = 0; i < 4; i++) { res.push((await AG.rodada({ deps })).resultados[0]?.resultado); t += 11 * 60000; }
+  assert.deepEqual(res, ['nova_tentativa', 'nova_tentativa', 'erro', undefined]);
+  await a.fechar();
+});
+
+test('TikTok: banco antigo passa a aceitar a rede; painel mostra o estado sem segredo', { skip: pular }, async () => {
+  const A = require('./armazem'); const a0 = await novoBanco(); await AG.listar({ a: a0 });
+  await a0.sql("alter table posts_agendados drop constraint posts_agendados_rede_check, add constraint posts_agendados_rede_check check (rede in ('instagram', 'linkedin', 'instagram_avanteza'))");
+  await a0.fechar();
+  const a = A.postgres({ url: PG }); const cal = calTk(1);
+  assert.equal((await AG.importar({ calendario: cal, videos: {} }, { a })).gravadas, 2);
+  const p = await AG.painel({ a, env: {}, deps: { linkedin: { estado: async () => ({}) }, tiktok: { estado: async () => ({ configurado: false, conectado: false, venceu: false, nome: null, privacidade: null }) }, meta: { config: () => ({}) } } });
+  assert.deepEqual(p.tiktok.faltando, ['TIKTOK_CLIENT_KEY', 'TIKTOK_CLIENT_SECRET']); assert.ok(p.redes.some((x) => x.id === 'tiktok'));
+  assert.ok(!JSON.stringify(p.tiktok).includes('refresh'));
+  await a.fechar();
+});

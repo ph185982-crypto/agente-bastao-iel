@@ -16,10 +16,12 @@
 //    nunca em resposta, log ou mensagem de erro.
 const { armazem } = require('./armazem');
 const { ACCOUNT } = require('./account');
+const { textoTikTok } = require('./tiktok');
 
 // instagram = @pedro_destrava (META_*); instagram_avanteza = @avanteza.oficial (META_AVANTEZA_*), entrou em 27/12/2026.
-const REDES = ['instagram', 'linkedin', 'instagram_avanteza'];
-const NOME_REDE = { instagram: 'Instagram @pedro_destrava', linkedin: 'LinkedIn', instagram_avanteza: 'Instagram @avanteza.oficial' };
+// tiktok = conta conectada em Perfil → Conexões (tiktok.js), entrou em 29/12/2026.
+const REDES = ['instagram', 'linkedin', 'instagram_avanteza', 'tiktok'];
+const NOME_REDE = { instagram: 'Instagram @pedro_destrava', linkedin: 'LinkedIn', instagram_avanteza: 'Instagram @avanteza.oficial', tiktok: 'TikTok' };
 const ehInstagram = (rede) => rede === 'instagram' || rede === 'instagram_avanteza';
 // Variáveis da conta @avanteza.oficial (cadastradas na Vercel pelo Pedro). O app da Meta pode ser o mesmo.
 const ENV_AVANTEZA = ['META_AVANTEZA_PAGE_ACCESS_TOKEN', 'META_AVANTEZA_IG_USER_ID'];
@@ -33,7 +35,8 @@ const OFFSET = '-03:00';                     // Brasília sem horário de verão
 const HOST_VIDEO = /^https:\/\/[a-z0-9]+\.public\.blob\.vercel-storage\.com\/[\w./%-]+\.mp4$/i;
 const ARQUIVO = /^(\d{2})_(\d{4}-\d{2}-\d{2})_[\w-]+\.mp4$/;
 const FORA = /fedato/i;                       // cortes do Matheus Fedato não entram nesta fila
-const LIMITE_LEGENDA = { instagram: 2200, linkedin: 3000, instagram_avanteza: 2200 };
+const LIMITE_LEGENDA = { instagram: 2200, linkedin: 3000, instagram_avanteza: 2200, tiktok: 2200 };
+const MAX_VIDEO_TIKTOK = 64 * 1048576;       // envio em um pedaço só
 
 const erro = (msg, status = 400, code = 'AGENDADOS') => Object.assign(new Error(msg), { status, code });
 const conta = () => ACCOUNT.ig_id;
@@ -54,7 +57,7 @@ const SCHEMA = `
   create table if not exists posts_agendados (
     id bigserial primary key,
     ordem integer not null,
-    rede text not null check (rede in ('instagram', 'linkedin', 'instagram_avanteza')),
+    rede text not null check (rede in ('instagram', 'linkedin', 'instagram_avanteza', 'tiktok')),
     teste boolean not null default false,
     titulo text, tipo text, arquivo text not null,
     publicar_em timestamptz not null,
@@ -87,11 +90,11 @@ const SCHEMA = `
       alter table posts_agendados add constraint posts_agendados_status_check
         check (status in ('pendente', 'publicando', 'publicado', 'erro', 'cancelado'));
     end if;
-    -- @avanteza.oficial entrou como rede nova.
+    -- @avanteza.oficial (27/12) e TikTok (29/12) entraram como redes novas.
     if exists (select 1 from pg_constraint where conname = 'posts_agendados_rede_check'
-               and pg_get_constraintdef(oid) not like '%instagram_avanteza%') then
+               and pg_get_constraintdef(oid) not like '%tiktok%') then
       alter table posts_agendados drop constraint posts_agendados_rede_check;
-      alter table posts_agendados add constraint posts_agendados_rede_check check (rede in ('instagram', 'linkedin', 'instagram_avanteza'));
+      alter table posts_agendados add constraint posts_agendados_rede_check check (rede in ('instagram', 'linkedin', 'instagram_avanteza', 'tiktok'));
     end if;
     -- Linha cancelada não ocupa o dia (empurrar datas pode passar por cima dela).
     if exists (select 1 from pg_indexes where indexname = 'posts_agendados_um_por_dia' and indexdef not like '%cancelado%') then
@@ -156,8 +159,10 @@ function validarCalendario(calendario) {
     if (FORA.test(arquivo) || FORA.test(String(l.titulo || ''))) problemas.push(`${n}: cortes do Matheus Fedato ficam fora desta fila.`);
     if (ordens.has(ordem)) problemas.push(`${n}: ordem ${ordem} repetida.`); ordens.add(ordem);
     if (datas.has(data)) problemas.push(`${n}: data ${data} repetida (é um post por dia).`); datas.add(data);
-    const ig = paraUtc(data, String(l.horario_instagram || '').trim()); const li = paraUtc(data, String(l.horario_linkedin || '').trim());
-    if (!ig || !li) problemas.push(`${n}: data ou horário inválido.`);
+    // LinkedIn e TikTok são opcionais por linha: sem o horário, a linha não entra naquela rede.
+    const horaLi = String(l.horario_linkedin || '').trim(); const horaTk = String(l.horario_tiktok || '').trim();
+    const ig = paraUtc(data, String(l.horario_instagram || '').trim()); const li = horaLi ? paraUtc(data, horaLi) : null; const tk = horaTk ? paraUtc(data, horaTk) : null;
+    if (!ig || (horaLi && !li) || (horaTk && !tk)) problemas.push(`${n}: data ou horário inválido.`);
     const legIg = String(l.legenda_instagram || ''); const legLi = String(l.legenda_linkedin || '');
     // @avanteza.oficial é opcional por linha: com horário, precisa de legenda (a própria ou, se não houver, a do Instagram).
     const horaAv = String(l.horario_avanteza || l.horario_instagram_avanteza || '').trim();
@@ -166,12 +171,14 @@ function validarCalendario(calendario) {
     const legAv = horaAv ? String(l.legenda_avanteza || l.legenda_instagram_avanteza || legIg) : '';
     if (legAv.length > LIMITE_LEGENDA.instagram_avanteza) problemas.push(`${n}: legenda do @avanteza.oficial com ${legAv.length} caracteres (máximo 2200).`);
     if (horaAv && contarHashtags(legAv) > 30) problemas.push(`${n}: mais de 30 hashtags no @avanteza.oficial.`);
-    if (!legIg.trim() || !legLi.trim()) problemas.push(`${n}: falta legenda.`);
+    const legTk = horaTk ? textoTikTok(l.legenda_tiktok || legIg, Infinity) : '';
+    if (legTk.length > LIMITE_LEGENDA.tiktok) problemas.push(`${n}: legenda do TikTok com ${legTk.length} caracteres (máximo ${LIMITE_LEGENDA.tiktok}).`);
+    if (!legIg.trim() || (horaLi && !legLi.trim())) problemas.push(`${n}: falta legenda.`);
     if (legIg.length > LIMITE_LEGENDA.instagram) problemas.push(`${n}: legenda do Instagram com ${legIg.length} caracteres (máximo ${LIMITE_LEGENDA.instagram}).`);
     if (contarHashtags(legIg) > 30) problemas.push(`${n}: mais de 30 hashtags no Instagram.`);
     if (commentaryLinkedin(legLi).length > LIMITE_LEGENDA.linkedin) problemas.push(`${n}: legenda do LinkedIn longa demais.`);
     const ia = l.conteudo_ia === true || /^(true|sim|1)$/i.test(String(l.conteudo_ia ?? '').trim());
-    return { ordem, arquivo, data, titulo: String(l.titulo || '').trim().slice(0, 200), tipo: String(l.tipo || '').trim().slice(0, 80), ig, li, legIg, legLi, av, legAv, ia };
+    return { ordem, arquivo, data, titulo: String(l.titulo || '').trim().slice(0, 200), tipo: String(l.tipo || '').trim().slice(0, 80), ig, li, legIg, legLi, av, legAv, tk, legTk, ia };
   });
   if (problemas.length) throw Object.assign(erro(`O calendário tem ${problemas.length} problema(s): ${problemas.slice(0, 5).join(' ')}`), { problemas });
   return linhas;
@@ -190,8 +197,8 @@ async function importar({ calendario, videos = {} }, { a = armazem() } = {}) {
     const v = videos?.[l.arquivo] || null;
     if (!v) sem.push(l.arquivo);
     for (const rede of REDES) {
-      const quando = { instagram: l.ig, linkedin: l.li, instagram_avanteza: l.av }[rede];
-      const legenda = { instagram: l.legIg, linkedin: l.legLi, instagram_avanteza: l.legAv }[rede];
+      const quando = { instagram: l.ig, linkedin: l.li, instagram_avanteza: l.av, tiktok: l.tk }[rede];
+      const legenda = { instagram: l.legIg, linkedin: l.legLi, instagram_avanteza: l.legAv, tiktok: l.legTk }[rede];
       if (!quando) continue; // linha sem essa rede (ex.: calendário antigo sem @avanteza.oficial)
       const r = await db.q(`
         insert into posts_agendados (ordem, rede, teste, titulo, tipo, arquivo, publicar_em, video_url, video_bytes, legenda, conteudo_ia)
@@ -230,7 +237,7 @@ async function simulacao({ a = armazem() } = {}) {
   const datas = linhas.map((l) => diaBrasilia(l.publicar_em)).sort();
   return {
     total: linhas.length,
-    por_rede: Object.fromEntries(REDES.map((r) => [r, linhas.filter((l) => l.rede === r).length]).filter(([r, n]) => n || r !== 'instagram_avanteza')),
+    por_rede: Object.fromEntries(REDES.map((r) => [r, linhas.filter((l) => l.rede === r).length]).filter(([r, n]) => n || !['instagram_avanteza', 'tiktok'].includes(r))),
     primeira: datas[0] || null, ultima: datas[datas.length - 1] || null, duplicadas,
     sem_video: [...new Set(linhas.filter((l) => !l.video_url).map((l) => l.arquivo))],
     canceladas: todas.filter((l) => l.status === 'cancelado').map((l) => ({ ordem: l.ordem, rede: l.rede, quando: l.quando })),
@@ -244,7 +251,7 @@ function ctxPadrao(deps = {}) {
   return {
     graph: deps.graph || meta.graph, igId: deps.igId || meta.config().igId, deps,
     fetch: deps.fetch || globalThis.fetch, sleep: deps.sleep || dormir, pollMs: deps.pollMs ?? 5000,
-    linkedin: deps.linkedin || require('./linkedin'), agora: () => (deps.agora ? deps.agora() : Date.now()),
+    linkedin: deps.linkedin || require('./linkedin'), tiktok: deps.tiktok || require('./tiktok'), agora: () => (deps.agora ? deps.agora() : Date.now()),
   };
 }
 const idade = (r, ctx) => ctx.agora() - Date.parse(r.atualizado_em);
@@ -371,6 +378,55 @@ async function passoLinkedin(db, a, r, ctx, prazo) {
   throw erro(`Etapa desconhecida: ${r.etapa}.`, 500, 'ETAPA');
 }
 
+// ── Publicação: TikTok (Content Posting API, envio do arquivo) ──────────────
+// O publish_id nasce ANTES do envio e fica gravado: se algo cair no meio, a rodada seguinte pergunta o status dele em vez
+// de publicar outra vez. Só sai público: se o TikTok só liberar "Somente eu" (app sem auditoria), a linha vira erro com o
+// motivo, porque um post privado gastaria o vídeo sem ninguém ver.
+async function passoTiktok(db, a, r, ctx, prazo) {
+  const T = ctx.tiktok; const { token } = await T.tokenAtual({ fetch: ctx.fetch, agora: ctx.agora(), a });
+  if (!r.container_id) {
+    const info = await T.chamar(ctx.fetch, token, '/v2/post/publish/creator_info/query/', {}).catch(naEtapa('creator_info'));
+    const privacidade = r.teste ? 'SELF_ONLY' : 'PUBLIC_TO_EVERYONE';
+    if (!(info.privacy_level_options || []).includes(privacidade)) throw Object.assign(erro(`O TikTok não liberou post ${r.teste ? 'privado' : 'público'} para esta conta. ${r.teste ? '' : 'Confira se a conta é pública e se o app do TikTok já passou pela auditoria.'}`.trim(), 409, 'PRIVACIDADE'), { definitivo: true, etapa: 'creator_info' });
+    const resp = await ctx.fetch(r.video_url, { signal: AbortSignal.timeout(60000) });
+    if (!resp.ok) throw erro(`Não consegui baixar o vídeo do armazenamento (${resp.status}).`, 502, 'VIDEO');
+    const bytes = Buffer.from(await resp.arrayBuffer());
+    if (!bytes.length) throw erro('O vídeo veio vazio do armazenamento.', 502, 'VIDEO');
+    if (bytes.length > MAX_VIDEO_TIKTOK) throw Object.assign(erro('Vídeo grande demais para o TikTok (máximo 64 MB).', 413, 'VIDEO_GRANDE'), { definitivo: true });
+    let pub;
+    try {
+      pub = await T.chamar(ctx.fetch, token, '/v2/post/publish/video/init/', {
+        // brand_organic_toggle: o vídeo divulga a própria empresa do Pedro (regra de conteúdo comercial do TikTok).
+        // O TikTok não aceita conteúdo comercial em post privado, então o teste vai sem essa marca.
+        post_info: { title: r.legenda, privacy_level: privacidade, disable_comment: info.comment_disabled === true, disable_duet: info.duet_disabled === true, disable_stitch: info.stitch_disabled === true,
+          brand_content_toggle: false, brand_organic_toggle: !r.teste, is_aigc: r.conteudo_ia === true },
+        source_info: { source: 'FILE_UPLOAD', video_size: bytes.length, chunk_size: bytes.length, total_chunk_count: 1 },
+      });
+    } catch (e) { if (e.code === 'unaudited_client_can_only_post_to_private_accounts') e.definitivo = true; e.etapa = 'video_init'; throw e; }
+    if (!pub.publish_id || !pub.upload_url) throw erro('O TikTok não devolveu o endereço de envio do vídeo.', 502, 'UPLOAD');
+    r = await atualizar(db, r.id, { container_id: String(pub.publish_id), etapa: 'tiktok_envio' });
+    let up;
+    try { up = await ctx.fetch(pub.upload_url, { method: 'PUT', headers: { 'Content-Type': 'video/mp4', 'Content-Length': String(bytes.length), 'Content-Range': `bytes 0-${bytes.length - 1}/${bytes.length}` }, body: bytes }); }
+    catch { return { espera: 'sem resposta do envio ao TikTok; confiro o status na próxima rodada' }; }
+    // O arquivo não entrou inteiro: esse publish_id não vira post, então dá para tentar de novo com outro.
+    if (!up.ok && up.status < 500) throw Object.assign(erro(`Envio do vídeo ao TikTok falhou (${up.status}).`, 502, 'UPLOAD'), { etapa: 'envio' });
+  }
+  if (r.etapa === 'tiktok_envio') {
+    for (;;) {
+      const st = await T.chamar(ctx.fetch, token, '/v2/post/publish/status/fetch/', { publish_id: r.container_id }).catch(() => null); // sem leitura agora: pergunta de novo
+      if (st?.status === 'PUBLISH_COMPLETE') {
+        const post = (st.publicaly_available_post_id || [])[0];
+        return { publicado: await atualizar(db, r.id, { status: 'publicado', etapa: null, media_id: String(post || r.container_id), permalink: null, erro: null, publicado_em: new Date(ctx.agora()) }) };
+      }
+      if (st?.status === 'FAILED') throw Object.assign(erro(`O TikTok recusou o vídeo${st.fail_reason ? ` (${String(st.fail_reason).slice(0, 120)})` : ''}.`, 502, 'TIKTOK'), { etapa: 'status' });
+      if (ctx.agora() - Date.parse(r.atualizado_em) > LIMITE_PROCESSAMENTO_MS) throw Object.assign(erro('O TikTok ficou mais de 1 h sem confirmar o post. Confira no TikTok antes de repetir.', 502, 'CONFERIR'), { definitivo: true });
+      if (ctx.agora() + ctx.pollMs > prazo) return { espera: 'processando no TikTok' };
+      await ctx.sleep(ctx.pollMs);
+    }
+  }
+  throw erro(`Etapa desconhecida: ${r.etapa}.`, 500, 'ETAPA');
+}
+
 // ── Avisos ──────────────────────────────────────────────────────────────────
 async function avisar(texto, deps = {}) {
   const env = deps.env || process.env;
@@ -416,7 +472,7 @@ async function falhar(db, r, e, ctx, deps) {
 
 async function processar(db, a, r, ctx, prazo, deps) {
   try {
-    const res = ehInstagram(r.rede) ? await passoInstagram(db, r, ctx, prazo) : await passoLinkedin(db, a, r, ctx, prazo);
+    const res = ehInstagram(r.rede) ? await passoInstagram(db, r, ctx, prazo) : r.rede === 'tiktok' ? await passoTiktok(db, a, r, ctx, prazo) : await passoLinkedin(db, a, r, ctx, prazo);
     return res.publicado ? { id: Number(r.id), rede: r.rede, ordem: r.ordem, resultado: 'publicado', permalink: res.publicado.permalink } : { id: Number(r.id), rede: r.rede, ordem: r.ordem, resultado: 'aguardando', motivo: res.espera };
   } catch (e) {
     const f = await falhar(db, r, e, ctx, deps);
@@ -556,7 +612,7 @@ async function testar(rede, { deps = {} } = {}) {
   if (!base.video_url) throw erro(`O vídeo ${base.arquivo} ainda não foi enviado.`, 409, 'SEM_VIDEO');
   const atual = (await db.q('select * from posts_agendados where rede = $1 and teste and ordem = $2', [rede, base.ordem]))[0];
   if (atual?.status === 'publicando') return processar(db, a, atual, ctx, ctx.agora() + (deps.orcamentoMs ?? 200000), deps);
-  if (atual?.status === 'publicado') throw erro(rede === 'linkedin' ? 'O teste já saiu. Apague o teste antes de testar de novo.' : 'O teste já saiu no Instagram (Trial Reel).', 409, 'JA_TESTADO');
+  if (atual?.status === 'publicado') throw erro(rede === 'linkedin' ? 'O teste já saiu. Apague o teste antes de testar de novo.' : rede === 'tiktok' ? 'O teste já saiu no TikTok (só você vê).' : 'O teste já saiu no Instagram (Trial Reel).', 409, 'JA_TESTADO');
   const r = (await db.q(`insert into posts_agendados (ordem, rede, teste, titulo, tipo, arquivo, publicar_em, video_url, video_bytes, legenda, status, tentativas)
     values ($1, $2, true, $3, $4, $5, now(), $6, $7, $8, 'publicando', 1)
     on conflict (rede, ordem, teste) do update set status = 'publicando', etapa = null, container_id = null, erro = null, tentativas = posts_agendados.tentativas + 1,
@@ -606,9 +662,12 @@ async function painel({ a = armazem(), env = process.env, deps = {} } = {}) {
   const cfg = await lerCfg(a);
   const linhas = await listar({ a });
   let linkedin = null; try { linkedin = await (deps.linkedin || require('./linkedin')).estado(); } catch { /* sem leitura */ }
+  // TikTok: só o estado (nenhum segredo). Diz se dá para publicar e, se não, o que falta.
+  let tiktok = null;
+  try { const t = await (deps.tiktok || require('./tiktok')).estado(); tiktok = { configurado: t.configurado, conectado: t.conectado, venceu: t.venceu, nome: t.nome, ultima_privacidade: t.privacidade, faltando: ['TIKTOK_CLIENT_KEY', 'TIKTOK_CLIENT_SECRET'].filter((k) => !env[k]) }; } catch { /* sem leitura */ }
   const meta = deps.meta || require('./meta');
   return {
-    chave: chave(env, cfg), pausadas: pausadas(cfg), linkedin,
+    chave: chave(env, cfg), pausadas: pausadas(cfg), linkedin, tiktok,
     instagram: { configurado: !!(meta.config().token && meta.config().igId), faltando: ['META_PAGE_ACCESS_TOKEN', 'META_IG_USER_ID'].filter((k) => !env[k]) },
     instagram_avanteza: { configurado: ENV_AVANTEZA.every((k) => !!env[k]), faltando: ENV_AVANTEZA.filter((k) => !env[k]) },
     redes: REDES.map((r) => ({ id: r, nome: NOME_REDE[r] })),

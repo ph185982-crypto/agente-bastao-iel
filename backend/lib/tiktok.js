@@ -169,4 +169,4 @@ async function publicar(id, { hash, deps = {} } = {}) {
   }
 }
 
-module.exports = { REDE, ESCOPOS, configurado, redirectUri, baseMidia, urlConectar, concluirConexao, tokenAtual, estado, definirAtivo, desconectar, lerCfg, salvarCfg, publicar, textoTikTok, escolherPrivacidade, cifrar, decifrar, novoState, stateValido };
+module.exports = { REDE, ESCOPOS, configurado, redirectUri, baseMidia, urlConectar, concluirConexao, tokenAtual, estado, definirAtivo, desconectar, lerCfg, salvarCfg, chamar, publicar, textoTikTok, escolherPrivacidade, cifrar, decifrar, novoState, stateValido };
