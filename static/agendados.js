@@ -19,12 +19,12 @@
     const k = p.chave; const L = p.linkedin; const ig = p.instagram;
     const liTxt = !L ? '<span class="aviso">sem leitura</span>'
       : !L.configurado ? '<span class="ruim">app do LinkedIn não configurado</span>'
-        : !L.conectado ? `<span class="ruim">${L.venceu ? 'acesso venceu' : 'não conectado'}</span> · <a href="/api/linkedin/conectar">Conectar</a>`
-          : `<span class="ok">${esc(L.nome || 'conectado')}</span> · vence em ${esc(L.dias_para_vencer)} dia(s)${L.expira_em ? ` (${new Date(L.expira_em).toLocaleDateString('pt-BR')})` : ''} · <a href="/api/linkedin/conectar">Renovar</a>`;
+        : !L.conectado ? `<span class="ruim">${L.venceu ? 'acesso venceu' : 'não conectado'}</span> · <a href="/api/linkedin/conectar" target="_blank" rel="noopener">Conectar</a>`
+          : `<span class="ok">${esc(L.nome || 'conectado')}</span> · vence em ${esc(L.dias_para_vencer)} dia(s)${L.expira_em ? ` (${new Date(L.expira_em).toLocaleDateString('pt-BR')})` : ''} · <a href="/api/linkedin/conectar" target="_blank" rel="noopener">Renovar</a>`;
     const T = p.tiktok;
     const tkTxt = !T ? '<span class="aviso">sem leitura</span>'
       : !T.configurado ? `<span class="ruim">Falta ${esc(T.faltando.join(', '))}</span>`
-        : !T.conectado ? `<span class="ruim">${T.venceu ? 'acesso venceu' : 'não conectado'}</span> · <a href="/api/tiktok/conectar">Conectar</a>`
+        : !T.conectado ? `<span class="ruim">${T.venceu ? 'acesso venceu' : 'não conectado'}</span> · <a href="/api/tiktok/conectar" target="_blank" rel="noopener">Conectar</a>`
           : `<span class="ok">${esc(T.nome || 'conectado')}</span>`;
     $('#estado').innerHTML = `
       <div class="item"><span class="rotulo">Publicação automática</span><span class="valor ${k.ativo ? 'ok' : 'aviso'}">${k.ativo ? 'Ligada' : 'Pausada'}</span><span class="detalhe">${k.origem === 'variavel' ? 'definida por POSTAGEM_ATIVA na Vercel' : 'definida nesta tela'}</span></div>
@@ -41,8 +41,8 @@
     const faixa = $('#faixa-li');
     if (L && (L.venceu || (L.conectado && L.dias_para_vencer != null && L.dias_para_vencer <= 7))) {
       faixa.hidden = false;
-      faixa.innerHTML = L.venceu ? 'O acesso ao LinkedIn <b>venceu</b>: os posts do LinkedIn não saem até você conectar de novo. <a href="/api/linkedin/conectar">Conectar agora</a>'
-        : `O acesso ao LinkedIn vence em <b>${esc(L.dias_para_vencer)} dia(s)</b>${L.expira_em ? ` (${new Date(L.expira_em).toLocaleDateString('pt-BR')})` : ''}. <a href="/api/linkedin/conectar">Renovar agora</a>`;
+      faixa.innerHTML = L.venceu ? 'O acesso ao LinkedIn <b>venceu</b>: os posts do LinkedIn não saem até você conectar de novo. <a href="/api/linkedin/conectar" target="_blank" rel="noopener">Conectar agora</a>'
+        : `O acesso ao LinkedIn vence em <b>${esc(L.dias_para_vencer)} dia(s)</b>${L.expira_em ? ` (${new Date(L.expira_em).toLocaleDateString('pt-BR')})` : ''}. <a href="/api/linkedin/conectar" target="_blank" rel="noopener">Renovar agora</a>`;
     } else faixa.hidden = true;
     const b = $('#b-ativar'); b.textContent = k.ativo ? 'Pausar publicação' : 'Ligar publicação'; b.className = k.ativo ? 'perigo' : 'principal';
     b.disabled = k.origem === 'variavel'; b.title = k.origem === 'variavel' ? 'POSTAGEM_ATIVA na Vercel manda; mude lá.' : '';
@@ -170,4 +170,5 @@
 
   carregar();
   setInterval(() => { if (!document.hidden) carregar(); }, 60000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) carregar(); }); // voltou da aba de conexão
 })();

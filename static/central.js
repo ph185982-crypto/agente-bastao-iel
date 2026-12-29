@@ -309,8 +309,8 @@
     const L = st.linkedin; if (!L) return '';
     let corpo;
     if (!L.configurado) corpo = `<div class="es-text">Falta um passo seu: criar o app do LinkedIn (developer.linkedin.com → Create app, com os produtos "Sign In with LinkedIn using OpenID Connect" e "Share on LinkedIn") e mandar o Client ID e o Client Secret. Endereço de retorno para cadastrar no app: <b>${esc(L.redirect_uri)}</b></div>`;
-    else if (!L.conectado) corpo = `<div class="es-text">${L.venceu ? '<b>O acesso venceu.</b> ' : ''}Conecte uma vez; o acesso vale cerca de 60 dias e o app avisa antes de vencer.</div><a class="es-btn sm" style="margin-top:8px;display:inline-flex" href="/api/linkedin/conectar">Conectar LinkedIn</a>`;
-    else corpo = `<div class="es-text">Conectado como <b>${esc(L.nome || 'você')}</b>.${L.dias_para_vencer != null && L.dias_para_vencer <= 7 ? ` <b>Vence em ${esc(L.dias_para_vencer)} dia(s).</b> <a href="/api/linkedin/conectar">Renovar</a>` : ''}</div>
+    else if (!L.conectado) corpo = `<div class="es-text">${L.venceu ? '<b>O acesso venceu.</b> ' : ''}Conecte uma vez; o acesso vale cerca de 60 dias e o app avisa antes de vencer.</div><a class="es-btn sm" style="margin-top:8px;display:inline-flex" href="/api/linkedin/conectar" target="_blank" rel="noopener">Conectar LinkedIn</a>`;
+    else corpo = `<div class="es-text">Conectado como <b>${esc(L.nome || 'você')}</b>.${L.dias_para_vencer != null && L.dias_para_vencer <= 7 ? ` <b>Vence em ${esc(L.dias_para_vencer)} dia(s).</b> <a href="/api/linkedin/conectar" target="_blank" rel="noopener">Renovar</a>` : ''}</div>
       <label class="cn-pausa"><input type="checkbox" data-cn-li ${L.ativo ? 'checked' : ''}><span>Publicar também no LinkedIn<br><small>Só o que você aprovar. Carrossel vai como documento (um slide por página); vídeo ainda não vai.</small></span></label>
       <button class="es-btn ghost sm" data-action="cn-li-sair">Desconectar</button>`;
     return `<div class="es-label">LinkedIn</div>${corpo}`;
@@ -322,7 +322,7 @@
     const T = st.tiktok; if (!T) return '';
     let corpo;
     if (!T.configurado) corpo = `<div class="es-text">Falta um passo seu: criar o app no TikTok for Developers e pôr TIKTOK_CLIENT_KEY e TIKTOK_CLIENT_SECRET na Vercel. Endereço de retorno: <b>${esc(T.redirect_uri)}</b></div>`;
-    else if (!T.conectado) corpo = `<div class="es-text">${T.venceu ? '<b>O acesso venceu.</b> ' : ''}Conecte uma vez; o app renova o acesso sozinho.</div><a class="es-btn sm" style="margin-top:8px;display:inline-flex" href="/api/tiktok/conectar">Conectar TikTok</a>`;
+    else if (!T.conectado) corpo = `<div class="es-text">${T.venceu ? '<b>O acesso venceu.</b> ' : ''}Conecte uma vez; o app renova o acesso sozinho.</div><a class="es-btn sm" style="margin-top:8px;display:inline-flex" href="/api/tiktok/conectar" target="_blank" rel="noopener">Conectar TikTok</a>`;
     else corpo = `<div class="es-text">Conectado como <b>${esc(T.nome || 'você')}</b>.${T.privacidade === 'SELF_ONLY' ? ' <b>Os posts estão saindo como "Somente eu"</b>: o app do TikTok ainda não foi auditado.' : ''}</div>
       <label class="cn-pausa"><input type="checkbox" data-cn-tk ${T.ativo ? 'checked' : ''}><span>Publicar também no TikTok<br><small>Só o que você aprovar. Carrossel vai como post de fotos; vídeo vai inteiro.</small></span></label>
       <button class="es-btn ghost sm" data-action="cn-tk-sair">Desconectar</button>`;
@@ -430,6 +430,9 @@
   }
   if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (e) => { if (e.data?.tipo === 'abrir-central') { window.Mesa.state.tab = 'central'; st.aba = 'aprovar'; window.Mesa.ctx().render(); } });
   setTimeout(async () => { await registrarSW(); st.push = await estadoPush(); abrirCentralPorLink(); }, 800);
+  // Conectar abre em aba nova: ao voltar, relê o estado para mostrar a conta conectada.
+  document.addEventListener('click', (e) => { if (e.target.closest?.('a[href$="/conectar"]')) st.conectando = true; });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && st.conectando) { st.conectando = false; carregar(ctx()); } });
   // Número no ícone do app (onde o aparelho permite).
   setInterval(() => { try { const n = badge(); if (navigator.setAppBadge) (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => {}); } catch { /* sem suporte */ } }, 5000);
 

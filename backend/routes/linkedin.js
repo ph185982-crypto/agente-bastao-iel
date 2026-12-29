@@ -11,7 +11,10 @@ const pagina = (titulo, texto) => `<!doctype html><html lang="pt-BR"><head><meta
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 router.get('/estado', async (req, res) => { try { res.json(await L.estado()); } catch (e) { erro(res, e); } });
-router.get('/conectar', (req, res) => { try { res.redirect(302, L.urlConectar()); } catch (e) { res.status(e.status || 500).type('html').send(pagina('LinkedIn ainda não configurado', esc(e.message))); } });
+// Dentro da Central o Estúdio roda num quadro, e a tela de login do LinkedIn não abre em quadro: oferece a aba nova.
+router.get('/conectar', (req, res) => { try {
+  if (['iframe', 'frame'].includes(String(req.headers['sec-fetch-dest'] || ''))) return res.type('html').send(pagina('Conectar LinkedIn', `O LinkedIn pede para entrar numa aba própria. <a href="${req.zona || ''}/api/linkedin/conectar" target="_blank" rel="noopener">Abrir o LinkedIn</a>`));
+  res.redirect(302, L.urlConectar()); } catch (e) { res.status(e.status || 500).type('html').send(pagina('LinkedIn ainda não configurado', esc(e.message))); } });
 router.get('/callback', limita({ max: 10, janelaMs: 60000, nome: 'linkedin-callback' }), async (req, res) => {
   if (req.query.error) return res.type('html').send(pagina('Conexão cancelada', `O LinkedIn não autorizou: ${esc(req.query.error_description || req.query.error)}.`));
   try { const c = await L.concluirConexao({ code: String(req.query.code || ''), state: String(req.query.state || '') }); res.type('html').send(pagina('LinkedIn conectado', `Conectado como <b>${esc(c.nome || 'você')}</b>. A partir de agora, o que você aprovar para o Instagram sai também no seu LinkedIn. Dá para desligar em Perfil → Conexões.`)); }
