@@ -710,7 +710,8 @@ details.avancado[open] > summary { margin-bottom: 12px; }
   .shell:has(.com-cheio) .main { flex: 1; min-height: 0; width: 100%; margin: 0; }
   .com-cheio { height: 100%; min-height: 0; }
   :root[data-tela-inteira] .shell:has(.com-cheio) .mobilebar, :root[data-tela-inteira] .shell:has(.com-cheio) .barra-cel { display: none; }
-  :root[data-tela-inteira] .shell:has(.com-cheio) { padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+  /* Sem margem embaixo: o quadro vai até a borda e ele mesmo desconta a barrinha do iPhone (descontar nos dois deixava uma faixa bege, 30/12). */
+  :root[data-tela-inteira] .shell:has(.com-cheio) { padding: env(safe-area-inset-top) 0 0; background: var(--solid); }
   :root[data-teclado] .shell:has(.com-cheio) { padding-bottom: 0; }
 }
 
