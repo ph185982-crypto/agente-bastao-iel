@@ -162,7 +162,7 @@ export const noComercial = (caminho: string) => `/comercial?${new URLSearchParam
 
 /** Endereço aceito em `ir`: só a oportunidade ou o card do funil, no próprio Comercial. */
 export const caminhoDoComercial = (ir: unknown): string | null =>
-  typeof ir === "string" && ir.length <= 300 && /^\/comercial\/(oportunidades|funil)\?[\w=&%.+-]+$/.test(ir) ? ir : null;
+  typeof ir === "string" && ir.length <= 300 && /^\/comercial\/(oportunidades|funil|conversas)\?[\w=&%.+-]+$/.test(ir) ? ir : null;
 
 /** Nome da ocorrência de um evento semanal no Google (id da série + início em UTC). */
 export const idDaOcorrencia = (serie: string, dia: string, hora: string) =>
