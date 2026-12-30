@@ -40,7 +40,10 @@ export function ComercialEmbutido({ abas, inicial, ir, children }: { abas: AbaCo
 
   const aoCarregar = () => {
     setCarregando(false);
-    document.documentElement.removeAttribute("data-tela-inteira"); // a tela nova pede de novo, se precisar
+    // A tela nova pede de novo, se precisar. Quando ela já abriu numa conversa, o pedido chegou antes deste aviso.
+    let conversa = false;
+    try { conversa = quadro.current?.contentDocument?.body?.dataset.chatOpen === "true"; } catch { /* outra origem */ }
+    document.documentElement.toggleAttribute("data-tela-inteira", conversa);
     let caminho = "";
     let busca = "";
     try {

@@ -6,6 +6,8 @@ import { origemEstudio, reescritasEstudio } from "./src/lib/estudio/zona";
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // Versão deste deploy, gravada no build: o app aberto no celular compara e se atualiza (src/lib/shell/app-vivo.ts).
+  env: { NEXT_PUBLIC_VERSAO: process.env.VERCEL_DEPLOYMENT_ID || process.env.VERCEL_GIT_COMMIT_SHA || "" },
   // Importar conversa exportada do WhatsApp (.zip até 4 MB) pela tela Operações → Capturas.
   experimental: { serverActions: { bodySizeLimit: "5mb" } },
   // Comercial (Vendedor IA) sob /comercial/*: reescrita para VENDEDORIA_URL (src/lib/comercial/zona.ts).

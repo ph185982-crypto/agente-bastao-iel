@@ -5,5 +5,5 @@ export const dynamic = "force-dynamic";
 
 export async function GET() {
   const missing = missingConfig();
-  return NextResponse.json({ ok: true, app: "avanteza", configured: missing.length === 0, missing });
+  return NextResponse.json({ ok: true, app: "avanteza", versao: process.env.NEXT_PUBLIC_VERSAO ?? "", configured: missing.length === 0, missing });
 }
